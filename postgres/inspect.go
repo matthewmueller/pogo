@@ -110,7 +110,7 @@ func (c *Client) inspectTables(ctx context.Context, log *slog.Logger) (tables []
 }
 
 func (c *Client) inspectColumns(ctx context.Context, log *slog.Logger, table *pogo.Table) (columns []*pogo.Column, err error) {
-	defer timer.Start(log, "inspecting columns").Stop(&err)
+	defer timer.Start(log.With("table", table.Name), "inspecting columns").Stop(&err)
 
 	// Query the catalog for columns
 	const sql = `
