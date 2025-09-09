@@ -12,14 +12,25 @@ func (c *Client) Inspect(ctx context.Context) (schema *pogo.Schema, err error) {
 	log := c.log.With("method", "inspect")
 	defer timer.Start(log, "inspecting the database").Stop(&err)
 
+	// Inspect the enums
 	enums, err := c.inspectEnums(ctx, log)
 	if err != nil {
 		return nil, err
 	}
 
+	// Inspect the tables
 	tables, err := c.inspectTables(ctx, log)
 	if err != nil {
 		return nil, err
+	}
+
+	// Inspect the columns of each table
+	for _, table := range tables {
+		columns, err := c.inspectColumns(ctx, log, table)
+		if err != nil {
+			return nil, err
+		}
+		table.Columns = append(table.Columns, columns...)
 	}
 
 	return &pogo.Schema{
@@ -96,4 +107,58 @@ func (c *Client) inspectTables(ctx context.Context, log *slog.Logger) (tables []
 	}
 
 	return tables, nil
+}
+
+func (c *Client) inspectColumns(ctx context.Context, log *slog.Logger, table *pogo.Table) (columns []*pogo.Column, err error) {
+	defer timer.Start(log, "inspecting columns").Stop(&err)
+
+	// Query the catalog for columns
+	const sql = `
+		SELECT
+			a.attname                            AS column_name,
+			format_type(a.atttypid, a.atttypmod) AS data_type,
+			NOT a.attnotnull                     AS nullable,
+			col_description(c.oid, a.attnum)     AS comment,
+			pg_get_expr(ad.adbin, ad.adrelid)    AS default_value,
+			a.attidentity                        AS identity,
+			a.attgenerated                       AS generated
+		FROM pg_attribute a
+		JOIN pg_class     c  ON c.oid = a.attrelid
+		JOIN pg_namespace n  ON n.oid = c.relnamespace
+		LEFT JOIN pg_attrdef ad ON ad.adrelid = c.oid AND ad.adnum = a.attnum
+		WHERE a.attisdropped = false
+			AND a.attnum > 0
+			AND n.nspname = $1
+			AND c.relname = $2
+			AND c.relkind IN ('r','p')           -- ordinary + partitioned tables
+		ORDER BY a.attnum;
+	`
+	rows, err := c.db.Query(ctx, sql, table.Schema, table.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	// Scan over each row to create enums
+	for rows.Next() {
+		var column pogo.Column
+		// var dataType string
+		if err := rows.Scan(
+			&column.Name,
+			&column.Type,
+			&column.Nullable,
+			&column.Comment,
+			&column.Default,
+			&column.Identity,
+			&column.Generated,
+		); err != nil {
+			return nil, err
+		}
+		columns = append(columns, &column)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return columns, nil
 }
