@@ -134,8 +134,12 @@ func (c *CLI) Inspect(ctx context.Context, in *Inspect) error {
 
 	// If --json, print out as JSON
 	if in.Json {
-		dec := json.NewEncoder(c.Stdout)
-		return dec.Encode(schema)
+		out, err := json.MarshalIndent(schema, "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(c.Stdout, string(out))
+		return nil
 	}
 
 	// Otherwise print as DDL
