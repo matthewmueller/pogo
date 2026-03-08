@@ -1,5 +1,3 @@
-precommit: test
-
 SQLITE_TAGS="sqlite_icu sqlite_foreign_keys sqlite_json sqlite_fts5"
 
 test:
@@ -10,6 +8,8 @@ test:
 
 install: test
 	@ go install --tags $(SQLITE_TAGS) ./cmd/...
+
+precommit: test
 
 release: VERSION := $(shell awk '/[0-9]+\.[0-9]+\.[0-9]+/ {print $$2; exit}' Changelog.md)
 release: test

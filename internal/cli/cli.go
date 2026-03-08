@@ -12,7 +12,6 @@ import (
 	"github.com/livebud/cli"
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
-	"github.com/matthewmueller/pogo/internal/timer"
 	"github.com/matthewmueller/pogo/postgres"
 	"github.com/matthewmueller/pogo/sqlite"
 	"github.com/xo/dburl"
@@ -49,7 +48,7 @@ type CLI struct {
 	logLevel string
 }
 
-func (c *CLI) dial(ctx context.Context, log *slog.Logger, url string) (pogo.Client, error) {
+func (c *CLI) dial(ctx context.Context, log *slog.Logger, url string) (pogo.Inspector, error) {
 	dburl, err := dburl.Parse(url)
 	if err != nil {
 		return nil, err
@@ -78,7 +77,7 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 
 	{ // inspect <url>
 		in := &Inspect{}
-		cmd := cli.Command("inspect", "introspect the database")
+		cmd := cli.Command("inspect", "inspect the database schema")
 		cmd.Arg("url", "database url").Env("DATABASE_URL").String(&in.Url)
 		cmd.Flag("json", "output json").Bool(&in.Json).Default(false)
 		cmd.Run(func(ctx context.Context) error {
@@ -111,8 +110,7 @@ type Inspect struct {
 	Json bool
 }
 
-func (c *CLI) connect(ctx context.Context, log *slog.Logger, url string) (client pogo.Client, err error) {
-	defer timer.Start(log, "connecting to the database").Stop(&err)
+func (c *CLI) connect(ctx context.Context, log *slog.Logger, url string) (client pogo.Inspector, err error) {
 	return c.dial(ctx, log, url)
 }
 

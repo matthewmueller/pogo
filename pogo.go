@@ -8,8 +8,11 @@ import (
 
 type FS = virt.FS
 
-type Client interface {
+type Inspector interface {
 	Close() error
-	Inspect(ctx context.Context) (*Schema, error)
-	Generate(ctx context.Context, schema *Schema, to FS) error
+	Inspect(ctx context.Context) (*Catalog, error)
+}
+
+type Generator interface {
+	Generate(ctx context.Context, catalog *Catalog, to FS) error
 }
