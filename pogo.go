@@ -14,5 +14,5 @@ type Inspector interface {
 }
 
 type Generator interface {
-	Generate(ctx context.Context, catalog *Catalog, to FS) error
+	Generate(ctx context.Context, schema *Schema, to FS) error
 }

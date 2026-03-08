@@ -8,12 +8,15 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/livebud/cli"
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
+	"github.com/matthewmueller/pogo/golang"
 	"github.com/matthewmueller/pogo/postgres"
 	"github.com/matthewmueller/pogo/sqlite"
+	"github.com/matthewmueller/virt"
 	"github.com/xo/dburl"
 )
 
@@ -85,10 +88,12 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 		})
 	}
 
-	{ // generate <url>
+	{ // generate <generator> <url>
 		in := &Generate{}
 		cmd := cli.Command("generate", "generate the database client")
+		cmd.Arg("generator", "name of the generator (e.g. go)").Enum(&in.Generator, "go")
 		cmd.Arg("url", "database url").Env("DATABASE_URL").String(&in.Url)
+		cmd.Flag("outdir", "output directory").String(&in.OutDir).Default("internal/pogo")
 		cmd.Run(func(ctx context.Context) error {
 			return c.Generate(ctx, in)
 		})
@@ -110,16 +115,12 @@ type Inspect struct {
 	Json bool
 }
 
-func (c *CLI) connect(ctx context.Context, log *slog.Logger, url string) (client pogo.Inspector, err error) {
-	return c.dial(ctx, log, url)
-}
-
 func (c *CLI) Inspect(ctx context.Context, in *Inspect) error {
 	log, err := c.log()
 	if err != nil {
 		return err
 	}
-	client, err := c.connect(ctx, log, in.Url)
+	client, err := c.dial(ctx, log, in.Url)
 	if err != nil {
 		return err
 	}
@@ -145,8 +146,34 @@ func (c *CLI) Inspect(ctx context.Context, in *Inspect) error {
 	return nil
 }
 
+func (c *CLI) resolve(paths ...string) (string, error) {
+	abs, err := filepath.Abs(c.Dir)
+	if err != nil {
+		return "", err
+	}
+	for _, path := range paths {
+		if filepath.IsAbs(path) {
+			abs = path
+			continue
+		}
+		abs = filepath.Join(abs, path)
+	}
+	return abs, nil
+}
+
+func (c *CLI) generator(log *slog.Logger, name string) (pogo.Generator, error) {
+	switch name {
+	case "go":
+		return golang.New(log), nil
+	default:
+		return nil, fmt.Errorf("unknown generator: %s", name)
+	}
+}
+
 type Generate struct {
-	Url string
+	Generator string
+	Url       string
+	OutDir    string
 }
 
 func (c *CLI) Generate(ctx context.Context, in *Generate) error {
@@ -154,10 +181,24 @@ func (c *CLI) Generate(ctx context.Context, in *Generate) error {
 	if err != nil {
 		return err
 	}
-	client, err := c.connect(ctx, log, in.Url)
+	client, err := c.dial(ctx, log, in.Url)
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-	return nil
+	outDir, err := c.resolve(in.OutDir)
+	if err != nil {
+		return err
+	}
+	catalog, err := client.Inspect(ctx)
+	if err != nil {
+		return err
+	}
+	generator, err := c.generator(log, in.Generator)
+	if err != nil {
+		return err
+	}
+	schema := catalog.Schema()
+	fsys := virt.OS(outDir)
+	return generator.Generate(ctx, schema, fsys)
 }

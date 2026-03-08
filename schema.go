@@ -1,7 +1,7 @@
 package pogo
 
-func (c *Catalog) Schema() (*Schema, error) {
-	return &Schema{}, nil
+func (c *Catalog) Schema() *Schema {
+	return &Schema{}
 }
 
 type Schema struct {
