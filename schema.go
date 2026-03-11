@@ -1,20 +1,28 @@
 package pogo
 
-func (c *Catalog) Schema() *Schema {
-	return &Schema{}
+import "fmt"
+
+func (c *Catalog) Schema(pkg string) *Schema {
+	fmt.Println("Generating schema...", c)
+	return &Schema{pkg, []*Enum{}, []*Model{}}
 }
 
 type Schema struct {
-	Models []*Model
+	Package string
+	Enum    []*Enum
+	Models  []*Model
 }
 
 type Model struct {
-	Fields  []*Field
-	Methods []*Method
+	Fields     []*Field
+	Operations []*Operation
+}
+
+type Enum struct {
 }
 
 type Field struct {
 }
 
-type Method struct {
+type Operation struct {
 }

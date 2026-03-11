@@ -13,10 +13,10 @@ import (
 	"github.com/livebud/cli"
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
-	"github.com/matthewmueller/pogo/golang"
 	"github.com/matthewmueller/pogo/postgres"
+	"github.com/matthewmueller/pogo/postgresgo"
 	"github.com/matthewmueller/pogo/sqlite"
-	"github.com/matthewmueller/virt"
+	"github.com/matthewmueller/pogo/sqlitego"
 	"github.com/xo/dburl"
 )
 
@@ -51,18 +51,25 @@ type CLI struct {
 	logLevel string
 }
 
-func (c *CLI) dial(ctx context.Context, log *slog.Logger, url string) (pogo.Inspector, error) {
-	dburl, err := dburl.Parse(url)
-	if err != nil {
-		return nil, err
-	}
-	switch dburl.Scheme {
+func scheme(url *dburl.URL) (string, error) {
+	switch url.Scheme {
 	case "postgres":
-		return postgres.Dial(ctx, log, dburl.DSN)
+		return "postgres", nil
 	case "sqlite", "sqlite3":
-		return sqlite.Dial(ctx, log, dburl.DSN)
+		return "sqlite", nil
 	default:
-		return nil, fmt.Errorf("migrate doesn't support this url scheme: %s", dburl.Scheme)
+		return "", fmt.Errorf("unsupported url scheme: %s", url.Scheme)
+	}
+}
+
+func (c *CLI) dial(ctx context.Context, log *slog.Logger, url *dburl.URL) (pogo.Inspector, error) {
+	switch url.Scheme {
+	case "postgres":
+		return postgres.Dial(ctx, log, url.DSN)
+	case "sqlite", "sqlite3":
+		return sqlite.Dial(ctx, log, url.DSN)
+	default:
+		return nil, fmt.Errorf("unsupported url scheme: %s", url.Scheme)
 	}
 }
 
@@ -91,7 +98,7 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 	{ // generate <generator> <url>
 		in := &Generate{}
 		cmd := cli.Command("generate", "generate the database client")
-		cmd.Arg("generator", "name of the generator (e.g. go)").Enum(&in.Generator, "go")
+		cmd.Arg("generator", "target generator (e.g. go)").Enum(&in.Language, "go")
 		cmd.Arg("url", "database url").Env("DATABASE_URL").String(&in.Url)
 		cmd.Flag("outdir", "output directory").String(&in.OutDir).Default("internal/pogo")
 		cmd.Run(func(ctx context.Context) error {
@@ -120,20 +127,18 @@ func (c *CLI) Inspect(ctx context.Context, in *Inspect) error {
 	if err != nil {
 		return err
 	}
-	client, err := c.dial(ctx, log, in.Url)
+	url, err := dburl.Parse(in.Url)
 	if err != nil {
 		return err
 	}
-	defer client.Close()
-
-	schema, err := client.Inspect(ctx)
+	catalog, err := c.inspect(ctx, log, url)
 	if err != nil {
 		return err
 	}
 
 	// If --json, print out as JSON
 	if in.Json {
-		out, err := json.MarshalIndent(schema, "", "  ")
+		out, err := json.MarshalIndent(catalog, "", "  ")
 		if err != nil {
 			return err
 		}
@@ -142,8 +147,17 @@ func (c *CLI) Inspect(ctx context.Context, in *Inspect) error {
 	}
 
 	// Otherwise print as DDL
-	fmt.Fprintln(c.Stdout, schema)
+	fmt.Fprintln(c.Stdout, catalog)
 	return nil
+}
+
+func (c *CLI) inspect(ctx context.Context, log *slog.Logger, url *dburl.URL) (*pogo.Catalog, error) {
+	client, err := c.dial(ctx, log, url)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	return client.Inspect(ctx)
 }
 
 func (c *CLI) resolve(paths ...string) (string, error) {
@@ -161,19 +175,31 @@ func (c *CLI) resolve(paths ...string) (string, error) {
 	return abs, nil
 }
 
-func (c *CLI) generator(log *slog.Logger, name string) (pogo.Generator, error) {
-	switch name {
-	case "go":
-		return golang.New(log), nil
+func generator(log *slog.Logger, scheme, language string) (pogo.Generator, error) {
+	switch scheme {
+	case "postgres":
+		switch language {
+		case "go":
+			return postgresgo.New(log), nil
+		default:
+			return nil, fmt.Errorf("unsupported language for %s: %s", scheme, language)
+		}
+	case "sqlite":
+		switch language {
+		case "go":
+			return sqlitego.New(log), nil
+		default:
+			return nil, fmt.Errorf("unsupported language for %s: %s", scheme, language)
+		}
 	default:
-		return nil, fmt.Errorf("unknown generator: %s", name)
+		return nil, fmt.Errorf("unsupported scheme: %s", scheme)
 	}
 }
 
 type Generate struct {
-	Generator string
-	Url       string
-	OutDir    string
+	Language string
+	Url      string
+	OutDir   string
 }
 
 func (c *CLI) Generate(ctx context.Context, in *Generate) error {
@@ -181,24 +207,38 @@ func (c *CLI) Generate(ctx context.Context, in *Generate) error {
 	if err != nil {
 		return err
 	}
-	client, err := c.dial(ctx, log, in.Url)
+	url, err := dburl.Parse(in.Url)
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	scheme, err := scheme(url)
+	if err != nil {
+		return err
+	}
+	catalog, err := c.inspect(ctx, log, url)
+	if err != nil {
+		return err
+	}
 	outDir, err := c.resolve(in.OutDir)
 	if err != nil {
 		return err
 	}
-	catalog, err := client.Inspect(ctx)
+	generator, err := generator(log, scheme, in.Language)
 	if err != nil {
 		return err
 	}
-	generator, err := c.generator(log, in.Generator)
+	files, err := generator.Generate(catalog.Schema(filepath.Base(outDir)))
 	if err != nil {
 		return err
 	}
-	schema := catalog.Schema()
-	fsys := virt.OS(outDir)
-	return generator.Generate(ctx, schema, fsys)
+	for _, file := range files {
+		path := filepath.Join(outDir, file.Path)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, file.Data, 0644); err != nil {
+			return err
+		}
+	}
+	return nil
 }

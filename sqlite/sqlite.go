@@ -36,6 +36,6 @@ func (c *Client) Inspect(ctx context.Context) (*pogo.Catalog, error) {
 	return nil, nil
 }
 
-func (c *Client) Generate(ctx context.Context, schema *pogo.Catalog, to pogo.FS) error {
-	return nil
+func (c *Client) Generate(ctx context.Context, schema *pogo.Catalog) (files []*pogo.File, err error) {
+	return files, nil
 }

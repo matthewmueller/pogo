@@ -2,17 +2,18 @@ package pogo
 
 import (
 	"context"
-
-	"github.com/matthewmueller/virt"
 )
-
-type FS = virt.FS
 
 type Inspector interface {
 	Close() error
 	Inspect(ctx context.Context) (*Catalog, error)
 }
 
+type File struct {
+	Path string
+	Data []byte
+}
+
 type Generator interface {
-	Generate(ctx context.Context, schema *Schema, to FS) error
+	Generate(schema *Schema) ([]*File, error)
 }

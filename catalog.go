@@ -30,6 +30,7 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- composite types\n")
 		for _, comp := range s.Composites {
 			if comp.Unresolved() {
+				sb.WriteString("-- unresolved: " + comp.Identifier() + ";\n")
 				continue
 			}
 			sb.WriteString(comp.String())
@@ -41,6 +42,7 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- domains\n")
 		for _, domain := range s.Domains {
 			if domain.Unresolved() {
+				sb.WriteString("-- unresolved: " + domain.Identifier() + ";\n")
 				continue
 			}
 			sb.WriteString(domain.String())
@@ -52,6 +54,7 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- procedures\n")
 		for _, procedure := range s.Procedures {
 			if procedure.Unresolved() {
+				sb.WriteString("-- unresolved: " + procedure.Identifier() + ";\n")
 				continue
 			}
 			sb.WriteString(procedure.String())
@@ -63,6 +66,7 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- functions\n")
 		for _, function := range s.Functions {
 			if function.Unresolved() {
+				sb.WriteString("-- unresolved: " + function.Identifier() + ";\n")
 				continue
 			}
 			sb.WriteString(function.String())
@@ -74,6 +78,7 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- tables")
 		for _, table := range s.Tables {
 			if table.Unresolved() {
+				sb.WriteString("-- unresolved: " + table.Identifier() + ";\n")
 				continue
 			}
 			sb.WriteString("\n")
@@ -109,14 +114,17 @@ func (d *Domain) Unresolved() bool {
 	return false
 }
 
+func (d *Domain) Identifier() string {
+	if d.Schema != "" {
+		return d.Schema + "." + d.Name
+	}
+	return d.Name
+}
+
 func (d *Domain) String() string {
 	var sb strings.Builder
 	sb.WriteString("create domain ")
-	if d.Schema != "" {
-		sb.WriteString(d.Schema)
-		sb.WriteString(".")
-	}
-	sb.WriteString(d.Name)
+	sb.WriteString(d.Identifier())
 	sb.WriteString(" as ")
 	sb.WriteString(d.Type.String())
 
@@ -176,6 +184,13 @@ func (t *Table) Unresolved() bool {
 	return false
 }
 
+func (t *Table) Identifier() string {
+	if t.Schema != "" {
+		return t.Schema + "." + t.Name
+	}
+	return t.Name
+}
+
 func (t *Table) String() string {
 	var sb strings.Builder
 	if t.Comment != nil {
@@ -183,13 +198,8 @@ func (t *Table) String() string {
 		sb.WriteString(*t.Comment)
 		sb.WriteString("\n")
 	}
-	sb.WriteString("create table")
-	if t.Schema != "" {
-		sb.WriteString(" ")
-		sb.WriteString(t.Schema)
-		sb.WriteString(".")
-	}
-	sb.WriteString(t.Name)
+	sb.WriteString("create table ")
+	sb.WriteString(t.Identifier())
 	sb.WriteString(" (\n")
 
 	// Add the columns
@@ -497,15 +507,17 @@ func (p *Procedure) Unresolved() bool {
 	return false
 }
 
+func (p *Procedure) Identifier() string {
+	if p.Schema != "" {
+		return p.Schema + "." + p.Name
+	}
+	return p.Name
+}
+
 func (p *Procedure) String() string {
 	var sb strings.Builder
-	sb.WriteString("create procedure")
-	if p.Schema != "" {
-		sb.WriteString(" ")
-		sb.WriteString(p.Schema)
-		sb.WriteString(".")
-	}
-	sb.WriteString(p.Name)
+	sb.WriteString("create procedure ")
+	sb.WriteString(p.Identifier())
 	sb.WriteString("(")
 	for i, param := range p.Params {
 		if i > 0 {
@@ -563,15 +575,17 @@ func (f *Function) Unresolved() bool {
 	return false
 }
 
+func (f *Function) Identifier() string {
+	if f.Schema != "" {
+		return f.Schema + "." + f.Name
+	}
+	return f.Name
+}
+
 func (f *Function) String() string {
 	var sb strings.Builder
-	sb.WriteString("create function")
-	if f.Schema != "" {
-		sb.WriteString(" ")
-		sb.WriteString(f.Schema)
-		sb.WriteString(".")
-	}
-	sb.WriteString(f.Name)
+	sb.WriteString("create function ")
+	sb.WriteString(f.Identifier())
 	sb.WriteString("(")
 	for i, param := range f.Params {
 		if i > 0 {

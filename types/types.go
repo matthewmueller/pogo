@@ -281,14 +281,17 @@ func (s *Struct) Unresolved() bool {
 	return false
 }
 
+func (s *Struct) Identifier() string {
+	if s.Schema != "" {
+		return s.Schema + "." + s.Name
+	}
+	return s.Name
+}
+
 func (s *Struct) String() string {
 	var sb strings.Builder
 	sb.WriteString("create type ")
-	if s.Schema != "" {
-		sb.WriteString(s.Schema)
-		sb.WriteString(".")
-	}
-	sb.WriteString(s.Name)
+	sb.WriteString(s.Identifier())
 	sb.WriteString(" as (")
 	for i, field := range s.Fields {
 		if i > 0 {
