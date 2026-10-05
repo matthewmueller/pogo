@@ -2,6 +2,7 @@ package postgresgo
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -57,14 +58,32 @@ func (t *Table) Select() string {
 	return strings.Join(columns, ", ")
 }
 
-// Scan is the list of pointers to the row's fields for scanning
-// (e.g. &team.ID, &team.Name)
-func (t *Table) Scan(row string) string {
-	fields := make([]string, len(t.table.Columns))
-	for i, column := range t.table.Columns {
-		fields[i] = "&" + row + "." + gotext.Pascal(column.Name)
+// PrimaryKey of the table or nil if there isn't one
+func (t *Table) PrimaryKey() *Key {
+	if t.table.PrimaryKey == nil {
+		return nil
 	}
-	return strings.Join(fields, ", ")
+	return &Key{t.table, t.table.PrimaryKey.Columns}
+}
+
+// Keys are the primary key and unique constraints of the table. Constraints
+// on the same columns are only included once.
+func (t *Table) Keys() (keys []*Key) {
+	if pk := t.PrimaryKey(); pk != nil {
+		keys = append(keys, pk)
+	}
+	for _, unique := range t.table.UniqueConstraints {
+		keys = append(keys, &Key{t.table, unique.Columns})
+	}
+	seen := map[string]bool{}
+	return slices.DeleteFunc(keys, func(key *Key) bool {
+		method := key.Method()
+		if seen[method] {
+			return true
+		}
+		seen[method] = true
+		return false
+	})
 }
 
 // eachSegment applies fn to each snake case segment of the name, so
@@ -101,6 +120,27 @@ func (c *Column) SQLName() string {
 // Nullable is true if the column can be NULL
 func (c *Column) Nullable() bool {
 	return c.column.Nullable
+}
+
+// Sort is an ORDER BY direction for a column
+type Sort struct {
+	Method      string // e.g. DescNullsLast
+	SQL         string // e.g. DESC NULLS LAST
+	Description string // e.g. DESC with NULLs last
+}
+
+// Sorts are the ways to order rows by the column. NULLs sort last with ASC and
+// first with DESC, so nullable columns can also flip that.
+func (c *Column) Sorts() []*Sort {
+	if !c.column.Nullable {
+		return []*Sort{{"Asc", "ASC", "ASC"}, {"Desc", "DESC", "DESC"}}
+	}
+	return []*Sort{
+		{"Asc", "ASC", "ASC with NULLs last"},
+		{"Desc", "DESC", "DESC with NULLs first"},
+		{"AscNullsFirst", "ASC NULLS FIRST", "ASC with NULLs first"},
+		{"DescNullsLast", "DESC NULLS LAST", "DESC with NULLs last"},
+	}
 }
 
 // JSON key of the column
@@ -143,13 +183,24 @@ func (c *Column) goType() (*goType, error) {
 	return goType, nil
 }
 
+// resolve unwraps references to their underlying type
+func resolve(t types.Type) (types.Type, error) {
+	ref, ok := t.(*types.Ref)
+	if !ok {
+		return t, nil
+	}
+	if ref.Type() == nil {
+		return nil, fmt.Errorf("unresolved type %s", t)
+	}
+	return resolve(ref.Type())
+}
+
 func toGoType(t types.Type) (*goType, error) {
+	t, err := resolve(t)
+	if err != nil {
+		return nil, err
+	}
 	switch t := t.(type) {
-	case *types.Ref:
-		if t.Type() == nil {
-			return nil, fmt.Errorf("unresolved type %s", t)
-		}
-		return toGoType(t.Type())
 	case *types.Bool:
 		return &goType{name: "bool"}, nil
 	case *types.Int16, *types.Int32:
@@ -177,6 +228,63 @@ func toGoType(t types.Type) (*goType, error) {
 	default:
 		return nil, fmt.Errorf("unsupported type %s", t)
 	}
+}
+
+// Key is a set of columns that uniquely identify a row
+type Key struct {
+	table   *pogo.Table
+	columns []*pogo.Column
+}
+
+// Method is the suffix of the key's methods (e.g. FindByTeamIDAndName)
+func (k *Key) Method() string {
+	names := make([]string, len(k.columns))
+	for i, column := range k.columns {
+		names[i] = gotext.Pascal(column.Name)
+	}
+	return strings.Join(names, "And")
+}
+
+// Params of the key's methods (e.g. teamID int, name string)
+func (k *Key) Params() (string, error) {
+	params := make([]string, len(k.columns))
+	for i, column := range k.columns {
+		goType, err := (&Column{k.table, column}).GoType()
+		if err != nil {
+			return "", err
+		}
+		params[i] = param(column) + " " + goType
+	}
+	return strings.Join(params, ", "), nil
+}
+
+// Where filters by the key's params (e.g. .TeamID(teamID).Name(name))
+func (k *Key) Where() string {
+	var where strings.Builder
+	for _, column := range k.columns {
+		where.WriteString("." + gotext.Pascal(column.Name) + "(" + param(column) + ")")
+	}
+	return where.String()
+}
+
+// SQLNames are the quoted columns of the key (e.g. "team_id", "name")
+func (k *Key) SQLNames() string {
+	names := make([]string, len(k.columns))
+	for i, column := range k.columns {
+		names[i] = strconv.Quote(column.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
+// param is the name of a key column's parameter, which can't shadow the other
+// identifiers in the key's methods
+func param(column *pogo.Column) string {
+	name := gotext.Camel(column.Name)
+	switch name {
+	case "ctx", "db", "input", "in", "t":
+		return name + "Value"
+	}
+	return name
 }
 
 // Enum is a database enum type

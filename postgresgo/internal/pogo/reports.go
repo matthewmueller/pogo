@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Report is a row in the "reports" table
@@ -78,6 +80,474 @@ func (in *ReportsInput) Timestamp(value int) *ReportsInput {
 	return in
 }
 
+// columns of the "reports" table in the order of the row's fields
+func (ReportsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"teammate_id"`,
+		`"standup_id"`,
+		`"post_id"`,
+		`"status"`,
+		`"timestamp"`,
+	}
+}
+
+// ReportsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "reports" table
+type ReportsCondition = condition[ReportsTable]
+
+// Where filters rows in the "reports" table
+func (ReportsTable) Where() *ReportsWhere {
+	return &ReportsWhere{}
+}
+
+// ReportsWhere filters rows in the "reports" table. Filters are combined with AND.
+type ReportsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *ReportsWhere) clause(ReportsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *ReportsWhere) ID(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *ReportsWhere) IDNot(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *ReportsWhere) IDLt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *ReportsWhere) IDLte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *ReportsWhere) IDGt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *ReportsWhere) IDGte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *ReportsWhere) IDIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *ReportsWhere) IDNotIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TeammateID filters rows where "teammate_id" equals value
+func (w *ReportsWhere) TeammateID(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"teammate_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDNot filters rows where "teammate_id" doesn't equal value
+func (w *ReportsWhere) TeammateIDNot(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"teammate_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDLt filters rows where "teammate_id" is less than value
+func (w *ReportsWhere) TeammateIDLt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"teammate_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDLte filters rows where "teammate_id" is less than or equal to value
+func (w *ReportsWhere) TeammateIDLte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"teammate_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDGt filters rows where "teammate_id" is greater than value
+func (w *ReportsWhere) TeammateIDGt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"teammate_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDGte filters rows where "teammate_id" is greater than or equal to value
+func (w *ReportsWhere) TeammateIDGte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"teammate_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDIn filters rows where "teammate_id" is in values
+func (w *ReportsWhere) TeammateIDIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"teammate_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TeammateIDNotIn filters rows where "teammate_id" is not in values
+func (w *ReportsWhere) TeammateIDNotIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"teammate_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// StandupID filters rows where "standup_id" equals value
+func (w *ReportsWhere) StandupID(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"standup_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDNot filters rows where "standup_id" doesn't equal value
+func (w *ReportsWhere) StandupIDNot(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"standup_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDLt filters rows where "standup_id" is less than value
+func (w *ReportsWhere) StandupIDLt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"standup_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDLte filters rows where "standup_id" is less than or equal to value
+func (w *ReportsWhere) StandupIDLte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"standup_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDGt filters rows where "standup_id" is greater than value
+func (w *ReportsWhere) StandupIDGt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"standup_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDGte filters rows where "standup_id" is greater than or equal to value
+func (w *ReportsWhere) StandupIDGte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"standup_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDIn filters rows where "standup_id" is in values
+func (w *ReportsWhere) StandupIDIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"standup_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// StandupIDNotIn filters rows where "standup_id" is not in values
+func (w *ReportsWhere) StandupIDNotIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"standup_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// PostID filters rows where "post_id" equals value
+func (w *ReportsWhere) PostID(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"post_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PostIDNot filters rows where "post_id" doesn't equal value
+func (w *ReportsWhere) PostIDNot(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"post_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PostIDLt filters rows where "post_id" is less than value
+func (w *ReportsWhere) PostIDLt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"post_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PostIDLte filters rows where "post_id" is less than or equal to value
+func (w *ReportsWhere) PostIDLte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"post_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PostIDGt filters rows where "post_id" is greater than value
+func (w *ReportsWhere) PostIDGt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"post_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PostIDGte filters rows where "post_id" is greater than or equal to value
+func (w *ReportsWhere) PostIDGte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"post_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PostIDIn filters rows where "post_id" is in values
+func (w *ReportsWhere) PostIDIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"post_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// PostIDNotIn filters rows where "post_id" is not in values
+func (w *ReportsWhere) PostIDNotIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"post_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// NullablePostID filters rows where "post_id" equals value or is NULL if value is nil
+func (w *ReportsWhere) NullablePostID(value *int) *ReportsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"post_id" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"post_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullablePostIDNot filters rows where "post_id" doesn't equal value or isn't NULL if value is nil
+func (w *ReportsWhere) NullablePostIDNot(value *int) *ReportsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"post_id" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"post_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Status filters rows where "status" equals value
+func (w *ReportsWhere) Status(value ReportStatus) *ReportsWhere {
+	w.formats = append(w.formats, `"status" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StatusNot filters rows where "status" doesn't equal value
+func (w *ReportsWhere) StatusNot(value ReportStatus) *ReportsWhere {
+	w.formats = append(w.formats, `"status" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StatusIn filters rows where "status" is in values
+func (w *ReportsWhere) StatusIn(values ...ReportStatus) *ReportsWhere {
+	w.formats = append(w.formats, `"status" = ANY(%s::text[]::"report_status"[])`)
+	w.params = append(w.params, append([]ReportStatus{}, values...))
+	return w
+}
+
+// StatusNotIn filters rows where "status" is not in values
+func (w *ReportsWhere) StatusNotIn(values ...ReportStatus) *ReportsWhere {
+	w.formats = append(w.formats, `"status" != ALL(%s::text[]::"report_status"[])`)
+	w.params = append(w.params, append([]ReportStatus{}, values...))
+	return w
+}
+
+// Timestamp filters rows where "timestamp" equals value
+func (w *ReportsWhere) Timestamp(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"timestamp" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimestampNot filters rows where "timestamp" doesn't equal value
+func (w *ReportsWhere) TimestampNot(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"timestamp" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimestampLt filters rows where "timestamp" is less than value
+func (w *ReportsWhere) TimestampLt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"timestamp" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimestampLte filters rows where "timestamp" is less than or equal to value
+func (w *ReportsWhere) TimestampLte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"timestamp" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimestampGt filters rows where "timestamp" is greater than value
+func (w *ReportsWhere) TimestampGt(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"timestamp" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimestampGte filters rows where "timestamp" is greater than or equal to value
+func (w *ReportsWhere) TimestampGte(value int) *ReportsWhere {
+	w.formats = append(w.formats, `"timestamp" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimestampIn filters rows where "timestamp" is in values
+func (w *ReportsWhere) TimestampIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"timestamp" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TimestampNotIn filters rows where "timestamp" is not in values
+func (w *ReportsWhere) TimestampNotIn(values ...int) *ReportsWhere {
+	w.formats = append(w.formats, `"timestamp" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Order sorts rows in the "reports" table
+func (ReportsTable) Order() *ReportsOrder {
+	return &ReportsOrder{}
+}
+
+// ReportsOrder sorts rows in the "reports" table
+type ReportsOrder struct {
+	formats []string
+}
+
+func (o *ReportsOrder) clause(ReportsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *ReportsOrder) IDAsc() *ReportsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *ReportsOrder) IDDesc() *ReportsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// TeammateIDAsc sorts rows by "teammate_id" ASC
+func (o *ReportsOrder) TeammateIDAsc() *ReportsOrder {
+	o.formats = append(o.formats, `"teammate_id" ASC`)
+	return o
+}
+
+// TeammateIDDesc sorts rows by "teammate_id" DESC
+func (o *ReportsOrder) TeammateIDDesc() *ReportsOrder {
+	o.formats = append(o.formats, `"teammate_id" DESC`)
+	return o
+}
+
+// StandupIDAsc sorts rows by "standup_id" ASC
+func (o *ReportsOrder) StandupIDAsc() *ReportsOrder {
+	o.formats = append(o.formats, `"standup_id" ASC`)
+	return o
+}
+
+// StandupIDDesc sorts rows by "standup_id" DESC
+func (o *ReportsOrder) StandupIDDesc() *ReportsOrder {
+	o.formats = append(o.formats, `"standup_id" DESC`)
+	return o
+}
+
+// PostIDAsc sorts rows by "post_id" ASC with NULLs last
+func (o *ReportsOrder) PostIDAsc() *ReportsOrder {
+	o.formats = append(o.formats, `"post_id" ASC`)
+	return o
+}
+
+// PostIDDesc sorts rows by "post_id" DESC with NULLs first
+func (o *ReportsOrder) PostIDDesc() *ReportsOrder {
+	o.formats = append(o.formats, `"post_id" DESC`)
+	return o
+}
+
+// PostIDAscNullsFirst sorts rows by "post_id" ASC with NULLs first
+func (o *ReportsOrder) PostIDAscNullsFirst() *ReportsOrder {
+	o.formats = append(o.formats, `"post_id" ASC NULLS FIRST`)
+	return o
+}
+
+// PostIDDescNullsLast sorts rows by "post_id" DESC with NULLs last
+func (o *ReportsOrder) PostIDDescNullsLast() *ReportsOrder {
+	o.formats = append(o.formats, `"post_id" DESC NULLS LAST`)
+	return o
+}
+
+// StatusAsc sorts rows by "status" ASC
+func (o *ReportsOrder) StatusAsc() *ReportsOrder {
+	o.formats = append(o.formats, `"status" ASC`)
+	return o
+}
+
+// StatusDesc sorts rows by "status" DESC
+func (o *ReportsOrder) StatusDesc() *ReportsOrder {
+	o.formats = append(o.formats, `"status" DESC`)
+	return o
+}
+
+// TimestampAsc sorts rows by "timestamp" ASC
+func (o *ReportsOrder) TimestampAsc() *ReportsOrder {
+	o.formats = append(o.formats, `"timestamp" ASC`)
+	return o
+}
+
+// TimestampDesc sorts rows by "timestamp" DESC
+func (o *ReportsOrder) TimestampDesc() *ReportsOrder {
+	o.formats = append(o.formats, `"timestamp" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "reports" table
+func (ReportsTable) Limit(n int) ReportsCondition {
+	return limit[ReportsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "reports" table
+func (ReportsTable) Offset(n int) ReportsCondition {
+	return limit[ReportsTable]{"OFFSET", n}
+}
+
 // Create a row in the "reports" table
 func (t ReportsTable) Create(ctx context.Context, db DB, input *ReportsInput) (*Report, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -88,7 +558,7 @@ func (t ReportsTable) Create(ctx context.Context, db DB, input *ReportsInput) (*
 }
 
 // CreateMany rows in the "reports" table with a single INSERT
-func (ReportsTable) CreateMany(ctx context.Context, db DB, inputs ...*ReportsInput) ([]*Report, error) {
+func (t ReportsTable) CreateMany(ctx context.Context, db DB, inputs ...*ReportsInput) ([]*Report, error) {
 	if len(inputs) == 0 {
 		return []*Report{}, nil
 	}
@@ -97,30 +567,129 @@ func (ReportsTable) CreateMany(ctx context.Context, db DB, inputs ...*ReportsInp
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"teammate_id"`,
-		`"standup_id"`,
-		`"post_id"`,
-		`"status"`,
-		`"timestamp"`,
-	}
-	sql, params := insert(`"reports"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"reports"`, t.columns(), values, set)
+	rows, err := query[Report](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create report: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Report, 0, len(inputs))
-	for rows.Next() {
-		row := new(Report)
-		if err := rows.Scan(&row.ID, &row.TeammateID, &row.StandupID, &row.PostID, &row.Status, &row.Timestamp); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan report: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "reports" table that matches the conditions
+func (t ReportsTable) Find(ctx context.Context, db DB, conds ...ReportsCondition) (*Report, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "reports" table that match the conditions
+func (t ReportsTable) FindMany(ctx context.Context, db DB, conds ...ReportsCondition) ([]*Report, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find report: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create report: %w", err)
+	sql := `SELECT "id", "teammate_id", "standup_id", "post_id", "status", "timestamp" FROM "reports"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Report](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find report: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "reports" table that match the conditions
+func (t ReportsTable) UpdateMany(ctx context.Context, db DB, input *ReportsInput, conds ...ReportsCondition) ([]*Report, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update report: %w", err)
+	}
+	sql, params, err := update(`"reports"`, t.columns(), input.values[:], input.set[:], clauses.target(`"reports"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update report: %w", err)
+	}
+	rows, err := query[Report](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update report: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "reports" table that match the conditions
+func (t ReportsTable) DeleteMany(ctx context.Context, db DB, conds ...ReportsCondition) ([]*Report, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete report: %w", err)
+	}
+	sql := `DELETE FROM "reports"` + clauses.target(`"reports"`) + ` RETURNING "id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`
+	rows, err := query[Report](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete report: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (ReportsTable) one(rows []*Report, err error) (*Report, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: report %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "reports" table or updates the row that
+// conflicts on the columns
+func (t ReportsTable) upsert(ctx context.Context, db DB, input *ReportsInput, conflict ...string) (*Report, error) {
+	sql, params := insert(`"reports"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Report](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert report: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "reports" table or updates the row with the same "id"
+func (t ReportsTable) Upsert(ctx context.Context, db DB, input *ReportsInput) (*Report, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "reports" table by "id"
+func (t ReportsTable) FindByID(ctx context.Context, db DB, id int) (*Report, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "reports" table by "id"
+func (t ReportsTable) UpdateByID(ctx context.Context, db DB, id int, input *ReportsInput) (*Report, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "reports" table by "id"
+func (t ReportsTable) DeleteByID(ctx context.Context, db DB, id int) (*Report, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "reports" table or updates the row with the same "id"
+func (t ReportsTable) UpsertByID(ctx context.Context, db DB, id int, input *ReportsInput) (*Report, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindByTeammateIDAndPostID finds the row in the "reports" table by "teammate_id", "post_id"
+func (t ReportsTable) FindByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int) (*Report, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().TeammateID(teammateID).PostID(postID)))
+}
+
+// UpdateByTeammateIDAndPostID updates the row in the "reports" table by "teammate_id", "post_id"
+func (t ReportsTable) UpdateByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, input *ReportsInput) (*Report, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().TeammateID(teammateID).PostID(postID)))
+}
+
+// DeleteByTeammateIDAndPostID deletes the row in the "reports" table by "teammate_id", "post_id"
+func (t ReportsTable) DeleteByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int) (*Report, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().TeammateID(teammateID).PostID(postID)))
+}
+
+// UpsertByTeammateIDAndPostID creates a row in the "reports" table or updates the row with the same "teammate_id", "post_id"
+func (t ReportsTable) UpsertByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, input *ReportsInput) (*Report, error) {
+	in := *input
+	return t.upsert(ctx, db, in.TeammateID(teammateID).PostID(postID), `"teammate_id", "post_id"`)
 }

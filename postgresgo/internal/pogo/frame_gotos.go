@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // FrameGoto is a row in the "frame_gotos" table
@@ -37,6 +39,123 @@ func (in *FrameGotosInput) ID(value int) *FrameGotosInput {
 	return in
 }
 
+// columns of the "frame_gotos" table in the order of the row's fields
+func (FrameGotosTable) columns() []string {
+	return []string{
+		`"id"`,
+	}
+}
+
+// FrameGotosCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "frame_gotos" table
+type FrameGotosCondition = condition[FrameGotosTable]
+
+// Where filters rows in the "frame_gotos" table
+func (FrameGotosTable) Where() *FrameGotosWhere {
+	return &FrameGotosWhere{}
+}
+
+// FrameGotosWhere filters rows in the "frame_gotos" table. Filters are combined with AND.
+type FrameGotosWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *FrameGotosWhere) clause(FrameGotosTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *FrameGotosWhere) ID(value int) *FrameGotosWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *FrameGotosWhere) IDNot(value int) *FrameGotosWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *FrameGotosWhere) IDLt(value int) *FrameGotosWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *FrameGotosWhere) IDLte(value int) *FrameGotosWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *FrameGotosWhere) IDGt(value int) *FrameGotosWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *FrameGotosWhere) IDGte(value int) *FrameGotosWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *FrameGotosWhere) IDIn(values ...int) *FrameGotosWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *FrameGotosWhere) IDNotIn(values ...int) *FrameGotosWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Order sorts rows in the "frame_gotos" table
+func (FrameGotosTable) Order() *FrameGotosOrder {
+	return &FrameGotosOrder{}
+}
+
+// FrameGotosOrder sorts rows in the "frame_gotos" table
+type FrameGotosOrder struct {
+	formats []string
+}
+
+func (o *FrameGotosOrder) clause(FrameGotosTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *FrameGotosOrder) IDAsc() *FrameGotosOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *FrameGotosOrder) IDDesc() *FrameGotosOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "frame_gotos" table
+func (FrameGotosTable) Limit(n int) FrameGotosCondition {
+	return limit[FrameGotosTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "frame_gotos" table
+func (FrameGotosTable) Offset(n int) FrameGotosCondition {
+	return limit[FrameGotosTable]{"OFFSET", n}
+}
+
 // Create a row in the "frame_gotos" table
 func (t FrameGotosTable) Create(ctx context.Context, db DB, input *FrameGotosInput) (*FrameGoto, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -47,7 +166,7 @@ func (t FrameGotosTable) Create(ctx context.Context, db DB, input *FrameGotosInp
 }
 
 // CreateMany rows in the "frame_gotos" table with a single INSERT
-func (FrameGotosTable) CreateMany(ctx context.Context, db DB, inputs ...*FrameGotosInput) ([]*FrameGoto, error) {
+func (t FrameGotosTable) CreateMany(ctx context.Context, db DB, inputs ...*FrameGotosInput) ([]*FrameGoto, error) {
 	if len(inputs) == 0 {
 		return []*FrameGoto{}, nil
 	}
@@ -56,25 +175,108 @@ func (FrameGotosTable) CreateMany(ctx context.Context, db DB, inputs ...*FrameGo
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-	}
-	sql, params := insert(`"frame_gotos"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"frame_gotos"`, t.columns(), values, set)
+	rows, err := query[FrameGoto](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create frameGoto: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*FrameGoto, 0, len(inputs))
-	for rows.Next() {
-		row := new(FrameGoto)
-		if err := rows.Scan(&row.ID); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan frameGoto: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "frame_gotos" table that matches the conditions
+func (t FrameGotosTable) Find(ctx context.Context, db DB, conds ...FrameGotosCondition) (*FrameGoto, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "frame_gotos" table that match the conditions
+func (t FrameGotosTable) FindMany(ctx context.Context, db DB, conds ...FrameGotosCondition) ([]*FrameGoto, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find frameGoto: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create frameGoto: %w", err)
+	sql := `SELECT "id" FROM "frame_gotos"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[FrameGoto](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find frameGoto: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "frame_gotos" table that match the conditions
+func (t FrameGotosTable) UpdateMany(ctx context.Context, db DB, input *FrameGotosInput, conds ...FrameGotosCondition) ([]*FrameGoto, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update frameGoto: %w", err)
+	}
+	sql, params, err := update(`"frame_gotos"`, t.columns(), input.values[:], input.set[:], clauses.target(`"frame_gotos"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update frameGoto: %w", err)
+	}
+	rows, err := query[FrameGoto](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update frameGoto: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "frame_gotos" table that match the conditions
+func (t FrameGotosTable) DeleteMany(ctx context.Context, db DB, conds ...FrameGotosCondition) ([]*FrameGoto, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete frameGoto: %w", err)
+	}
+	sql := `DELETE FROM "frame_gotos"` + clauses.target(`"frame_gotos"`) + ` RETURNING "id"`
+	rows, err := query[FrameGoto](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete frameGoto: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (FrameGotosTable) one(rows []*FrameGoto, err error) (*FrameGoto, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: frameGoto %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "frame_gotos" table or updates the row that
+// conflicts on the columns
+func (t FrameGotosTable) upsert(ctx context.Context, db DB, input *FrameGotosInput, conflict ...string) (*FrameGoto, error) {
+	sql, params := insert(`"frame_gotos"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[FrameGoto](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert frameGoto: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "frame_gotos" table or updates the row with the same "id"
+func (t FrameGotosTable) Upsert(ctx context.Context, db DB, input *FrameGotosInput) (*FrameGoto, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "frame_gotos" table by "id"
+func (t FrameGotosTable) FindByID(ctx context.Context, db DB, id int) (*FrameGoto, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "frame_gotos" table by "id"
+func (t FrameGotosTable) UpdateByID(ctx context.Context, db DB, id int, input *FrameGotosInput) (*FrameGoto, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "frame_gotos" table by "id"
+func (t FrameGotosTable) DeleteByID(ctx context.Context, db DB, id int) (*FrameGoto, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "frame_gotos" table or updates the row with the same "id"
+func (t FrameGotosTable) UpsertByID(ctx context.Context, db DB, id int, input *FrameGotosInput) (*FrameGoto, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Convo is a row in the "convos" table
@@ -84,6 +86,585 @@ func (in *ConvosInput) NullableTTL(value *int) *ConvosInput {
 	return in
 }
 
+// columns of the "convos" table in the order of the row's fields
+func (ConvosTable) columns() []string {
+	return []string{
+		`"user"`,
+		`"intent"`,
+		`"slot"`,
+		`"state"`,
+		`"ttl"`,
+	}
+}
+
+// ConvosCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "convos" table
+type ConvosCondition = condition[ConvosTable]
+
+// Where filters rows in the "convos" table
+func (ConvosTable) Where() *ConvosWhere {
+	return &ConvosWhere{}
+}
+
+// ConvosWhere filters rows in the "convos" table. Filters are combined with AND.
+type ConvosWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *ConvosWhere) clause(ConvosTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// User filters rows where "user" equals value
+func (w *ConvosWhere) User(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserNot filters rows where "user" doesn't equal value
+func (w *ConvosWhere) UserNot(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserContains filters rows where "user" contains value
+func (w *ConvosWhere) UserContains(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserNotContains filters rows where "user" doesn't contain value
+func (w *ConvosWhere) UserNotContains(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserStartsWith filters rows where "user" starts with value
+func (w *ConvosWhere) UserStartsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserNotStartsWith filters rows where "user" doesn't start with value
+func (w *ConvosWhere) UserNotStartsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserEndsWith filters rows where "user" ends with value
+func (w *ConvosWhere) UserEndsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserNotEndsWith filters rows where "user" doesn't end with value
+func (w *ConvosWhere) UserNotEndsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserLt filters rows where "user" is less than value
+func (w *ConvosWhere) UserLt(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserLte filters rows where "user" is less than or equal to value
+func (w *ConvosWhere) UserLte(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserGt filters rows where "user" is greater than value
+func (w *ConvosWhere) UserGt(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserGte filters rows where "user" is greater than or equal to value
+func (w *ConvosWhere) UserGte(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UserIn filters rows where "user" is in values
+func (w *ConvosWhere) UserIn(values ...string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// UserNotIn filters rows where "user" is not in values
+func (w *ConvosWhere) UserNotIn(values ...string) *ConvosWhere {
+	w.formats = append(w.formats, `"user" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Intent filters rows where "intent" equals value
+func (w *ConvosWhere) Intent(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentNot filters rows where "intent" doesn't equal value
+func (w *ConvosWhere) IntentNot(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentContains filters rows where "intent" contains value
+func (w *ConvosWhere) IntentContains(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentNotContains filters rows where "intent" doesn't contain value
+func (w *ConvosWhere) IntentNotContains(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentStartsWith filters rows where "intent" starts with value
+func (w *ConvosWhere) IntentStartsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentNotStartsWith filters rows where "intent" doesn't start with value
+func (w *ConvosWhere) IntentNotStartsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentEndsWith filters rows where "intent" ends with value
+func (w *ConvosWhere) IntentEndsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentNotEndsWith filters rows where "intent" doesn't end with value
+func (w *ConvosWhere) IntentNotEndsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentLt filters rows where "intent" is less than value
+func (w *ConvosWhere) IntentLt(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentLte filters rows where "intent" is less than or equal to value
+func (w *ConvosWhere) IntentLte(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentGt filters rows where "intent" is greater than value
+func (w *ConvosWhere) IntentGt(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentGte filters rows where "intent" is greater than or equal to value
+func (w *ConvosWhere) IntentGte(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IntentIn filters rows where "intent" is in values
+func (w *ConvosWhere) IntentIn(values ...string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// IntentNotIn filters rows where "intent" is not in values
+func (w *ConvosWhere) IntentNotIn(values ...string) *ConvosWhere {
+	w.formats = append(w.formats, `"intent" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableIntent filters rows where "intent" equals value or is NULL if value is nil
+func (w *ConvosWhere) NullableIntent(value *string) *ConvosWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"intent" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"intent" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableIntentNot filters rows where "intent" doesn't equal value or isn't NULL if value is nil
+func (w *ConvosWhere) NullableIntentNot(value *string) *ConvosWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"intent" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"intent" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Slot filters rows where "slot" equals value
+func (w *ConvosWhere) Slot(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotNot filters rows where "slot" doesn't equal value
+func (w *ConvosWhere) SlotNot(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotContains filters rows where "slot" contains value
+func (w *ConvosWhere) SlotContains(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotNotContains filters rows where "slot" doesn't contain value
+func (w *ConvosWhere) SlotNotContains(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotStartsWith filters rows where "slot" starts with value
+func (w *ConvosWhere) SlotStartsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotNotStartsWith filters rows where "slot" doesn't start with value
+func (w *ConvosWhere) SlotNotStartsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotEndsWith filters rows where "slot" ends with value
+func (w *ConvosWhere) SlotEndsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotNotEndsWith filters rows where "slot" doesn't end with value
+func (w *ConvosWhere) SlotNotEndsWith(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotLt filters rows where "slot" is less than value
+func (w *ConvosWhere) SlotLt(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotLte filters rows where "slot" is less than or equal to value
+func (w *ConvosWhere) SlotLte(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotGt filters rows where "slot" is greater than value
+func (w *ConvosWhere) SlotGt(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotGte filters rows where "slot" is greater than or equal to value
+func (w *ConvosWhere) SlotGte(value string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlotIn filters rows where "slot" is in values
+func (w *ConvosWhere) SlotIn(values ...string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// SlotNotIn filters rows where "slot" is not in values
+func (w *ConvosWhere) SlotNotIn(values ...string) *ConvosWhere {
+	w.formats = append(w.formats, `"slot" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableSlot filters rows where "slot" equals value or is NULL if value is nil
+func (w *ConvosWhere) NullableSlot(value *string) *ConvosWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"slot" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"slot" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableSlotNot filters rows where "slot" doesn't equal value or isn't NULL if value is nil
+func (w *ConvosWhere) NullableSlotNot(value *string) *ConvosWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"slot" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"slot" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// State filters rows where "state" equals value
+func (w *ConvosWhere) State(value json.RawMessage) *ConvosWhere {
+	w.formats = append(w.formats, `"state" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StateNot filters rows where "state" doesn't equal value
+func (w *ConvosWhere) StateNot(value json.RawMessage) *ConvosWhere {
+	w.formats = append(w.formats, `"state" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TTL filters rows where "ttl" equals value
+func (w *ConvosWhere) TTL(value int) *ConvosWhere {
+	w.formats = append(w.formats, `"ttl" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TTLNot filters rows where "ttl" doesn't equal value
+func (w *ConvosWhere) TTLNot(value int) *ConvosWhere {
+	w.formats = append(w.formats, `"ttl" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TTLLt filters rows where "ttl" is less than value
+func (w *ConvosWhere) TTLLt(value int) *ConvosWhere {
+	w.formats = append(w.formats, `"ttl" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TTLLte filters rows where "ttl" is less than or equal to value
+func (w *ConvosWhere) TTLLte(value int) *ConvosWhere {
+	w.formats = append(w.formats, `"ttl" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TTLGt filters rows where "ttl" is greater than value
+func (w *ConvosWhere) TTLGt(value int) *ConvosWhere {
+	w.formats = append(w.formats, `"ttl" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TTLGte filters rows where "ttl" is greater than or equal to value
+func (w *ConvosWhere) TTLGte(value int) *ConvosWhere {
+	w.formats = append(w.formats, `"ttl" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TTLIn filters rows where "ttl" is in values
+func (w *ConvosWhere) TTLIn(values ...int) *ConvosWhere {
+	w.formats = append(w.formats, `"ttl" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TTLNotIn filters rows where "ttl" is not in values
+func (w *ConvosWhere) TTLNotIn(values ...int) *ConvosWhere {
+	w.formats = append(w.formats, `"ttl" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// NullableTTL filters rows where "ttl" equals value or is NULL if value is nil
+func (w *ConvosWhere) NullableTTL(value *int) *ConvosWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"ttl" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"ttl" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableTTLNot filters rows where "ttl" doesn't equal value or isn't NULL if value is nil
+func (w *ConvosWhere) NullableTTLNot(value *int) *ConvosWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"ttl" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"ttl" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "convos" table
+func (ConvosTable) Order() *ConvosOrder {
+	return &ConvosOrder{}
+}
+
+// ConvosOrder sorts rows in the "convos" table
+type ConvosOrder struct {
+	formats []string
+}
+
+func (o *ConvosOrder) clause(ConvosTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// UserAsc sorts rows by "user" ASC
+func (o *ConvosOrder) UserAsc() *ConvosOrder {
+	o.formats = append(o.formats, `"user" ASC`)
+	return o
+}
+
+// UserDesc sorts rows by "user" DESC
+func (o *ConvosOrder) UserDesc() *ConvosOrder {
+	o.formats = append(o.formats, `"user" DESC`)
+	return o
+}
+
+// IntentAsc sorts rows by "intent" ASC with NULLs last
+func (o *ConvosOrder) IntentAsc() *ConvosOrder {
+	o.formats = append(o.formats, `"intent" ASC`)
+	return o
+}
+
+// IntentDesc sorts rows by "intent" DESC with NULLs first
+func (o *ConvosOrder) IntentDesc() *ConvosOrder {
+	o.formats = append(o.formats, `"intent" DESC`)
+	return o
+}
+
+// IntentAscNullsFirst sorts rows by "intent" ASC with NULLs first
+func (o *ConvosOrder) IntentAscNullsFirst() *ConvosOrder {
+	o.formats = append(o.formats, `"intent" ASC NULLS FIRST`)
+	return o
+}
+
+// IntentDescNullsLast sorts rows by "intent" DESC with NULLs last
+func (o *ConvosOrder) IntentDescNullsLast() *ConvosOrder {
+	o.formats = append(o.formats, `"intent" DESC NULLS LAST`)
+	return o
+}
+
+// SlotAsc sorts rows by "slot" ASC with NULLs last
+func (o *ConvosOrder) SlotAsc() *ConvosOrder {
+	o.formats = append(o.formats, `"slot" ASC`)
+	return o
+}
+
+// SlotDesc sorts rows by "slot" DESC with NULLs first
+func (o *ConvosOrder) SlotDesc() *ConvosOrder {
+	o.formats = append(o.formats, `"slot" DESC`)
+	return o
+}
+
+// SlotAscNullsFirst sorts rows by "slot" ASC with NULLs first
+func (o *ConvosOrder) SlotAscNullsFirst() *ConvosOrder {
+	o.formats = append(o.formats, `"slot" ASC NULLS FIRST`)
+	return o
+}
+
+// SlotDescNullsLast sorts rows by "slot" DESC with NULLs last
+func (o *ConvosOrder) SlotDescNullsLast() *ConvosOrder {
+	o.formats = append(o.formats, `"slot" DESC NULLS LAST`)
+	return o
+}
+
+// StateAsc sorts rows by "state" ASC
+func (o *ConvosOrder) StateAsc() *ConvosOrder {
+	o.formats = append(o.formats, `"state" ASC`)
+	return o
+}
+
+// StateDesc sorts rows by "state" DESC
+func (o *ConvosOrder) StateDesc() *ConvosOrder {
+	o.formats = append(o.formats, `"state" DESC`)
+	return o
+}
+
+// TTLAsc sorts rows by "ttl" ASC with NULLs last
+func (o *ConvosOrder) TTLAsc() *ConvosOrder {
+	o.formats = append(o.formats, `"ttl" ASC`)
+	return o
+}
+
+// TTLDesc sorts rows by "ttl" DESC with NULLs first
+func (o *ConvosOrder) TTLDesc() *ConvosOrder {
+	o.formats = append(o.formats, `"ttl" DESC`)
+	return o
+}
+
+// TTLAscNullsFirst sorts rows by "ttl" ASC with NULLs first
+func (o *ConvosOrder) TTLAscNullsFirst() *ConvosOrder {
+	o.formats = append(o.formats, `"ttl" ASC NULLS FIRST`)
+	return o
+}
+
+// TTLDescNullsLast sorts rows by "ttl" DESC with NULLs last
+func (o *ConvosOrder) TTLDescNullsLast() *ConvosOrder {
+	o.formats = append(o.formats, `"ttl" DESC NULLS LAST`)
+	return o
+}
+
+// Limit the number of rows from the "convos" table
+func (ConvosTable) Limit(n int) ConvosCondition {
+	return limit[ConvosTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "convos" table
+func (ConvosTable) Offset(n int) ConvosCondition {
+	return limit[ConvosTable]{"OFFSET", n}
+}
+
 // Create a row in the "convos" table
 func (t ConvosTable) Create(ctx context.Context, db DB, input *ConvosInput) (*Convo, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -94,7 +675,7 @@ func (t ConvosTable) Create(ctx context.Context, db DB, input *ConvosInput) (*Co
 }
 
 // CreateMany rows in the "convos" table with a single INSERT
-func (ConvosTable) CreateMany(ctx context.Context, db DB, inputs ...*ConvosInput) ([]*Convo, error) {
+func (t ConvosTable) CreateMany(ctx context.Context, db DB, inputs ...*ConvosInput) ([]*Convo, error) {
 	if len(inputs) == 0 {
 		return []*Convo{}, nil
 	}
@@ -103,29 +684,108 @@ func (ConvosTable) CreateMany(ctx context.Context, db DB, inputs ...*ConvosInput
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"user"`,
-		`"intent"`,
-		`"slot"`,
-		`"state"`,
-		`"ttl"`,
-	}
-	sql, params := insert(`"convos"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"convos"`, t.columns(), values, set)
+	rows, err := query[Convo](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create convo: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Convo, 0, len(inputs))
-	for rows.Next() {
-		row := new(Convo)
-		if err := rows.Scan(&row.User, &row.Intent, &row.Slot, &row.State, &row.TTL); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan convo: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "convos" table that matches the conditions
+func (t ConvosTable) Find(ctx context.Context, db DB, conds ...ConvosCondition) (*Convo, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "convos" table that match the conditions
+func (t ConvosTable) FindMany(ctx context.Context, db DB, conds ...ConvosCondition) ([]*Convo, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find convo: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create convo: %w", err)
+	sql := `SELECT "user", "intent", "slot", "state", "ttl" FROM "convos"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Convo](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find convo: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "convos" table that match the conditions
+func (t ConvosTable) UpdateMany(ctx context.Context, db DB, input *ConvosInput, conds ...ConvosCondition) ([]*Convo, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
+	}
+	sql, params, err := update(`"convos"`, t.columns(), input.values[:], input.set[:], clauses.target(`"convos"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
+	}
+	rows, err := query[Convo](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "convos" table that match the conditions
+func (t ConvosTable) DeleteMany(ctx context.Context, db DB, conds ...ConvosCondition) ([]*Convo, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
+	}
+	sql := `DELETE FROM "convos"` + clauses.target(`"convos"`) + ` RETURNING "user", "intent", "slot", "state", "ttl"`
+	rows, err := query[Convo](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (ConvosTable) one(rows []*Convo, err error) (*Convo, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: convo %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "convos" table or updates the row that
+// conflicts on the columns
+func (t ConvosTable) upsert(ctx context.Context, db DB, input *ConvosInput, conflict ...string) (*Convo, error) {
+	sql, params := insert(`"convos"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Convo](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert convo: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "convos" table or updates the row with the same "user"
+func (t ConvosTable) Upsert(ctx context.Context, db DB, input *ConvosInput) (*Convo, error) {
+	return t.upsert(ctx, db, input, `"user"`)
+}
+
+// FindByUser finds the row in the "convos" table by "user"
+func (t ConvosTable) FindByUser(ctx context.Context, db DB, user string) (*Convo, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().User(user)))
+}
+
+// UpdateByUser updates the row in the "convos" table by "user"
+func (t ConvosTable) UpdateByUser(ctx context.Context, db DB, user string, input *ConvosInput) (*Convo, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().User(user)))
+}
+
+// DeleteByUser deletes the row in the "convos" table by "user"
+func (t ConvosTable) DeleteByUser(ctx context.Context, db DB, user string) (*Convo, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().User(user)))
+}
+
+// UpsertByUser creates a row in the "convos" table or updates the row with the same "user"
+func (t ConvosTable) UpsertByUser(ctx context.Context, db DB, user string, input *ConvosInput) (*Convo, error) {
+	in := *input
+	return t.upsert(ctx, db, in.User(user), `"user"`)
 }

@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // WdTopic is a row in the "wd_topics" table
@@ -44,6 +46,220 @@ func (in *WdTopicsInput) Aliases(value []string) *WdTopicsInput {
 	return in
 }
 
+// columns of the "wd_topics" table in the order of the row's fields
+func (WdTopicsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"aliases"`,
+	}
+}
+
+// WdTopicsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "wd_topics" table
+type WdTopicsCondition = condition[WdTopicsTable]
+
+// Where filters rows in the "wd_topics" table
+func (WdTopicsTable) Where() *WdTopicsWhere {
+	return &WdTopicsWhere{}
+}
+
+// WdTopicsWhere filters rows in the "wd_topics" table. Filters are combined with AND.
+type WdTopicsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *WdTopicsWhere) clause(WdTopicsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *WdTopicsWhere) ID(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *WdTopicsWhere) IDNot(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDContains filters rows where "id" contains value
+func (w *WdTopicsWhere) IDContains(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNotContains filters rows where "id" doesn't contain value
+func (w *WdTopicsWhere) IDNotContains(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDStartsWith filters rows where "id" starts with value
+func (w *WdTopicsWhere) IDStartsWith(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNotStartsWith filters rows where "id" doesn't start with value
+func (w *WdTopicsWhere) IDNotStartsWith(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDEndsWith filters rows where "id" ends with value
+func (w *WdTopicsWhere) IDEndsWith(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNotEndsWith filters rows where "id" doesn't end with value
+func (w *WdTopicsWhere) IDNotEndsWith(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *WdTopicsWhere) IDLt(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *WdTopicsWhere) IDLte(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *WdTopicsWhere) IDGt(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *WdTopicsWhere) IDGte(value string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *WdTopicsWhere) IDIn(values ...string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *WdTopicsWhere) IDNotIn(values ...string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Aliases filters rows where "aliases" equals value
+func (w *WdTopicsWhere) Aliases(value []string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"aliases" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AliasesNot filters rows where "aliases" doesn't equal value
+func (w *WdTopicsWhere) AliasesNot(value []string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"aliases" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AliasesAll filters rows where "aliases" contains all of value
+func (w *WdTopicsWhere) AliasesAll(value []string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"aliases" @> %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AliasesNotAll filters rows where "aliases" doesn't contain all of value
+func (w *WdTopicsWhere) AliasesNotAll(value []string) *WdTopicsWhere {
+	w.formats = append(w.formats, `NOT ("aliases" @> %s)`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AliasesAny filters rows where "aliases" contains any of value
+func (w *WdTopicsWhere) AliasesAny(value []string) *WdTopicsWhere {
+	w.formats = append(w.formats, `"aliases" && %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AliasesNotAny filters rows where "aliases" doesn't contain any of value
+func (w *WdTopicsWhere) AliasesNotAny(value []string) *WdTopicsWhere {
+	w.formats = append(w.formats, `NOT ("aliases" && %s)`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "wd_topics" table
+func (WdTopicsTable) Order() *WdTopicsOrder {
+	return &WdTopicsOrder{}
+}
+
+// WdTopicsOrder sorts rows in the "wd_topics" table
+type WdTopicsOrder struct {
+	formats []string
+}
+
+func (o *WdTopicsOrder) clause(WdTopicsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *WdTopicsOrder) IDAsc() *WdTopicsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *WdTopicsOrder) IDDesc() *WdTopicsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// AliasesAsc sorts rows by "aliases" ASC
+func (o *WdTopicsOrder) AliasesAsc() *WdTopicsOrder {
+	o.formats = append(o.formats, `"aliases" ASC`)
+	return o
+}
+
+// AliasesDesc sorts rows by "aliases" DESC
+func (o *WdTopicsOrder) AliasesDesc() *WdTopicsOrder {
+	o.formats = append(o.formats, `"aliases" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "wd_topics" table
+func (WdTopicsTable) Limit(n int) WdTopicsCondition {
+	return limit[WdTopicsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "wd_topics" table
+func (WdTopicsTable) Offset(n int) WdTopicsCondition {
+	return limit[WdTopicsTable]{"OFFSET", n}
+}
+
 // Create a row in the "wd_topics" table
 func (t WdTopicsTable) Create(ctx context.Context, db DB, input *WdTopicsInput) (*WdTopic, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -54,7 +270,7 @@ func (t WdTopicsTable) Create(ctx context.Context, db DB, input *WdTopicsInput) 
 }
 
 // CreateMany rows in the "wd_topics" table with a single INSERT
-func (WdTopicsTable) CreateMany(ctx context.Context, db DB, inputs ...*WdTopicsInput) ([]*WdTopic, error) {
+func (t WdTopicsTable) CreateMany(ctx context.Context, db DB, inputs ...*WdTopicsInput) ([]*WdTopic, error) {
 	if len(inputs) == 0 {
 		return []*WdTopic{}, nil
 	}
@@ -63,26 +279,108 @@ func (WdTopicsTable) CreateMany(ctx context.Context, db DB, inputs ...*WdTopicsI
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"aliases"`,
-	}
-	sql, params := insert(`"wd_topics"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"wd_topics"`, t.columns(), values, set)
+	rows, err := query[WdTopic](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create wdTopic: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*WdTopic, 0, len(inputs))
-	for rows.Next() {
-		row := new(WdTopic)
-		if err := rows.Scan(&row.ID, &row.Aliases); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan wdTopic: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "wd_topics" table that matches the conditions
+func (t WdTopicsTable) Find(ctx context.Context, db DB, conds ...WdTopicsCondition) (*WdTopic, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "wd_topics" table that match the conditions
+func (t WdTopicsTable) FindMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find wdTopic: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create wdTopic: %w", err)
+	sql := `SELECT "id", "aliases" FROM "wd_topics"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find wdTopic: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "wd_topics" table that match the conditions
+func (t WdTopicsTable) UpdateMany(ctx context.Context, db DB, input *WdTopicsInput, conds ...WdTopicsCondition) ([]*WdTopic, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	sql, params, err := update(`"wd_topics"`, t.columns(), input.values[:], input.set[:], clauses.target(`"wd_topics"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	rows, err := query[WdTopic](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "wd_topics" table that match the conditions
+func (t WdTopicsTable) DeleteMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+	}
+	sql := `DELETE FROM "wd_topics"` + clauses.target(`"wd_topics"`) + ` RETURNING "id", "aliases"`
+	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (WdTopicsTable) one(rows []*WdTopic, err error) (*WdTopic, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: wdTopic %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "wd_topics" table or updates the row that
+// conflicts on the columns
+func (t WdTopicsTable) upsert(ctx context.Context, db DB, input *WdTopicsInput, conflict ...string) (*WdTopic, error) {
+	sql, params := insert(`"wd_topics"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[WdTopic](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert wdTopic: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "wd_topics" table or updates the row with the same "id"
+func (t WdTopicsTable) Upsert(ctx context.Context, db DB, input *WdTopicsInput) (*WdTopic, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "wd_topics" table by "id"
+func (t WdTopicsTable) FindByID(ctx context.Context, db DB, id string) (*WdTopic, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "wd_topics" table by "id"
+func (t WdTopicsTable) UpdateByID(ctx context.Context, db DB, id string, input *WdTopicsInput) (*WdTopic, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "wd_topics" table by "id"
+func (t WdTopicsTable) DeleteByID(ctx context.Context, db DB, id string) (*WdTopic, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "wd_topics" table or updates the row with the same "id"
+func (t WdTopicsTable) UpsertByID(ctx context.Context, db DB, id string, input *WdTopicsInput) (*WdTopic, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

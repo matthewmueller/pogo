@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Question is a row in the "questions" table
@@ -58,6 +60,372 @@ func (in *QuestionsInput) Question(value string) *QuestionsInput {
 	return in
 }
 
+// columns of the "questions" table in the order of the row's fields
+func (QuestionsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"standup_id"`,
+		`"order"`,
+		`"question"`,
+	}
+}
+
+// QuestionsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "questions" table
+type QuestionsCondition = condition[QuestionsTable]
+
+// Where filters rows in the "questions" table
+func (QuestionsTable) Where() *QuestionsWhere {
+	return &QuestionsWhere{}
+}
+
+// QuestionsWhere filters rows in the "questions" table. Filters are combined with AND.
+type QuestionsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *QuestionsWhere) clause(QuestionsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *QuestionsWhere) ID(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *QuestionsWhere) IDNot(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *QuestionsWhere) IDLt(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *QuestionsWhere) IDLte(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *QuestionsWhere) IDGt(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *QuestionsWhere) IDGte(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *QuestionsWhere) IDIn(values ...int) *QuestionsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *QuestionsWhere) IDNotIn(values ...int) *QuestionsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// StandupID filters rows where "standup_id" equals value
+func (w *QuestionsWhere) StandupID(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"standup_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDNot filters rows where "standup_id" doesn't equal value
+func (w *QuestionsWhere) StandupIDNot(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"standup_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDLt filters rows where "standup_id" is less than value
+func (w *QuestionsWhere) StandupIDLt(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"standup_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDLte filters rows where "standup_id" is less than or equal to value
+func (w *QuestionsWhere) StandupIDLte(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"standup_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDGt filters rows where "standup_id" is greater than value
+func (w *QuestionsWhere) StandupIDGt(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"standup_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDGte filters rows where "standup_id" is greater than or equal to value
+func (w *QuestionsWhere) StandupIDGte(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"standup_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDIn filters rows where "standup_id" is in values
+func (w *QuestionsWhere) StandupIDIn(values ...int) *QuestionsWhere {
+	w.formats = append(w.formats, `"standup_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// StandupIDNotIn filters rows where "standup_id" is not in values
+func (w *QuestionsWhere) StandupIDNotIn(values ...int) *QuestionsWhere {
+	w.formats = append(w.formats, `"standup_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Order filters rows where "order" equals value
+func (w *QuestionsWhere) Order(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"order" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// OrderNot filters rows where "order" doesn't equal value
+func (w *QuestionsWhere) OrderNot(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"order" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// OrderLt filters rows where "order" is less than value
+func (w *QuestionsWhere) OrderLt(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"order" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// OrderLte filters rows where "order" is less than or equal to value
+func (w *QuestionsWhere) OrderLte(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"order" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// OrderGt filters rows where "order" is greater than value
+func (w *QuestionsWhere) OrderGt(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"order" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// OrderGte filters rows where "order" is greater than or equal to value
+func (w *QuestionsWhere) OrderGte(value int) *QuestionsWhere {
+	w.formats = append(w.formats, `"order" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// OrderIn filters rows where "order" is in values
+func (w *QuestionsWhere) OrderIn(values ...int) *QuestionsWhere {
+	w.formats = append(w.formats, `"order" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// OrderNotIn filters rows where "order" is not in values
+func (w *QuestionsWhere) OrderNotIn(values ...int) *QuestionsWhere {
+	w.formats = append(w.formats, `"order" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Question filters rows where "question" equals value
+func (w *QuestionsWhere) Question(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionNot filters rows where "question" doesn't equal value
+func (w *QuestionsWhere) QuestionNot(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionContains filters rows where "question" contains value
+func (w *QuestionsWhere) QuestionContains(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionNotContains filters rows where "question" doesn't contain value
+func (w *QuestionsWhere) QuestionNotContains(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionStartsWith filters rows where "question" starts with value
+func (w *QuestionsWhere) QuestionStartsWith(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionNotStartsWith filters rows where "question" doesn't start with value
+func (w *QuestionsWhere) QuestionNotStartsWith(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionEndsWith filters rows where "question" ends with value
+func (w *QuestionsWhere) QuestionEndsWith(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionNotEndsWith filters rows where "question" doesn't end with value
+func (w *QuestionsWhere) QuestionNotEndsWith(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionLt filters rows where "question" is less than value
+func (w *QuestionsWhere) QuestionLt(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionLte filters rows where "question" is less than or equal to value
+func (w *QuestionsWhere) QuestionLte(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionGt filters rows where "question" is greater than value
+func (w *QuestionsWhere) QuestionGt(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionGte filters rows where "question" is greater than or equal to value
+func (w *QuestionsWhere) QuestionGte(value string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// QuestionIn filters rows where "question" is in values
+func (w *QuestionsWhere) QuestionIn(values ...string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// QuestionNotIn filters rows where "question" is not in values
+func (w *QuestionsWhere) QuestionNotIn(values ...string) *QuestionsWhere {
+	w.formats = append(w.formats, `"question" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Order sorts rows in the "questions" table
+func (QuestionsTable) Order() *QuestionsOrder {
+	return &QuestionsOrder{}
+}
+
+// QuestionsOrder sorts rows in the "questions" table
+type QuestionsOrder struct {
+	formats []string
+}
+
+func (o *QuestionsOrder) clause(QuestionsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *QuestionsOrder) IDAsc() *QuestionsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *QuestionsOrder) IDDesc() *QuestionsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// StandupIDAsc sorts rows by "standup_id" ASC
+func (o *QuestionsOrder) StandupIDAsc() *QuestionsOrder {
+	o.formats = append(o.formats, `"standup_id" ASC`)
+	return o
+}
+
+// StandupIDDesc sorts rows by "standup_id" DESC
+func (o *QuestionsOrder) StandupIDDesc() *QuestionsOrder {
+	o.formats = append(o.formats, `"standup_id" DESC`)
+	return o
+}
+
+// OrderAsc sorts rows by "order" ASC
+func (o *QuestionsOrder) OrderAsc() *QuestionsOrder {
+	o.formats = append(o.formats, `"order" ASC`)
+	return o
+}
+
+// OrderDesc sorts rows by "order" DESC
+func (o *QuestionsOrder) OrderDesc() *QuestionsOrder {
+	o.formats = append(o.formats, `"order" DESC`)
+	return o
+}
+
+// QuestionAsc sorts rows by "question" ASC
+func (o *QuestionsOrder) QuestionAsc() *QuestionsOrder {
+	o.formats = append(o.formats, `"question" ASC`)
+	return o
+}
+
+// QuestionDesc sorts rows by "question" DESC
+func (o *QuestionsOrder) QuestionDesc() *QuestionsOrder {
+	o.formats = append(o.formats, `"question" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "questions" table
+func (QuestionsTable) Limit(n int) QuestionsCondition {
+	return limit[QuestionsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "questions" table
+func (QuestionsTable) Offset(n int) QuestionsCondition {
+	return limit[QuestionsTable]{"OFFSET", n}
+}
+
 // Create a row in the "questions" table
 func (t QuestionsTable) Create(ctx context.Context, db DB, input *QuestionsInput) (*Question, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -68,7 +436,7 @@ func (t QuestionsTable) Create(ctx context.Context, db DB, input *QuestionsInput
 }
 
 // CreateMany rows in the "questions" table with a single INSERT
-func (QuestionsTable) CreateMany(ctx context.Context, db DB, inputs ...*QuestionsInput) ([]*Question, error) {
+func (t QuestionsTable) CreateMany(ctx context.Context, db DB, inputs ...*QuestionsInput) ([]*Question, error) {
 	if len(inputs) == 0 {
 		return []*Question{}, nil
 	}
@@ -77,28 +445,129 @@ func (QuestionsTable) CreateMany(ctx context.Context, db DB, inputs ...*Question
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"standup_id"`,
-		`"order"`,
-		`"question"`,
-	}
-	sql, params := insert(`"questions"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"questions"`, t.columns(), values, set)
+	rows, err := query[Question](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create question: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Question, 0, len(inputs))
-	for rows.Next() {
-		row := new(Question)
-		if err := rows.Scan(&row.ID, &row.StandupID, &row.Order, &row.Question); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan question: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "questions" table that matches the conditions
+func (t QuestionsTable) Find(ctx context.Context, db DB, conds ...QuestionsCondition) (*Question, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "questions" table that match the conditions
+func (t QuestionsTable) FindMany(ctx context.Context, db DB, conds ...QuestionsCondition) ([]*Question, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find question: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create question: %w", err)
+	sql := `SELECT "id", "standup_id", "order", "question" FROM "questions"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Question](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find question: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "questions" table that match the conditions
+func (t QuestionsTable) UpdateMany(ctx context.Context, db DB, input *QuestionsInput, conds ...QuestionsCondition) ([]*Question, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update question: %w", err)
+	}
+	sql, params, err := update(`"questions"`, t.columns(), input.values[:], input.set[:], clauses.target(`"questions"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update question: %w", err)
+	}
+	rows, err := query[Question](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update question: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "questions" table that match the conditions
+func (t QuestionsTable) DeleteMany(ctx context.Context, db DB, conds ...QuestionsCondition) ([]*Question, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete question: %w", err)
+	}
+	sql := `DELETE FROM "questions"` + clauses.target(`"questions"`) + ` RETURNING "id", "standup_id", "order", "question"`
+	rows, err := query[Question](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete question: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (QuestionsTable) one(rows []*Question, err error) (*Question, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: question %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "questions" table or updates the row that
+// conflicts on the columns
+func (t QuestionsTable) upsert(ctx context.Context, db DB, input *QuestionsInput, conflict ...string) (*Question, error) {
+	sql, params := insert(`"questions"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Question](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert question: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "questions" table or updates the row with the same "id"
+func (t QuestionsTable) Upsert(ctx context.Context, db DB, input *QuestionsInput) (*Question, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "questions" table by "id"
+func (t QuestionsTable) FindByID(ctx context.Context, db DB, id int) (*Question, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "questions" table by "id"
+func (t QuestionsTable) UpdateByID(ctx context.Context, db DB, id int, input *QuestionsInput) (*Question, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "questions" table by "id"
+func (t QuestionsTable) DeleteByID(ctx context.Context, db DB, id int) (*Question, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "questions" table or updates the row with the same "id"
+func (t QuestionsTable) UpsertByID(ctx context.Context, db DB, id int, input *QuestionsInput) (*Question, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindByStandupIDAndOrder finds the row in the "questions" table by "standup_id", "order"
+func (t QuestionsTable) FindByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int) (*Question, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().StandupID(standupID).Order(order)))
+}
+
+// UpdateByStandupIDAndOrder updates the row in the "questions" table by "standup_id", "order"
+func (t QuestionsTable) UpdateByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int, input *QuestionsInput) (*Question, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().StandupID(standupID).Order(order)))
+}
+
+// DeleteByStandupIDAndOrder deletes the row in the "questions" table by "standup_id", "order"
+func (t QuestionsTable) DeleteByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int) (*Question, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().StandupID(standupID).Order(order)))
+}
+
+// UpsertByStandupIDAndOrder creates a row in the "questions" table or updates the row with the same "standup_id", "order"
+func (t QuestionsTable) UpsertByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int, input *QuestionsInput) (*Question, error) {
+	in := *input
+	return t.upsert(ctx, db, in.StandupID(standupID).Order(order), `"standup_id", "order"`)
 }

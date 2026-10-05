@@ -11,6 +11,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"strings"
 	"text/template"
 
 	"github.com/matthewmueller/pogo"
@@ -86,32 +87,57 @@ func (t *Templates) Generate() ([]*pogo.File, error) {
 	return files, nil
 }
 
-// conflicts returns an error for each top-level identifier that's declared
-// more than once in a package. decls[i] are the declarations in files[i].
+// conflicts returns an error for each top-level identifier or method that's
+// declared more than once in a package. decls[i] are the declarations in files[i].
 func conflicts(files []*pogo.File, decls [][]string) error {
-	// files in the same directory share a package
 	declared := map[string]string{}
+	conflicting := map[string]bool{}
 	var errs []error
-	for i, file := range files {
-		for _, name := range decls[i] {
-			key := filepath.Join(filepath.Dir(file.Path), name)
-			if path, ok := declared[key]; ok {
-				errs = append(errs, fmt.Errorf("pogo: %s is declared in both %s and %s", name, path, file.Path))
-				continue
+	// check identifiers before methods to skip the methods of conflicting types
+	for _, methods := range []bool{false, true} {
+		for i, file := range files {
+			// files in the same directory share a package
+			dir := filepath.Dir(file.Path)
+			for _, name := range decls[i] {
+				recv, _, isMethod := strings.Cut(name, ".")
+				if isMethod != methods || isMethod && conflicting[filepath.Join(dir, recv)] {
+					continue
+				}
+				key := filepath.Join(dir, name)
+				if path, ok := declared[key]; ok {
+					conflicting[key] = true
+					if path == file.Path {
+						errs = append(errs, fmt.Errorf("pogo: %s is declared twice in %s", name, path))
+						continue
+					}
+					errs = append(errs, fmt.Errorf("pogo: %s is declared in both %s and %s", name, path, file.Path))
+					continue
+				}
+				declared[key] = file.Path
 			}
-			declared[key] = file.Path
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// declarations returns the names of the file's top-level identifiers
+// declarations returns the names of the file's top-level identifiers and methods
 func declarations(file *ast.File) (names []string) {
 	for _, decl := range file.Decls {
 		switch decl := decl.(type) {
 		case *ast.FuncDecl:
-			if decl.Recv == nil && decl.Name.Name != "init" {
-				names = append(names, decl.Name.Name)
+			if decl.Recv == nil {
+				if decl.Name.Name != "init" {
+					names = append(names, decl.Name.Name)
+				}
+				continue
+			}
+			// methods are namespaced by their receiver (e.g. Type.Method)
+			recv := decl.Recv.List[0].Type
+			if star, ok := recv.(*ast.StarExpr); ok {
+				recv = star.X
+			}
+			if ident, ok := recv.(*ast.Ident); ok {
+				names = append(names, ident.Name+"."+decl.Name.Name)
 			}
 		case *ast.GenDecl:
 			for _, spec := range decl.Specs {

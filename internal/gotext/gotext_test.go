@@ -34,9 +34,10 @@ func TestGenerateConflict(t *testing.T) {
 	templates := parse(t)
 	templates.Add(&gotext.File{Path: "a.go", Template: "type.gotext", Data: map[string]string{"Package": "pogo", "Name": "A"}})
 	templates.Add(&gotext.File{Path: "b.go", Template: "type.gotext", Data: map[string]string{"Package": "pogo", "Name": "A"}})
-	_, err := templates.Generate()
+	files, err := templates.Generate()
 	is.True(err != nil)
 	is.Equal(err.Error(), "pogo: A is declared in both a.go and b.go")
+	is.Equal(len(files), 0)
 }
 
 func TestGenerateSeparatePackages(t *testing.T) {
@@ -44,6 +45,22 @@ func TestGenerateSeparatePackages(t *testing.T) {
 	templates := parse(t)
 	templates.Add(&gotext.File{Path: "a/a.go", Template: "type.gotext", Data: map[string]string{"Package": "a", "Name": "A"}})
 	templates.Add(&gotext.File{Path: "b/b.go", Template: "type.gotext", Data: map[string]string{"Package": "b", "Name": "A"}})
-	_, err := templates.Generate()
+	files, err := templates.Generate()
 	is.NoErr(err)
+	is.Equal(len(files), 2)
+}
+
+func TestGenerateMethodConflict(t *testing.T) {
+	is := is.New(t)
+	templates, err := gotext.Parse(fstest.MapFS{
+		"method.gotext": {Data: []byte("package pogo\nfunc (*{{ .Type }}) {{ .Method }}() {}\n")},
+	})
+	is.NoErr(err)
+	templates.Add(&gotext.File{Path: "a.go", Template: "method.gotext", Data: map[string]string{"Type": "A", "Method": "In"}})
+	templates.Add(&gotext.File{Path: "b.go", Template: "method.gotext", Data: map[string]string{"Type": "A", "Method": "In"}})
+	templates.Add(&gotext.File{Path: "c.go", Template: "method.gotext", Data: map[string]string{"Type": "C", "Method": "In"}})
+	files, err := templates.Generate()
+	is.True(err != nil)
+	is.Equal(err.Error(), "pogo: A.In is declared in both a.go and b.go")
+	is.Equal(len(files), 0)
 }

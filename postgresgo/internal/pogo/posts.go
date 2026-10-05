@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -58,6 +60,295 @@ func (in *PostsInput) NullableCreatedAt(value *time.Time) *PostsInput {
 	return in
 }
 
+// columns of the "posts" table in the order of the row's fields
+func (PostsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"standup_id"`,
+		`"created_at"`,
+	}
+}
+
+// PostsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "posts" table
+type PostsCondition = condition[PostsTable]
+
+// Where filters rows in the "posts" table
+func (PostsTable) Where() *PostsWhere {
+	return &PostsWhere{}
+}
+
+// PostsWhere filters rows in the "posts" table. Filters are combined with AND.
+type PostsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *PostsWhere) clause(PostsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *PostsWhere) ID(value int) *PostsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *PostsWhere) IDNot(value int) *PostsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *PostsWhere) IDLt(value int) *PostsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *PostsWhere) IDLte(value int) *PostsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *PostsWhere) IDGt(value int) *PostsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *PostsWhere) IDGte(value int) *PostsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *PostsWhere) IDIn(values ...int) *PostsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *PostsWhere) IDNotIn(values ...int) *PostsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// StandupID filters rows where "standup_id" equals value
+func (w *PostsWhere) StandupID(value int) *PostsWhere {
+	w.formats = append(w.formats, `"standup_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDNot filters rows where "standup_id" doesn't equal value
+func (w *PostsWhere) StandupIDNot(value int) *PostsWhere {
+	w.formats = append(w.formats, `"standup_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDLt filters rows where "standup_id" is less than value
+func (w *PostsWhere) StandupIDLt(value int) *PostsWhere {
+	w.formats = append(w.formats, `"standup_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDLte filters rows where "standup_id" is less than or equal to value
+func (w *PostsWhere) StandupIDLte(value int) *PostsWhere {
+	w.formats = append(w.formats, `"standup_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDGt filters rows where "standup_id" is greater than value
+func (w *PostsWhere) StandupIDGt(value int) *PostsWhere {
+	w.formats = append(w.formats, `"standup_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDGte filters rows where "standup_id" is greater than or equal to value
+func (w *PostsWhere) StandupIDGte(value int) *PostsWhere {
+	w.formats = append(w.formats, `"standup_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDIn filters rows where "standup_id" is in values
+func (w *PostsWhere) StandupIDIn(values ...int) *PostsWhere {
+	w.formats = append(w.formats, `"standup_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// StandupIDNotIn filters rows where "standup_id" is not in values
+func (w *PostsWhere) StandupIDNotIn(values ...int) *PostsWhere {
+	w.formats = append(w.formats, `"standup_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// CreatedAt filters rows where "created_at" equals value
+func (w *PostsWhere) CreatedAt(value time.Time) *PostsWhere {
+	w.formats = append(w.formats, `"created_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtNot filters rows where "created_at" doesn't equal value
+func (w *PostsWhere) CreatedAtNot(value time.Time) *PostsWhere {
+	w.formats = append(w.formats, `"created_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtLt filters rows where "created_at" is less than value
+func (w *PostsWhere) CreatedAtLt(value time.Time) *PostsWhere {
+	w.formats = append(w.formats, `"created_at" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtLte filters rows where "created_at" is less than or equal to value
+func (w *PostsWhere) CreatedAtLte(value time.Time) *PostsWhere {
+	w.formats = append(w.formats, `"created_at" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtGt filters rows where "created_at" is greater than value
+func (w *PostsWhere) CreatedAtGt(value time.Time) *PostsWhere {
+	w.formats = append(w.formats, `"created_at" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtGte filters rows where "created_at" is greater than or equal to value
+func (w *PostsWhere) CreatedAtGte(value time.Time) *PostsWhere {
+	w.formats = append(w.formats, `"created_at" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtIn filters rows where "created_at" is in values
+func (w *PostsWhere) CreatedAtIn(values ...time.Time) *PostsWhere {
+	w.formats = append(w.formats, `"created_at" = ANY(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// CreatedAtNotIn filters rows where "created_at" is not in values
+func (w *PostsWhere) CreatedAtNotIn(values ...time.Time) *PostsWhere {
+	w.formats = append(w.formats, `"created_at" != ALL(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// NullableCreatedAt filters rows where "created_at" equals value or is NULL if value is nil
+func (w *PostsWhere) NullableCreatedAt(value *time.Time) *PostsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"created_at" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"created_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableCreatedAtNot filters rows where "created_at" doesn't equal value or isn't NULL if value is nil
+func (w *PostsWhere) NullableCreatedAtNot(value *time.Time) *PostsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"created_at" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"created_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "posts" table
+func (PostsTable) Order() *PostsOrder {
+	return &PostsOrder{}
+}
+
+// PostsOrder sorts rows in the "posts" table
+type PostsOrder struct {
+	formats []string
+}
+
+func (o *PostsOrder) clause(PostsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *PostsOrder) IDAsc() *PostsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *PostsOrder) IDDesc() *PostsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// StandupIDAsc sorts rows by "standup_id" ASC
+func (o *PostsOrder) StandupIDAsc() *PostsOrder {
+	o.formats = append(o.formats, `"standup_id" ASC`)
+	return o
+}
+
+// StandupIDDesc sorts rows by "standup_id" DESC
+func (o *PostsOrder) StandupIDDesc() *PostsOrder {
+	o.formats = append(o.formats, `"standup_id" DESC`)
+	return o
+}
+
+// CreatedAtAsc sorts rows by "created_at" ASC with NULLs last
+func (o *PostsOrder) CreatedAtAsc() *PostsOrder {
+	o.formats = append(o.formats, `"created_at" ASC`)
+	return o
+}
+
+// CreatedAtDesc sorts rows by "created_at" DESC with NULLs first
+func (o *PostsOrder) CreatedAtDesc() *PostsOrder {
+	o.formats = append(o.formats, `"created_at" DESC`)
+	return o
+}
+
+// CreatedAtAscNullsFirst sorts rows by "created_at" ASC with NULLs first
+func (o *PostsOrder) CreatedAtAscNullsFirst() *PostsOrder {
+	o.formats = append(o.formats, `"created_at" ASC NULLS FIRST`)
+	return o
+}
+
+// CreatedAtDescNullsLast sorts rows by "created_at" DESC with NULLs last
+func (o *PostsOrder) CreatedAtDescNullsLast() *PostsOrder {
+	o.formats = append(o.formats, `"created_at" DESC NULLS LAST`)
+	return o
+}
+
+// Limit the number of rows from the "posts" table
+func (PostsTable) Limit(n int) PostsCondition {
+	return limit[PostsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "posts" table
+func (PostsTable) Offset(n int) PostsCondition {
+	return limit[PostsTable]{"OFFSET", n}
+}
+
 // Create a row in the "posts" table
 func (t PostsTable) Create(ctx context.Context, db DB, input *PostsInput) (*Post, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -68,7 +359,7 @@ func (t PostsTable) Create(ctx context.Context, db DB, input *PostsInput) (*Post
 }
 
 // CreateMany rows in the "posts" table with a single INSERT
-func (PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput) ([]*Post, error) {
+func (t PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput) ([]*Post, error) {
 	if len(inputs) == 0 {
 		return []*Post{}, nil
 	}
@@ -77,27 +368,108 @@ func (PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput) 
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"standup_id"`,
-		`"created_at"`,
-	}
-	sql, params := insert(`"posts"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"posts"`, t.columns(), values, set)
+	rows, err := query[Post](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create post: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Post, 0, len(inputs))
-	for rows.Next() {
-		row := new(Post)
-		if err := rows.Scan(&row.ID, &row.StandupID, &row.CreatedAt); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan post: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "posts" table that matches the conditions
+func (t PostsTable) Find(ctx context.Context, db DB, conds ...PostsCondition) (*Post, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "posts" table that match the conditions
+func (t PostsTable) FindMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find post: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create post: %w", err)
+	sql := `SELECT "id", "standup_id", "created_at" FROM "posts"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Post](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find post: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "posts" table that match the conditions
+func (t PostsTable) UpdateMany(ctx context.Context, db DB, input *PostsInput, conds ...PostsCondition) ([]*Post, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	sql, params, err := update(`"posts"`, t.columns(), input.values[:], input.set[:], clauses.target(`"posts"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	rows, err := query[Post](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "posts" table that match the conditions
+func (t PostsTable) DeleteMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+	}
+	sql := `DELETE FROM "posts"` + clauses.target(`"posts"`) + ` RETURNING "id", "standup_id", "created_at"`
+	rows, err := query[Post](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (PostsTable) one(rows []*Post, err error) (*Post, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: post %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "posts" table or updates the row that
+// conflicts on the columns
+func (t PostsTable) upsert(ctx context.Context, db DB, input *PostsInput, conflict ...string) (*Post, error) {
+	sql, params := insert(`"posts"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Post](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert post: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "posts" table or updates the row with the same "id"
+func (t PostsTable) Upsert(ctx context.Context, db DB, input *PostsInput) (*Post, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "posts" table by "id"
+func (t PostsTable) FindByID(ctx context.Context, db DB, id int) (*Post, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "posts" table by "id"
+func (t PostsTable) UpdateByID(ctx context.Context, db DB, id int, input *PostsInput) (*Post, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "posts" table by "id"
+func (t PostsTable) DeleteByID(ctx context.Context, db DB, id int) (*Post, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "posts" table or updates the row with the same "id"
+func (t PostsTable) UpsertByID(ctx context.Context, db DB, id int, input *PostsInput) (*Post, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -85,6 +87,620 @@ func (in *HostsInput) NullableCrawledAt(value *time.Time) *HostsInput {
 	return in
 }
 
+// columns of the "hosts" table in the order of the row's fields
+func (HostsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"name"`,
+		`"created_at"`,
+		`"updated_at"`,
+		`"crawl_key"`,
+		`"crawled_at"`,
+	}
+}
+
+// HostsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "hosts" table
+type HostsCondition = condition[HostsTable]
+
+// Where filters rows in the "hosts" table
+func (HostsTable) Where() *HostsWhere {
+	return &HostsWhere{}
+}
+
+// HostsWhere filters rows in the "hosts" table. Filters are combined with AND.
+type HostsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *HostsWhere) clause(HostsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *HostsWhere) ID(value int64) *HostsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *HostsWhere) IDNot(value int64) *HostsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *HostsWhere) IDLt(value int64) *HostsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *HostsWhere) IDLte(value int64) *HostsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *HostsWhere) IDGt(value int64) *HostsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *HostsWhere) IDGte(value int64) *HostsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *HostsWhere) IDIn(values ...int64) *HostsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *HostsWhere) IDNotIn(values ...int64) *HostsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// Name filters rows where "name" equals value
+func (w *HostsWhere) Name(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNot filters rows where "name" doesn't equal value
+func (w *HostsWhere) NameNot(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameContains filters rows where "name" contains value
+func (w *HostsWhere) NameContains(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotContains filters rows where "name" doesn't contain value
+func (w *HostsWhere) NameNotContains(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameStartsWith filters rows where "name" starts with value
+func (w *HostsWhere) NameStartsWith(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotStartsWith filters rows where "name" doesn't start with value
+func (w *HostsWhere) NameNotStartsWith(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameEndsWith filters rows where "name" ends with value
+func (w *HostsWhere) NameEndsWith(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotEndsWith filters rows where "name" doesn't end with value
+func (w *HostsWhere) NameNotEndsWith(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameLt filters rows where "name" is less than value
+func (w *HostsWhere) NameLt(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameLte filters rows where "name" is less than or equal to value
+func (w *HostsWhere) NameLte(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameGt filters rows where "name" is greater than value
+func (w *HostsWhere) NameGt(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameGte filters rows where "name" is greater than or equal to value
+func (w *HostsWhere) NameGte(value string) *HostsWhere {
+	w.formats = append(w.formats, `"name" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameIn filters rows where "name" is in values
+func (w *HostsWhere) NameIn(values ...string) *HostsWhere {
+	w.formats = append(w.formats, `"name" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NameNotIn filters rows where "name" is not in values
+func (w *HostsWhere) NameNotIn(values ...string) *HostsWhere {
+	w.formats = append(w.formats, `"name" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// CreatedAt filters rows where "created_at" equals value
+func (w *HostsWhere) CreatedAt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"created_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtNot filters rows where "created_at" doesn't equal value
+func (w *HostsWhere) CreatedAtNot(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"created_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtLt filters rows where "created_at" is less than value
+func (w *HostsWhere) CreatedAtLt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"created_at" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtLte filters rows where "created_at" is less than or equal to value
+func (w *HostsWhere) CreatedAtLte(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"created_at" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtGt filters rows where "created_at" is greater than value
+func (w *HostsWhere) CreatedAtGt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"created_at" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtGte filters rows where "created_at" is greater than or equal to value
+func (w *HostsWhere) CreatedAtGte(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"created_at" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtIn filters rows where "created_at" is in values
+func (w *HostsWhere) CreatedAtIn(values ...time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"created_at" = ANY(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// CreatedAtNotIn filters rows where "created_at" is not in values
+func (w *HostsWhere) CreatedAtNotIn(values ...time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"created_at" != ALL(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// UpdatedAt filters rows where "updated_at" equals value
+func (w *HostsWhere) UpdatedAt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"updated_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtNot filters rows where "updated_at" doesn't equal value
+func (w *HostsWhere) UpdatedAtNot(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"updated_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtLt filters rows where "updated_at" is less than value
+func (w *HostsWhere) UpdatedAtLt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"updated_at" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtLte filters rows where "updated_at" is less than or equal to value
+func (w *HostsWhere) UpdatedAtLte(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"updated_at" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtGt filters rows where "updated_at" is greater than value
+func (w *HostsWhere) UpdatedAtGt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"updated_at" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtGte filters rows where "updated_at" is greater than or equal to value
+func (w *HostsWhere) UpdatedAtGte(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"updated_at" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtIn filters rows where "updated_at" is in values
+func (w *HostsWhere) UpdatedAtIn(values ...time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"updated_at" = ANY(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// UpdatedAtNotIn filters rows where "updated_at" is not in values
+func (w *HostsWhere) UpdatedAtNotIn(values ...time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"updated_at" != ALL(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// CrawlKey filters rows where "crawl_key" equals value
+func (w *HostsWhere) CrawlKey(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyNot filters rows where "crawl_key" doesn't equal value
+func (w *HostsWhere) CrawlKeyNot(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyContains filters rows where "crawl_key" contains value
+func (w *HostsWhere) CrawlKeyContains(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyNotContains filters rows where "crawl_key" doesn't contain value
+func (w *HostsWhere) CrawlKeyNotContains(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyStartsWith filters rows where "crawl_key" starts with value
+func (w *HostsWhere) CrawlKeyStartsWith(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyNotStartsWith filters rows where "crawl_key" doesn't start with value
+func (w *HostsWhere) CrawlKeyNotStartsWith(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyEndsWith filters rows where "crawl_key" ends with value
+func (w *HostsWhere) CrawlKeyEndsWith(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyNotEndsWith filters rows where "crawl_key" doesn't end with value
+func (w *HostsWhere) CrawlKeyNotEndsWith(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyLt filters rows where "crawl_key" is less than value
+func (w *HostsWhere) CrawlKeyLt(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyLte filters rows where "crawl_key" is less than or equal to value
+func (w *HostsWhere) CrawlKeyLte(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyGt filters rows where "crawl_key" is greater than value
+func (w *HostsWhere) CrawlKeyGt(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyGte filters rows where "crawl_key" is greater than or equal to value
+func (w *HostsWhere) CrawlKeyGte(value string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyIn filters rows where "crawl_key" is in values
+func (w *HostsWhere) CrawlKeyIn(values ...string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// CrawlKeyNotIn filters rows where "crawl_key" is not in values
+func (w *HostsWhere) CrawlKeyNotIn(values ...string) *HostsWhere {
+	w.formats = append(w.formats, `"crawl_key" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableCrawlKey filters rows where "crawl_key" equals value or is NULL if value is nil
+func (w *HostsWhere) NullableCrawlKey(value *string) *HostsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"crawl_key" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"crawl_key" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableCrawlKeyNot filters rows where "crawl_key" doesn't equal value or isn't NULL if value is nil
+func (w *HostsWhere) NullableCrawlKeyNot(value *string) *HostsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"crawl_key" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"crawl_key" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAt filters rows where "crawled_at" equals value
+func (w *HostsWhere) CrawledAt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"crawled_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtNot filters rows where "crawled_at" doesn't equal value
+func (w *HostsWhere) CrawledAtNot(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"crawled_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtLt filters rows where "crawled_at" is less than value
+func (w *HostsWhere) CrawledAtLt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"crawled_at" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtLte filters rows where "crawled_at" is less than or equal to value
+func (w *HostsWhere) CrawledAtLte(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"crawled_at" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtGt filters rows where "crawled_at" is greater than value
+func (w *HostsWhere) CrawledAtGt(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"crawled_at" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtGte filters rows where "crawled_at" is greater than or equal to value
+func (w *HostsWhere) CrawledAtGte(value time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"crawled_at" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtIn filters rows where "crawled_at" is in values
+func (w *HostsWhere) CrawledAtIn(values ...time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"crawled_at" = ANY(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// CrawledAtNotIn filters rows where "crawled_at" is not in values
+func (w *HostsWhere) CrawledAtNotIn(values ...time.Time) *HostsWhere {
+	w.formats = append(w.formats, `"crawled_at" != ALL(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// NullableCrawledAt filters rows where "crawled_at" equals value or is NULL if value is nil
+func (w *HostsWhere) NullableCrawledAt(value *time.Time) *HostsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"crawled_at" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"crawled_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableCrawledAtNot filters rows where "crawled_at" doesn't equal value or isn't NULL if value is nil
+func (w *HostsWhere) NullableCrawledAtNot(value *time.Time) *HostsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"crawled_at" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"crawled_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "hosts" table
+func (HostsTable) Order() *HostsOrder {
+	return &HostsOrder{}
+}
+
+// HostsOrder sorts rows in the "hosts" table
+type HostsOrder struct {
+	formats []string
+}
+
+func (o *HostsOrder) clause(HostsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *HostsOrder) IDAsc() *HostsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *HostsOrder) IDDesc() *HostsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// NameAsc sorts rows by "name" ASC
+func (o *HostsOrder) NameAsc() *HostsOrder {
+	o.formats = append(o.formats, `"name" ASC`)
+	return o
+}
+
+// NameDesc sorts rows by "name" DESC
+func (o *HostsOrder) NameDesc() *HostsOrder {
+	o.formats = append(o.formats, `"name" DESC`)
+	return o
+}
+
+// CreatedAtAsc sorts rows by "created_at" ASC
+func (o *HostsOrder) CreatedAtAsc() *HostsOrder {
+	o.formats = append(o.formats, `"created_at" ASC`)
+	return o
+}
+
+// CreatedAtDesc sorts rows by "created_at" DESC
+func (o *HostsOrder) CreatedAtDesc() *HostsOrder {
+	o.formats = append(o.formats, `"created_at" DESC`)
+	return o
+}
+
+// UpdatedAtAsc sorts rows by "updated_at" ASC
+func (o *HostsOrder) UpdatedAtAsc() *HostsOrder {
+	o.formats = append(o.formats, `"updated_at" ASC`)
+	return o
+}
+
+// UpdatedAtDesc sorts rows by "updated_at" DESC
+func (o *HostsOrder) UpdatedAtDesc() *HostsOrder {
+	o.formats = append(o.formats, `"updated_at" DESC`)
+	return o
+}
+
+// CrawlKeyAsc sorts rows by "crawl_key" ASC with NULLs last
+func (o *HostsOrder) CrawlKeyAsc() *HostsOrder {
+	o.formats = append(o.formats, `"crawl_key" ASC`)
+	return o
+}
+
+// CrawlKeyDesc sorts rows by "crawl_key" DESC with NULLs first
+func (o *HostsOrder) CrawlKeyDesc() *HostsOrder {
+	o.formats = append(o.formats, `"crawl_key" DESC`)
+	return o
+}
+
+// CrawlKeyAscNullsFirst sorts rows by "crawl_key" ASC with NULLs first
+func (o *HostsOrder) CrawlKeyAscNullsFirst() *HostsOrder {
+	o.formats = append(o.formats, `"crawl_key" ASC NULLS FIRST`)
+	return o
+}
+
+// CrawlKeyDescNullsLast sorts rows by "crawl_key" DESC with NULLs last
+func (o *HostsOrder) CrawlKeyDescNullsLast() *HostsOrder {
+	o.formats = append(o.formats, `"crawl_key" DESC NULLS LAST`)
+	return o
+}
+
+// CrawledAtAsc sorts rows by "crawled_at" ASC with NULLs last
+func (o *HostsOrder) CrawledAtAsc() *HostsOrder {
+	o.formats = append(o.formats, `"crawled_at" ASC`)
+	return o
+}
+
+// CrawledAtDesc sorts rows by "crawled_at" DESC with NULLs first
+func (o *HostsOrder) CrawledAtDesc() *HostsOrder {
+	o.formats = append(o.formats, `"crawled_at" DESC`)
+	return o
+}
+
+// CrawledAtAscNullsFirst sorts rows by "crawled_at" ASC with NULLs first
+func (o *HostsOrder) CrawledAtAscNullsFirst() *HostsOrder {
+	o.formats = append(o.formats, `"crawled_at" ASC NULLS FIRST`)
+	return o
+}
+
+// CrawledAtDescNullsLast sorts rows by "crawled_at" DESC with NULLs last
+func (o *HostsOrder) CrawledAtDescNullsLast() *HostsOrder {
+	o.formats = append(o.formats, `"crawled_at" DESC NULLS LAST`)
+	return o
+}
+
+// Limit the number of rows from the "hosts" table
+func (HostsTable) Limit(n int) HostsCondition {
+	return limit[HostsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "hosts" table
+func (HostsTable) Offset(n int) HostsCondition {
+	return limit[HostsTable]{"OFFSET", n}
+}
+
 // Create a row in the "hosts" table
 func (t HostsTable) Create(ctx context.Context, db DB, input *HostsInput) (*Host, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -95,7 +711,7 @@ func (t HostsTable) Create(ctx context.Context, db DB, input *HostsInput) (*Host
 }
 
 // CreateMany rows in the "hosts" table with a single INSERT
-func (HostsTable) CreateMany(ctx context.Context, db DB, inputs ...*HostsInput) ([]*Host, error) {
+func (t HostsTable) CreateMany(ctx context.Context, db DB, inputs ...*HostsInput) ([]*Host, error) {
 	if len(inputs) == 0 {
 		return []*Host{}, nil
 	}
@@ -104,30 +720,150 @@ func (HostsTable) CreateMany(ctx context.Context, db DB, inputs ...*HostsInput) 
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"name"`,
-		`"created_at"`,
-		`"updated_at"`,
-		`"crawl_key"`,
-		`"crawled_at"`,
-	}
-	sql, params := insert(`"hosts"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"hosts"`, t.columns(), values, set)
+	rows, err := query[Host](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create host: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Host, 0, len(inputs))
-	for rows.Next() {
-		row := new(Host)
-		if err := rows.Scan(&row.ID, &row.Name, &row.CreatedAt, &row.UpdatedAt, &row.CrawlKey, &row.CrawledAt); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan host: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "hosts" table that matches the conditions
+func (t HostsTable) Find(ctx context.Context, db DB, conds ...HostsCondition) (*Host, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "hosts" table that match the conditions
+func (t HostsTable) FindMany(ctx context.Context, db DB, conds ...HostsCondition) ([]*Host, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find host: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create host: %w", err)
+	sql := `SELECT "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at" FROM "hosts"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Host](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find host: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "hosts" table that match the conditions
+func (t HostsTable) UpdateMany(ctx context.Context, db DB, input *HostsInput, conds ...HostsCondition) ([]*Host, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
+	}
+	sql, params, err := update(`"hosts"`, t.columns(), input.values[:], input.set[:], clauses.target(`"hosts"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
+	}
+	rows, err := query[Host](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "hosts" table that match the conditions
+func (t HostsTable) DeleteMany(ctx context.Context, db DB, conds ...HostsCondition) ([]*Host, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
+	}
+	sql := `DELETE FROM "hosts"` + clauses.target(`"hosts"`) + ` RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`
+	rows, err := query[Host](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (HostsTable) one(rows []*Host, err error) (*Host, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: host %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "hosts" table or updates the row that
+// conflicts on the columns
+func (t HostsTable) upsert(ctx context.Context, db DB, input *HostsInput, conflict ...string) (*Host, error) {
+	sql, params := insert(`"hosts"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Host](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert host: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "hosts" table or updates the row with the same "id"
+func (t HostsTable) Upsert(ctx context.Context, db DB, input *HostsInput) (*Host, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "hosts" table by "id"
+func (t HostsTable) FindByID(ctx context.Context, db DB, id int64) (*Host, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "hosts" table by "id"
+func (t HostsTable) UpdateByID(ctx context.Context, db DB, id int64, input *HostsInput) (*Host, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "hosts" table by "id"
+func (t HostsTable) DeleteByID(ctx context.Context, db DB, id int64) (*Host, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "hosts" table or updates the row with the same "id"
+func (t HostsTable) UpsertByID(ctx context.Context, db DB, id int64, input *HostsInput) (*Host, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindByCrawlKeyAndCrawledAt finds the row in the "hosts" table by "crawl_key", "crawled_at"
+func (t HostsTable) FindByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Host, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// UpdateByCrawlKeyAndCrawledAt updates the row in the "hosts" table by "crawl_key", "crawled_at"
+func (t HostsTable) UpdateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *HostsInput) (*Host, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// DeleteByCrawlKeyAndCrawledAt deletes the row in the "hosts" table by "crawl_key", "crawled_at"
+func (t HostsTable) DeleteByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Host, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// UpsertByCrawlKeyAndCrawledAt creates a row in the "hosts" table or updates the row with the same "crawl_key", "crawled_at"
+func (t HostsTable) UpsertByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *HostsInput) (*Host, error) {
+	in := *input
+	return t.upsert(ctx, db, in.CrawlKey(crawlKey).CrawledAt(crawledAt), `"crawl_key", "crawled_at"`)
+}
+
+// FindByName finds the row in the "hosts" table by "name"
+func (t HostsTable) FindByName(ctx context.Context, db DB, name string) (*Host, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().Name(name)))
+}
+
+// UpdateByName updates the row in the "hosts" table by "name"
+func (t HostsTable) UpdateByName(ctx context.Context, db DB, name string, input *HostsInput) (*Host, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().Name(name)))
+}
+
+// DeleteByName deletes the row in the "hosts" table by "name"
+func (t HostsTable) DeleteByName(ctx context.Context, db DB, name string) (*Host, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().Name(name)))
+}
+
+// UpsertByName creates a row in the "hosts" table or updates the row with the same "name"
+func (t HostsTable) UpsertByName(ctx context.Context, db DB, name string, input *HostsInput) (*Host, error) {
+	in := *input
+	return t.upsert(ctx, db, in.Name(name), `"name"`)
 }

@@ -53,6 +53,84 @@ func (in *{{ $.Table.Plural }}Input) Nullable{{ $column.Pascal }}(value *{{ $col
 {{- end }}
 {{- end }}
 
+// columns of the {{ $.Table.SQLName }} table in the order of the row's fields
+func ({{ $.Table.Plural }}Table) columns() []string {
+	return []string{
+		{{- range $column := $.Table.Columns }}
+		`{{ $column.SQLName }}`,
+		{{- end }}
+	}
+}
+
+// {{ $.Table.Plural }}Condition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the {{ $.Table.SQLName }} table
+type {{ $.Table.Plural }}Condition = condition[{{ $.Table.Plural }}Table]
+
+// Where filters rows in the {{ $.Table.SQLName }} table
+func ({{ $.Table.Plural }}Table) Where() *{{ $.Table.Plural }}Where {
+	return &{{ $.Table.Plural }}Where{}
+}
+
+// {{ $.Table.Plural }}Where filters rows in the {{ $.Table.SQLName }} table. Filters are combined with AND.
+type {{ $.Table.Plural }}Where struct {
+	formats []string
+	params  []any
+}
+
+func (w *{{ $.Table.Plural }}Where) clause({{ $.Table.Plural }}Table) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+{{- range $column := $.Table.Columns }}
+{{- range $where := $column.Wheres }}
+
+// {{ $where.Method }} filters rows where {{ $where.Description }}
+func (w *{{ $.Table.Plural }}Where) {{ $where.Method }}({{ $where.Param }}) *{{ $.Table.Plural }}Where {
+	{{- if $where.NullFormat }}
+	if value == nil {
+		w.formats = append(w.formats, `{{ $where.NullFormat }}`)
+		return w
+	}
+	{{- end }}
+	w.formats = append(w.formats, `{{ $where.Format }}`)
+	w.params = append(w.params, {{ $where.Arg }})
+	return w
+}
+{{- end }}
+{{- end }}
+
+// Order sorts rows in the {{ $.Table.SQLName }} table
+func ({{ $.Table.Plural }}Table) Order() *{{ $.Table.Plural }}Order {
+	return &{{ $.Table.Plural }}Order{}
+}
+
+// {{ $.Table.Plural }}Order sorts rows in the {{ $.Table.SQLName }} table
+type {{ $.Table.Plural }}Order struct {
+	formats []string
+}
+
+func (o *{{ $.Table.Plural }}Order) clause({{ $.Table.Plural }}Table) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+{{- range $column := $.Table.Columns }}
+{{- range $sort := $column.Sorts }}
+
+// {{ $column.Pascal }}{{ $sort.Method }} sorts rows by {{ $column.SQLName }} {{ $sort.Description }}
+func (o *{{ $.Table.Plural }}Order) {{ $column.Pascal }}{{ $sort.Method }}() *{{ $.Table.Plural }}Order {
+	o.formats = append(o.formats, `{{ $column.SQLName }} {{ $sort.SQL }}`)
+	return o
+}
+{{- end }}
+{{- end }}
+
+// Limit the number of rows from the {{ $.Table.SQLName }} table
+func ({{ $.Table.Plural }}Table) Limit(n int) {{ $.Table.Plural }}Condition {
+	return limit[{{ $.Table.Plural }}Table]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the {{ $.Table.SQLName }} table
+func ({{ $.Table.Plural }}Table) Offset(n int) {{ $.Table.Plural }}Condition {
+	return limit[{{ $.Table.Plural }}Table]{"OFFSET", n}
+}
+
 // Create a row in the {{ $.Table.SQLName }} table
 func (t {{ $.Table.Plural }}Table) Create(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -63,7 +141,7 @@ func (t {{ $.Table.Plural }}Table) Create(ctx context.Context, db DB, input *{{ 
 }
 
 // CreateMany rows in the {{ $.Table.SQLName }} table with a single INSERT
-func ({{ $.Table.Plural }}Table) CreateMany(ctx context.Context, db DB, inputs ...*{{ $.Table.Plural }}Input) ([]*{{ $.Table.Pascal }}, error) {
+func (t {{ $.Table.Plural }}Table) CreateMany(ctx context.Context, db DB, inputs ...*{{ $.Table.Plural }}Input) ([]*{{ $.Table.Pascal }}, error) {
 	if len(inputs) == 0 {
 		return []*{{ $.Table.Pascal }}{}, nil
 	}
@@ -72,27 +150,112 @@ func ({{ $.Table.Plural }}Table) CreateMany(ctx context.Context, db DB, inputs .
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		{{- range $column := $.Table.Columns }}
-		`{{ $column.SQLName }}`,
-		{{- end }}
-	}
-	sql, params := insert(`{{ $.Table.SQLName }}`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`{{ $.Table.SQLName }}`, t.columns(), values, set)
+	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create {{ $.Table.Camel }}: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*{{ $.Table.Pascal }}, 0, len(inputs))
-	for rows.Next() {
-		row := new({{ $.Table.Pascal }})
-		if err := rows.Scan({{ $.Table.Scan "row" }}); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan {{ $.Table.Camel }}: %w", err)
-		}
-		results = append(results, row)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create {{ $.Table.Camel }}: %w", err)
-	}
-	return results, nil
+	return rows, nil
 }
+
+// Find the first row in the {{ $.Table.SQLName }} table that matches the conditions
+func (t {{ $.Table.Plural }}Table) Find(ctx context.Context, db DB, conds ...{{ $.Table.Plural }}Condition) (*{{ $.Table.Pascal }}, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the {{ $.Table.SQLName }} table that match the conditions
+func (t {{ $.Table.Plural }}Table) FindMany(ctx context.Context, db DB, conds ...{{ $.Table.Plural }}Condition) ([]*{{ $.Table.Pascal }}, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find {{ $.Table.Camel }}: %w", err)
+	}
+	sql := `SELECT {{ $.Table.Select }} FROM {{ $.Table.SQLName }}` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find {{ $.Table.Camel }}: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the {{ $.Table.SQLName }} table that match the conditions
+func (t {{ $.Table.Plural }}Table) UpdateMany(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input, conds ...{{ $.Table.Plural }}Condition) ([]*{{ $.Table.Pascal }}, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
+	}
+	sql, params, err := update(`{{ $.Table.SQLName }}`, t.columns(), input.values[:], input.set[:], clauses.target(`{{ $.Table.SQLName }}`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
+	}
+	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the {{ $.Table.SQLName }} table that match the conditions
+func (t {{ $.Table.Plural }}Table) DeleteMany(ctx context.Context, db DB, conds ...{{ $.Table.Plural }}Condition) ([]*{{ $.Table.Pascal }}, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete {{ $.Table.Camel }}: %w", err)
+	}
+	sql := `DELETE FROM {{ $.Table.SQLName }}` + clauses.target(`{{ $.Table.SQLName }}`) + ` RETURNING {{ $.Table.Select }}`
+	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete {{ $.Table.Camel }}: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func ({{ $.Table.Plural }}Table) one(rows []*{{ $.Table.Pascal }}, err error) (*{{ $.Table.Pascal }}, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: {{ $.Table.Camel }} %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the {{ $.Table.SQLName }} table or updates the row that
+// conflicts on the columns
+func (t {{ $.Table.Plural }}Table) upsert(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input, conflict ...string) (*{{ $.Table.Pascal }}, error) {
+	sql, params := insert(`{{ $.Table.SQLName }}`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert {{ $.Table.Camel }}: %w", err)
+	}
+	return rows[0], nil
+}
+{{- with $pk := $.Table.PrimaryKey }}
+
+// Upsert creates a row in the {{ $.Table.SQLName }} table or updates the row with the same {{ $pk.SQLNames }}
+func (t {{ $.Table.Plural }}Table) Upsert(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
+	return t.upsert(ctx, db, input, `{{ $pk.SQLNames }}`)
+}
+{{- end }}
+{{- range $key := $.Table.Keys }}
+
+// FindBy{{ $key.Method }} finds the row in the {{ $.Table.SQLName }} table by {{ $key.SQLNames }}
+func (t {{ $.Table.Plural }}Table) FindBy{{ $key.Method }}(ctx context.Context, db DB, {{ $key.Params }}) (*{{ $.Table.Pascal }}, error) {
+	return t.one(t.FindMany(ctx, db, t.Where(){{ $key.Where }}))
+}
+
+// UpdateBy{{ $key.Method }} updates the row in the {{ $.Table.SQLName }} table by {{ $key.SQLNames }}
+func (t {{ $.Table.Plural }}Table) UpdateBy{{ $key.Method }}(ctx context.Context, db DB, {{ $key.Params }}, input *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where(){{ $key.Where }}))
+}
+
+// DeleteBy{{ $key.Method }} deletes the row in the {{ $.Table.SQLName }} table by {{ $key.SQLNames }}
+func (t {{ $.Table.Plural }}Table) DeleteBy{{ $key.Method }}(ctx context.Context, db DB, {{ $key.Params }}) (*{{ $.Table.Pascal }}, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where(){{ $key.Where }}))
+}
+
+// UpsertBy{{ $key.Method }} creates a row in the {{ $.Table.SQLName }} table or updates the row with the same {{ $key.SQLNames }}
+func (t {{ $.Table.Plural }}Table) UpsertBy{{ $key.Method }}(ctx context.Context, db DB, {{ $key.Params }}, input *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
+	in := *input
+	return t.upsert(ctx, db, in{{ $key.Where }}, `{{ $key.SQLNames }}`)
+}
+{{- end }}

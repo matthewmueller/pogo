@@ -4,6 +4,7 @@ package {{ $.Package }}
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -27,61 +28,85 @@ type DB interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-// conditions turns a list of conditions into sql clauses and params
-func conditions(conds ...condition) (sql string, params []any, err error) {
-	var wheres []string
-	var groupbys []string
-	var orderbys []string
-	var limits []string
-	var ith int
+// errNotFound is wrapped by the errors returned when a row isn't found
+var errNotFound = errors.New("not found")
 
+// IsNotFound returns true if the error is because a row wasn't found
+func IsNotFound(err error) bool {
+	return errors.Is(err, errNotFound)
+}
+
+// clauses are the SQL clauses built from conditions. Each one starts with a
+// space if it's set (e.g. ` WHERE "id" = $1`).
+type clauses struct {
+	where  string
+	order  string
+	limit  string // LIMIT and OFFSET
+	params []any
+}
+
+// target is the WHERE clause that finds the rows to UPDATE or DELETE. Those
+// statements don't support ORDER BY, LIMIT or OFFSET, so with any of them the
+// rows are found by ctid in a subquery that locks them.
+func (c *clauses) target(table string) string {
+	if c.order == "" && c.limit == "" {
+		return c.where
+	}
+	return " WHERE ctid IN (SELECT ctid FROM " + table + c.where + c.order + c.limit + " FOR UPDATE)"
+}
+
+// conditions turns the table's conditions into clauses. When there's more
+// than one LIMIT or OFFSET, the last one is used.
+func conditions[T any](table T, conds ...condition[T]) (*clauses, error) {
+	c := new(clauses)
+	var wheres, orders []string
+	var limit, offset *clause
 	for _, cond := range conds {
-		c := cond.clause()
-		if c.err != nil {
-			return sql, params, c.err
-		}
-		var refs []any
-		for _, param := range c.params {
-			ith++
-			refs = append(refs, "$"+strconv.Itoa(ith))
-			params = append(params, param)
-		}
-		switch c.kind {
-		case "WHERE":
-			wheres = append(wheres, fmt.Sprintf(c.format, refs...))
-		case "GROUP BY":
-			groupbys = append(groupbys, fmt.Sprintf(c.format, refs...))
-		case "ORDER BY":
-			orderbys = append(orderbys, fmt.Sprintf(c.format, refs...))
+		part := cond.clause(table)
+		switch part.kind {
+		case "WHERE", "ORDER BY":
+			if part.format == "" {
+				continue
+			}
+			refs := make([]any, len(part.params))
+			for i, param := range part.params {
+				c.params = append(c.params, param)
+				refs[i] = "$" + strconv.Itoa(len(c.params))
+			}
+			if part.kind == "WHERE" {
+				wheres = append(wheres, fmt.Sprintf(part.format, refs...))
+				continue
+			}
+			orders = append(orders, fmt.Sprintf(part.format, refs...))
 		case "LIMIT":
-			limits = append(limits, fmt.Sprintf(c.format, refs...))
+			limit = part
+		case "OFFSET":
+			offset = part
 		default:
-			return sql, params, fmt.Errorf("pogo: unknown condition type %q", c.kind)
+			return nil, fmt.Errorf("unknown condition type %q", part.kind)
 		}
 	}
-
-	// put everything together
-	var out []string
 	if len(wheres) > 0 {
-		out = append(out, "WHERE "+strings.Join(wheres, " AND "))
+		c.where = " WHERE " + strings.Join(wheres, " AND ")
 	}
-	if len(groupbys) > 0 {
-		out = append(out, "GROUP BY "+strings.Join(groupbys, ", "))
+	if len(orders) > 0 {
+		c.order = " ORDER BY " + strings.Join(orders, ", ")
 	}
-	if len(orderbys) > 0 {
-		out = append(out, "ORDER BY "+strings.Join(orderbys, ", "))
+	// number the limit and offset last, so overridden ones aren't params
+	for _, part := range []*clause{limit, offset} {
+		if part != nil {
+			c.params = append(c.params, part.params...)
+			c.limit += " " + part.kind + " $" + strconv.Itoa(len(c.params))
+		}
 	}
-	if len(limits) > 0 {
-		out = append(out, "LIMIT "+strings.Join(limits, ", "))
-	}
-
-	return strings.Join(out, " "), params, nil
+	return c, nil
 }
 
 // insert builds a single INSERT for one or more rows, where values[i] and
 // set[i] are the column values of the ith row. Columns that no row sets are
-// left out, and rows that don't set an included column use its DEFAULT.
-func insert(table string, columns []string, values [][]any, set [][]bool) (sql string, params []any) {
+// left out, and rows that don't set an included column use its DEFAULT. With
+// conflict columns, existing rows are updated with the included columns.
+func insert(table string, columns []string, values [][]any, set [][]bool, conflict ...string) (sql string, params []any) {
 	var included []int
 	for i := range columns {
 		for _, row := range set {
@@ -112,34 +137,63 @@ func insert(table string, columns []string, values [][]any, set [][]bool) (sql s
 		}
 		tuples[r] = "(" + strings.Join(refs, ", ") + ")"
 	}
-	sql = "INSERT INTO " + table + " (" + strings.Join(names, ", ") + ") VALUES " + strings.Join(tuples, ", ") +
-		" RETURNING " + strings.Join(columns, ", ")
-	return sql, params
+	sql = "INSERT INTO " + table + " (" + strings.Join(names, ", ") + ") VALUES " + strings.Join(tuples, ", ")
+	if len(conflict) > 0 {
+		updates := make([]string, len(names))
+		for i, name := range names {
+			updates[i] = name + " = excluded." + name
+		}
+		sql += " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(updates, ", ")
+	}
+	return sql + " RETURNING " + strings.Join(columns, ", "), params
 }
 
-// condition is a clause in a query
-type condition interface {
-	clause() *clause
+// update builds an UPDATE that sets the set columns of a row. Its params
+// follow the params of the where clause.
+func update(table string, columns []string, values []any, set []bool, where string, params []any) (string, []any, error) {
+	var updates []string
+	for i, column := range columns {
+		if set[i] {
+			params = append(params, values[i])
+			updates = append(updates, column+" = $"+strconv.Itoa(len(params)))
+		}
+	}
+	if len(updates) == 0 {
+		return "", nil, errors.New("no columns to update")
+	}
+	return "UPDATE " + table + " SET " + strings.Join(updates, ", ") + where + " RETURNING " + strings.Join(columns, ", "), params, nil
+}
+
+// query runs the sql and scans the returned rows into Row's fields by position
+func query[Row any](ctx context.Context, db DB, sql string, params ...any) ([]*Row, error) {
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToAddrOfStructByPos[Row])
+}
+
+// condition is a WHERE, ORDER BY, LIMIT or OFFSET clause for table T
+type condition[T any] interface {
+	clause(T) *clause
 }
 
 // clause is a SQL fragment with params
 type clause struct {
-	kind   string // WHERE, GROUP BY, ORDER BY or LIMIT
+	kind   string // WHERE, ORDER BY, LIMIT or OFFSET
 	format string
 	params []any
-	err    error
 }
 
-// orderBy specifies the ORDER BY direction
-type orderBy string
+// limit is a LIMIT or OFFSET for table T
+type limit[T any] struct {
+	kind string
+	n    int
+}
 
-const (
-	// ASC sorts by ascending order
-	ASC orderBy = "ASC"
-
-	// DESC sorts by descending order
-	DESC orderBy = "DESC"
-)
+func (l limit[T]) clause(T) *clause {
+	return &clause{kind: l.kind, params: []any{l.n}}
+}
 {{- range $enum := $.Enums }}
 
 // {{ $enum.Pascal }} is the "{{ $enum.Name }}" enum type

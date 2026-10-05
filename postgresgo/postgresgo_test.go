@@ -57,5 +57,24 @@ func TestGenerateConflict(t *testing.T) {
 		"pogo: Bigs is declared in both big.go and bigs.go",
 		"pogo: BigsTable is declared in both big.go and bigs.go",
 		"pogo: BigsInput is declared in both big.go and bigs.go",
+		"pogo: BigsCondition is declared in both big.go and bigs.go",
+		"pogo: BigsWhere is declared in both big.go and bigs.go",
+		"pogo: BigsOrder is declared in both big.go and bigs.go",
 	}, "\n"))
+}
+
+func TestGenerateColumnConflict(t *testing.T) {
+	is := is.New(t)
+	catalog := &pogo.Catalog{
+		Tables: []*pogo.Table{{
+			Name: "teams",
+			Columns: []*pogo.Column{
+				{Name: "id", Type: &types.Int32{}},
+				{Name: "id_in", Type: &types.Int32{}},
+			},
+		}},
+	}
+	_, err := postgresgo.New(logs.Default()).Generate("pogo", catalog)
+	is.True(err != nil)
+	is.Equal(err.Error(), "pogo: TeamsWhere.IDIn is declared twice in teams.go")
 }

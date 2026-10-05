@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -113,26 +115,9 @@ func (in *RankingsInput) NullableCrawlKey(value *string) *RankingsInput {
 	return in
 }
 
-// Create a row in the "rankings" table
-func (t RankingsTable) Create(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "rankings" table with a single INSERT
-func (RankingsTable) CreateMany(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
-	if len(inputs) == 0 {
-		return []*Ranking{}, nil
-	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
-	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
-	}
-	columns := []string{
+// columns of the "rankings" table in the order of the row's fields
+func (RankingsTable) columns() []string {
+	return []string{
 		`"id"`,
 		`"host"`,
 		`"harmonic_rank"`,
@@ -144,22 +129,1003 @@ func (RankingsTable) CreateMany(ctx context.Context, db DB, inputs ...*RankingsI
 		`"updated_at"`,
 		`"crawl_key"`,
 	}
-	sql, params := insert(`"rankings"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+}
+
+// RankingsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "rankings" table
+type RankingsCondition = condition[RankingsTable]
+
+// Where filters rows in the "rankings" table
+func (RankingsTable) Where() *RankingsWhere {
+	return &RankingsWhere{}
+}
+
+// RankingsWhere filters rows in the "rankings" table. Filters are combined with AND.
+type RankingsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *RankingsWhere) clause(RankingsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *RankingsWhere) ID(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *RankingsWhere) IDNot(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *RankingsWhere) IDLt(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *RankingsWhere) IDLte(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *RankingsWhere) IDGt(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *RankingsWhere) IDGte(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *RankingsWhere) IDIn(values ...int64) *RankingsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *RankingsWhere) IDNotIn(values ...int64) *RankingsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// Host filters rows where "host" equals value
+func (w *RankingsWhere) Host(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"host" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HostNot filters rows where "host" doesn't equal value
+func (w *RankingsWhere) HostNot(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"host" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HostLt filters rows where "host" is less than value
+func (w *RankingsWhere) HostLt(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"host" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HostLte filters rows where "host" is less than or equal to value
+func (w *RankingsWhere) HostLte(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"host" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HostGt filters rows where "host" is greater than value
+func (w *RankingsWhere) HostGt(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"host" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HostGte filters rows where "host" is greater than or equal to value
+func (w *RankingsWhere) HostGte(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"host" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HostIn filters rows where "host" is in values
+func (w *RankingsWhere) HostIn(values ...int64) *RankingsWhere {
+	w.formats = append(w.formats, `"host" = ANY(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// HostNotIn filters rows where "host" is not in values
+func (w *RankingsWhere) HostNotIn(values ...int64) *RankingsWhere {
+	w.formats = append(w.formats, `"host" != ALL(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// NullableHost filters rows where "host" equals value or is NULL if value is nil
+func (w *RankingsWhere) NullableHost(value *int64) *RankingsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"host" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"host" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableHostNot filters rows where "host" doesn't equal value or isn't NULL if value is nil
+func (w *RankingsWhere) NullableHostNot(value *int64) *RankingsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"host" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"host" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicRank filters rows where "harmonic_rank" equals value
+func (w *RankingsWhere) HarmonicRank(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_rank" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicRankNot filters rows where "harmonic_rank" doesn't equal value
+func (w *RankingsWhere) HarmonicRankNot(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_rank" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicRankLt filters rows where "harmonic_rank" is less than value
+func (w *RankingsWhere) HarmonicRankLt(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_rank" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicRankLte filters rows where "harmonic_rank" is less than or equal to value
+func (w *RankingsWhere) HarmonicRankLte(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_rank" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicRankGt filters rows where "harmonic_rank" is greater than value
+func (w *RankingsWhere) HarmonicRankGt(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_rank" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicRankGte filters rows where "harmonic_rank" is greater than or equal to value
+func (w *RankingsWhere) HarmonicRankGte(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_rank" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicRankIn filters rows where "harmonic_rank" is in values
+func (w *RankingsWhere) HarmonicRankIn(values ...int64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_rank" = ANY(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// HarmonicRankNotIn filters rows where "harmonic_rank" is not in values
+func (w *RankingsWhere) HarmonicRankNotIn(values ...int64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_rank" != ALL(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// HarmonicValue filters rows where "harmonic_value" equals value
+func (w *RankingsWhere) HarmonicValue(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_value" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicValueNot filters rows where "harmonic_value" doesn't equal value
+func (w *RankingsWhere) HarmonicValueNot(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_value" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicValueLt filters rows where "harmonic_value" is less than value
+func (w *RankingsWhere) HarmonicValueLt(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_value" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicValueLte filters rows where "harmonic_value" is less than or equal to value
+func (w *RankingsWhere) HarmonicValueLte(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_value" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicValueGt filters rows where "harmonic_value" is greater than value
+func (w *RankingsWhere) HarmonicValueGt(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_value" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicValueGte filters rows where "harmonic_value" is greater than or equal to value
+func (w *RankingsWhere) HarmonicValueGte(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_value" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// HarmonicValueIn filters rows where "harmonic_value" is in values
+func (w *RankingsWhere) HarmonicValueIn(values ...float64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_value" = ANY(%s)`)
+	w.params = append(w.params, append([]float64{}, values...))
+	return w
+}
+
+// HarmonicValueNotIn filters rows where "harmonic_value" is not in values
+func (w *RankingsWhere) HarmonicValueNotIn(values ...float64) *RankingsWhere {
+	w.formats = append(w.formats, `"harmonic_value" != ALL(%s)`)
+	w.params = append(w.params, append([]float64{}, values...))
+	return w
+}
+
+// PagerankRank filters rows where "pagerank_rank" equals value
+func (w *RankingsWhere) PagerankRank(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_rank" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankRankNot filters rows where "pagerank_rank" doesn't equal value
+func (w *RankingsWhere) PagerankRankNot(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_rank" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankRankLt filters rows where "pagerank_rank" is less than value
+func (w *RankingsWhere) PagerankRankLt(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_rank" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankRankLte filters rows where "pagerank_rank" is less than or equal to value
+func (w *RankingsWhere) PagerankRankLte(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_rank" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankRankGt filters rows where "pagerank_rank" is greater than value
+func (w *RankingsWhere) PagerankRankGt(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_rank" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankRankGte filters rows where "pagerank_rank" is greater than or equal to value
+func (w *RankingsWhere) PagerankRankGte(value int64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_rank" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankRankIn filters rows where "pagerank_rank" is in values
+func (w *RankingsWhere) PagerankRankIn(values ...int64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_rank" = ANY(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// PagerankRankNotIn filters rows where "pagerank_rank" is not in values
+func (w *RankingsWhere) PagerankRankNotIn(values ...int64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_rank" != ALL(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// PagerankValue filters rows where "pagerank_value" equals value
+func (w *RankingsWhere) PagerankValue(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_value" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankValueNot filters rows where "pagerank_value" doesn't equal value
+func (w *RankingsWhere) PagerankValueNot(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_value" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankValueLt filters rows where "pagerank_value" is less than value
+func (w *RankingsWhere) PagerankValueLt(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_value" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankValueLte filters rows where "pagerank_value" is less than or equal to value
+func (w *RankingsWhere) PagerankValueLte(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_value" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankValueGt filters rows where "pagerank_value" is greater than value
+func (w *RankingsWhere) PagerankValueGt(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_value" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankValueGte filters rows where "pagerank_value" is greater than or equal to value
+func (w *RankingsWhere) PagerankValueGte(value float64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_value" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// PagerankValueIn filters rows where "pagerank_value" is in values
+func (w *RankingsWhere) PagerankValueIn(values ...float64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_value" = ANY(%s)`)
+	w.params = append(w.params, append([]float64{}, values...))
+	return w
+}
+
+// PagerankValueNotIn filters rows where "pagerank_value" is not in values
+func (w *RankingsWhere) PagerankValueNotIn(values ...float64) *RankingsWhere {
+	w.formats = append(w.formats, `"pagerank_value" != ALL(%s)`)
+	w.params = append(w.params, append([]float64{}, values...))
+	return w
+}
+
+// CrawledAt filters rows where "crawled_at" equals value
+func (w *RankingsWhere) CrawledAt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"crawled_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtNot filters rows where "crawled_at" doesn't equal value
+func (w *RankingsWhere) CrawledAtNot(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"crawled_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtLt filters rows where "crawled_at" is less than value
+func (w *RankingsWhere) CrawledAtLt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"crawled_at" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtLte filters rows where "crawled_at" is less than or equal to value
+func (w *RankingsWhere) CrawledAtLte(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"crawled_at" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtGt filters rows where "crawled_at" is greater than value
+func (w *RankingsWhere) CrawledAtGt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"crawled_at" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtGte filters rows where "crawled_at" is greater than or equal to value
+func (w *RankingsWhere) CrawledAtGte(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"crawled_at" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawledAtIn filters rows where "crawled_at" is in values
+func (w *RankingsWhere) CrawledAtIn(values ...time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"crawled_at" = ANY(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// CrawledAtNotIn filters rows where "crawled_at" is not in values
+func (w *RankingsWhere) CrawledAtNotIn(values ...time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"crawled_at" != ALL(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// CreatedAt filters rows where "created_at" equals value
+func (w *RankingsWhere) CreatedAt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"created_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtNot filters rows where "created_at" doesn't equal value
+func (w *RankingsWhere) CreatedAtNot(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"created_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtLt filters rows where "created_at" is less than value
+func (w *RankingsWhere) CreatedAtLt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"created_at" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtLte filters rows where "created_at" is less than or equal to value
+func (w *RankingsWhere) CreatedAtLte(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"created_at" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtGt filters rows where "created_at" is greater than value
+func (w *RankingsWhere) CreatedAtGt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"created_at" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtGte filters rows where "created_at" is greater than or equal to value
+func (w *RankingsWhere) CreatedAtGte(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"created_at" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CreatedAtIn filters rows where "created_at" is in values
+func (w *RankingsWhere) CreatedAtIn(values ...time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"created_at" = ANY(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// CreatedAtNotIn filters rows where "created_at" is not in values
+func (w *RankingsWhere) CreatedAtNotIn(values ...time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"created_at" != ALL(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// UpdatedAt filters rows where "updated_at" equals value
+func (w *RankingsWhere) UpdatedAt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"updated_at" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtNot filters rows where "updated_at" doesn't equal value
+func (w *RankingsWhere) UpdatedAtNot(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"updated_at" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtLt filters rows where "updated_at" is less than value
+func (w *RankingsWhere) UpdatedAtLt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"updated_at" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtLte filters rows where "updated_at" is less than or equal to value
+func (w *RankingsWhere) UpdatedAtLte(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"updated_at" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtGt filters rows where "updated_at" is greater than value
+func (w *RankingsWhere) UpdatedAtGt(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"updated_at" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtGte filters rows where "updated_at" is greater than or equal to value
+func (w *RankingsWhere) UpdatedAtGte(value time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"updated_at" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UpdatedAtIn filters rows where "updated_at" is in values
+func (w *RankingsWhere) UpdatedAtIn(values ...time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"updated_at" = ANY(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// UpdatedAtNotIn filters rows where "updated_at" is not in values
+func (w *RankingsWhere) UpdatedAtNotIn(values ...time.Time) *RankingsWhere {
+	w.formats = append(w.formats, `"updated_at" != ALL(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// CrawlKey filters rows where "crawl_key" equals value
+func (w *RankingsWhere) CrawlKey(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyNot filters rows where "crawl_key" doesn't equal value
+func (w *RankingsWhere) CrawlKeyNot(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyContains filters rows where "crawl_key" contains value
+func (w *RankingsWhere) CrawlKeyContains(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyNotContains filters rows where "crawl_key" doesn't contain value
+func (w *RankingsWhere) CrawlKeyNotContains(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyStartsWith filters rows where "crawl_key" starts with value
+func (w *RankingsWhere) CrawlKeyStartsWith(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyNotStartsWith filters rows where "crawl_key" doesn't start with value
+func (w *RankingsWhere) CrawlKeyNotStartsWith(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyEndsWith filters rows where "crawl_key" ends with value
+func (w *RankingsWhere) CrawlKeyEndsWith(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyNotEndsWith filters rows where "crawl_key" doesn't end with value
+func (w *RankingsWhere) CrawlKeyNotEndsWith(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyLt filters rows where "crawl_key" is less than value
+func (w *RankingsWhere) CrawlKeyLt(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyLte filters rows where "crawl_key" is less than or equal to value
+func (w *RankingsWhere) CrawlKeyLte(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyGt filters rows where "crawl_key" is greater than value
+func (w *RankingsWhere) CrawlKeyGt(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyGte filters rows where "crawl_key" is greater than or equal to value
+func (w *RankingsWhere) CrawlKeyGte(value string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// CrawlKeyIn filters rows where "crawl_key" is in values
+func (w *RankingsWhere) CrawlKeyIn(values ...string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// CrawlKeyNotIn filters rows where "crawl_key" is not in values
+func (w *RankingsWhere) CrawlKeyNotIn(values ...string) *RankingsWhere {
+	w.formats = append(w.formats, `"crawl_key" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableCrawlKey filters rows where "crawl_key" equals value or is NULL if value is nil
+func (w *RankingsWhere) NullableCrawlKey(value *string) *RankingsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"crawl_key" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"crawl_key" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableCrawlKeyNot filters rows where "crawl_key" doesn't equal value or isn't NULL if value is nil
+func (w *RankingsWhere) NullableCrawlKeyNot(value *string) *RankingsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"crawl_key" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"crawl_key" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "rankings" table
+func (RankingsTable) Order() *RankingsOrder {
+	return &RankingsOrder{}
+}
+
+// RankingsOrder sorts rows in the "rankings" table
+type RankingsOrder struct {
+	formats []string
+}
+
+func (o *RankingsOrder) clause(RankingsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *RankingsOrder) IDAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *RankingsOrder) IDDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// HostAsc sorts rows by "host" ASC with NULLs last
+func (o *RankingsOrder) HostAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"host" ASC`)
+	return o
+}
+
+// HostDesc sorts rows by "host" DESC with NULLs first
+func (o *RankingsOrder) HostDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"host" DESC`)
+	return o
+}
+
+// HostAscNullsFirst sorts rows by "host" ASC with NULLs first
+func (o *RankingsOrder) HostAscNullsFirst() *RankingsOrder {
+	o.formats = append(o.formats, `"host" ASC NULLS FIRST`)
+	return o
+}
+
+// HostDescNullsLast sorts rows by "host" DESC with NULLs last
+func (o *RankingsOrder) HostDescNullsLast() *RankingsOrder {
+	o.formats = append(o.formats, `"host" DESC NULLS LAST`)
+	return o
+}
+
+// HarmonicRankAsc sorts rows by "harmonic_rank" ASC
+func (o *RankingsOrder) HarmonicRankAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"harmonic_rank" ASC`)
+	return o
+}
+
+// HarmonicRankDesc sorts rows by "harmonic_rank" DESC
+func (o *RankingsOrder) HarmonicRankDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"harmonic_rank" DESC`)
+	return o
+}
+
+// HarmonicValueAsc sorts rows by "harmonic_value" ASC
+func (o *RankingsOrder) HarmonicValueAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"harmonic_value" ASC`)
+	return o
+}
+
+// HarmonicValueDesc sorts rows by "harmonic_value" DESC
+func (o *RankingsOrder) HarmonicValueDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"harmonic_value" DESC`)
+	return o
+}
+
+// PagerankRankAsc sorts rows by "pagerank_rank" ASC
+func (o *RankingsOrder) PagerankRankAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"pagerank_rank" ASC`)
+	return o
+}
+
+// PagerankRankDesc sorts rows by "pagerank_rank" DESC
+func (o *RankingsOrder) PagerankRankDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"pagerank_rank" DESC`)
+	return o
+}
+
+// PagerankValueAsc sorts rows by "pagerank_value" ASC
+func (o *RankingsOrder) PagerankValueAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"pagerank_value" ASC`)
+	return o
+}
+
+// PagerankValueDesc sorts rows by "pagerank_value" DESC
+func (o *RankingsOrder) PagerankValueDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"pagerank_value" DESC`)
+	return o
+}
+
+// CrawledAtAsc sorts rows by "crawled_at" ASC
+func (o *RankingsOrder) CrawledAtAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"crawled_at" ASC`)
+	return o
+}
+
+// CrawledAtDesc sorts rows by "crawled_at" DESC
+func (o *RankingsOrder) CrawledAtDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"crawled_at" DESC`)
+	return o
+}
+
+// CreatedAtAsc sorts rows by "created_at" ASC
+func (o *RankingsOrder) CreatedAtAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"created_at" ASC`)
+	return o
+}
+
+// CreatedAtDesc sorts rows by "created_at" DESC
+func (o *RankingsOrder) CreatedAtDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"created_at" DESC`)
+	return o
+}
+
+// UpdatedAtAsc sorts rows by "updated_at" ASC
+func (o *RankingsOrder) UpdatedAtAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"updated_at" ASC`)
+	return o
+}
+
+// UpdatedAtDesc sorts rows by "updated_at" DESC
+func (o *RankingsOrder) UpdatedAtDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"updated_at" DESC`)
+	return o
+}
+
+// CrawlKeyAsc sorts rows by "crawl_key" ASC with NULLs last
+func (o *RankingsOrder) CrawlKeyAsc() *RankingsOrder {
+	o.formats = append(o.formats, `"crawl_key" ASC`)
+	return o
+}
+
+// CrawlKeyDesc sorts rows by "crawl_key" DESC with NULLs first
+func (o *RankingsOrder) CrawlKeyDesc() *RankingsOrder {
+	o.formats = append(o.formats, `"crawl_key" DESC`)
+	return o
+}
+
+// CrawlKeyAscNullsFirst sorts rows by "crawl_key" ASC with NULLs first
+func (o *RankingsOrder) CrawlKeyAscNullsFirst() *RankingsOrder {
+	o.formats = append(o.formats, `"crawl_key" ASC NULLS FIRST`)
+	return o
+}
+
+// CrawlKeyDescNullsLast sorts rows by "crawl_key" DESC with NULLs last
+func (o *RankingsOrder) CrawlKeyDescNullsLast() *RankingsOrder {
+	o.formats = append(o.formats, `"crawl_key" DESC NULLS LAST`)
+	return o
+}
+
+// Limit the number of rows from the "rankings" table
+func (RankingsTable) Limit(n int) RankingsCondition {
+	return limit[RankingsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "rankings" table
+func (RankingsTable) Offset(n int) RankingsCondition {
+	return limit[RankingsTable]{"OFFSET", n}
+}
+
+// Create a row in the "rankings" table
+func (t RankingsTable) Create(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "rankings" table with a single INSERT
+func (t RankingsTable) CreateMany(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
+	if len(inputs) == 0 {
+		return []*Ranking{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	sql, params := insert(`"rankings"`, t.columns(), values, set)
+	rows, err := query[Ranking](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create ranking: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Ranking, 0, len(inputs))
-	for rows.Next() {
-		row := new(Ranking)
-		if err := rows.Scan(&row.ID, &row.Host, &row.HarmonicRank, &row.HarmonicValue, &row.PagerankRank, &row.PagerankValue, &row.CrawledAt, &row.CreatedAt, &row.UpdatedAt, &row.CrawlKey); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan ranking: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "rankings" table that matches the conditions
+func (t RankingsTable) Find(ctx context.Context, db DB, conds ...RankingsCondition) (*Ranking, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "rankings" table that match the conditions
+func (t RankingsTable) FindMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find ranking: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create ranking: %w", err)
+	sql := `SELECT "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key" FROM "rankings"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find ranking: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "rankings" table that match the conditions
+func (t RankingsTable) UpdateMany(ctx context.Context, db DB, input *RankingsInput, conds ...RankingsCondition) ([]*Ranking, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	sql, params, err := update(`"rankings"`, t.columns(), input.values[:], input.set[:], clauses.target(`"rankings"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	rows, err := query[Ranking](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "rankings" table that match the conditions
+func (t RankingsTable) DeleteMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+	}
+	sql := `DELETE FROM "rankings"` + clauses.target(`"rankings"`) + ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
+	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (RankingsTable) one(rows []*Ranking, err error) (*Ranking, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: ranking %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "rankings" table or updates the row that
+// conflicts on the columns
+func (t RankingsTable) upsert(ctx context.Context, db DB, input *RankingsInput, conflict ...string) (*Ranking, error) {
+	sql, params := insert(`"rankings"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Ranking](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "rankings" table or updates the row with the same "id"
+func (t RankingsTable) Upsert(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "rankings" table by "id"
+func (t RankingsTable) FindByID(ctx context.Context, db DB, id int64) (*Ranking, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "rankings" table by "id"
+func (t RankingsTable) UpdateByID(ctx context.Context, db DB, id int64, input *RankingsInput) (*Ranking, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "rankings" table by "id"
+func (t RankingsTable) DeleteByID(ctx context.Context, db DB, id int64) (*Ranking, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "rankings" table or updates the row with the same "id"
+func (t RankingsTable) UpsertByID(ctx context.Context, db DB, id int64, input *RankingsInput) (*Ranking, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindByCrawlKeyAndCrawledAt finds the row in the "rankings" table by "crawl_key", "crawled_at"
+func (t RankingsTable) FindByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Ranking, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// UpdateByCrawlKeyAndCrawledAt updates the row in the "rankings" table by "crawl_key", "crawled_at"
+func (t RankingsTable) UpdateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *RankingsInput) (*Ranking, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// DeleteByCrawlKeyAndCrawledAt deletes the row in the "rankings" table by "crawl_key", "crawled_at"
+func (t RankingsTable) DeleteByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Ranking, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// UpsertByCrawlKeyAndCrawledAt creates a row in the "rankings" table or updates the row with the same "crawl_key", "crawled_at"
+func (t RankingsTable) UpsertByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *RankingsInput) (*Ranking, error) {
+	in := *input
+	return t.upsert(ctx, db, in.CrawlKey(crawlKey).CrawledAt(crawledAt), `"crawl_key", "crawled_at"`)
+}
+
+// FindByCrawledAtAndHost finds the row in the "rankings" table by "crawled_at", "host"
+func (t RankingsTable) FindByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64) (*Ranking, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().CrawledAt(crawledAt).Host(host)))
+}
+
+// UpdateByCrawledAtAndHost updates the row in the "rankings" table by "crawled_at", "host"
+func (t RankingsTable) UpdateByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64, input *RankingsInput) (*Ranking, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().CrawledAt(crawledAt).Host(host)))
+}
+
+// DeleteByCrawledAtAndHost deletes the row in the "rankings" table by "crawled_at", "host"
+func (t RankingsTable) DeleteByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64) (*Ranking, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().CrawledAt(crawledAt).Host(host)))
+}
+
+// UpsertByCrawledAtAndHost creates a row in the "rankings" table or updates the row with the same "crawled_at", "host"
+func (t RankingsTable) UpsertByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64, input *RankingsInput) (*Ranking, error) {
+	in := *input
+	return t.upsert(ctx, db, in.CrawledAt(crawledAt).Host(host), `"crawled_at", "host"`)
 }

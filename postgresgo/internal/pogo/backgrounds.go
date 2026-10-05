@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Background is a row in the "backgrounds" table
@@ -44,6 +46,234 @@ func (in *BackgroundsInput) BackgroundID(value string) *BackgroundsInput {
 	return in
 }
 
+// columns of the "backgrounds" table in the order of the row's fields
+func (BackgroundsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"background_id"`,
+	}
+}
+
+// BackgroundsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "backgrounds" table
+type BackgroundsCondition = condition[BackgroundsTable]
+
+// Where filters rows in the "backgrounds" table
+func (BackgroundsTable) Where() *BackgroundsWhere {
+	return &BackgroundsWhere{}
+}
+
+// BackgroundsWhere filters rows in the "backgrounds" table. Filters are combined with AND.
+type BackgroundsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *BackgroundsWhere) clause(BackgroundsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *BackgroundsWhere) ID(value int) *BackgroundsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *BackgroundsWhere) IDNot(value int) *BackgroundsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *BackgroundsWhere) IDLt(value int) *BackgroundsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *BackgroundsWhere) IDLte(value int) *BackgroundsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *BackgroundsWhere) IDGt(value int) *BackgroundsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *BackgroundsWhere) IDGte(value int) *BackgroundsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *BackgroundsWhere) IDIn(values ...int) *BackgroundsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *BackgroundsWhere) IDNotIn(values ...int) *BackgroundsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// BackgroundID filters rows where "background_id" equals value
+func (w *BackgroundsWhere) BackgroundID(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDNot filters rows where "background_id" doesn't equal value
+func (w *BackgroundsWhere) BackgroundIDNot(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDContains filters rows where "background_id" contains value
+func (w *BackgroundsWhere) BackgroundIDContains(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDNotContains filters rows where "background_id" doesn't contain value
+func (w *BackgroundsWhere) BackgroundIDNotContains(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDStartsWith filters rows where "background_id" starts with value
+func (w *BackgroundsWhere) BackgroundIDStartsWith(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDNotStartsWith filters rows where "background_id" doesn't start with value
+func (w *BackgroundsWhere) BackgroundIDNotStartsWith(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDEndsWith filters rows where "background_id" ends with value
+func (w *BackgroundsWhere) BackgroundIDEndsWith(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDNotEndsWith filters rows where "background_id" doesn't end with value
+func (w *BackgroundsWhere) BackgroundIDNotEndsWith(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDLt filters rows where "background_id" is less than value
+func (w *BackgroundsWhere) BackgroundIDLt(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDLte filters rows where "background_id" is less than or equal to value
+func (w *BackgroundsWhere) BackgroundIDLte(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDGt filters rows where "background_id" is greater than value
+func (w *BackgroundsWhere) BackgroundIDGt(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDGte filters rows where "background_id" is greater than or equal to value
+func (w *BackgroundsWhere) BackgroundIDGte(value string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// BackgroundIDIn filters rows where "background_id" is in values
+func (w *BackgroundsWhere) BackgroundIDIn(values ...string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// BackgroundIDNotIn filters rows where "background_id" is not in values
+func (w *BackgroundsWhere) BackgroundIDNotIn(values ...string) *BackgroundsWhere {
+	w.formats = append(w.formats, `"background_id" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Order sorts rows in the "backgrounds" table
+func (BackgroundsTable) Order() *BackgroundsOrder {
+	return &BackgroundsOrder{}
+}
+
+// BackgroundsOrder sorts rows in the "backgrounds" table
+type BackgroundsOrder struct {
+	formats []string
+}
+
+func (o *BackgroundsOrder) clause(BackgroundsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *BackgroundsOrder) IDAsc() *BackgroundsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *BackgroundsOrder) IDDesc() *BackgroundsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// BackgroundIDAsc sorts rows by "background_id" ASC
+func (o *BackgroundsOrder) BackgroundIDAsc() *BackgroundsOrder {
+	o.formats = append(o.formats, `"background_id" ASC`)
+	return o
+}
+
+// BackgroundIDDesc sorts rows by "background_id" DESC
+func (o *BackgroundsOrder) BackgroundIDDesc() *BackgroundsOrder {
+	o.formats = append(o.formats, `"background_id" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "backgrounds" table
+func (BackgroundsTable) Limit(n int) BackgroundsCondition {
+	return limit[BackgroundsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "backgrounds" table
+func (BackgroundsTable) Offset(n int) BackgroundsCondition {
+	return limit[BackgroundsTable]{"OFFSET", n}
+}
+
 // Create a row in the "backgrounds" table
 func (t BackgroundsTable) Create(ctx context.Context, db DB, input *BackgroundsInput) (*Background, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -54,7 +284,7 @@ func (t BackgroundsTable) Create(ctx context.Context, db DB, input *BackgroundsI
 }
 
 // CreateMany rows in the "backgrounds" table with a single INSERT
-func (BackgroundsTable) CreateMany(ctx context.Context, db DB, inputs ...*BackgroundsInput) ([]*Background, error) {
+func (t BackgroundsTable) CreateMany(ctx context.Context, db DB, inputs ...*BackgroundsInput) ([]*Background, error) {
 	if len(inputs) == 0 {
 		return []*Background{}, nil
 	}
@@ -63,26 +293,129 @@ func (BackgroundsTable) CreateMany(ctx context.Context, db DB, inputs ...*Backgr
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"background_id"`,
-	}
-	sql, params := insert(`"backgrounds"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"backgrounds"`, t.columns(), values, set)
+	rows, err := query[Background](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create background: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Background, 0, len(inputs))
-	for rows.Next() {
-		row := new(Background)
-		if err := rows.Scan(&row.ID, &row.BackgroundID); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan background: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "backgrounds" table that matches the conditions
+func (t BackgroundsTable) Find(ctx context.Context, db DB, conds ...BackgroundsCondition) (*Background, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "backgrounds" table that match the conditions
+func (t BackgroundsTable) FindMany(ctx context.Context, db DB, conds ...BackgroundsCondition) ([]*Background, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find background: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create background: %w", err)
+	sql := `SELECT "id", "background_id" FROM "backgrounds"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Background](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find background: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "backgrounds" table that match the conditions
+func (t BackgroundsTable) UpdateMany(ctx context.Context, db DB, input *BackgroundsInput, conds ...BackgroundsCondition) ([]*Background, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
+	}
+	sql, params, err := update(`"backgrounds"`, t.columns(), input.values[:], input.set[:], clauses.target(`"backgrounds"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
+	}
+	rows, err := query[Background](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "backgrounds" table that match the conditions
+func (t BackgroundsTable) DeleteMany(ctx context.Context, db DB, conds ...BackgroundsCondition) ([]*Background, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
+	}
+	sql := `DELETE FROM "backgrounds"` + clauses.target(`"backgrounds"`) + ` RETURNING "id", "background_id"`
+	rows, err := query[Background](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (BackgroundsTable) one(rows []*Background, err error) (*Background, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: background %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "backgrounds" table or updates the row that
+// conflicts on the columns
+func (t BackgroundsTable) upsert(ctx context.Context, db DB, input *BackgroundsInput, conflict ...string) (*Background, error) {
+	sql, params := insert(`"backgrounds"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Background](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert background: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "backgrounds" table or updates the row with the same "id"
+func (t BackgroundsTable) Upsert(ctx context.Context, db DB, input *BackgroundsInput) (*Background, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "backgrounds" table by "id"
+func (t BackgroundsTable) FindByID(ctx context.Context, db DB, id int) (*Background, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "backgrounds" table by "id"
+func (t BackgroundsTable) UpdateByID(ctx context.Context, db DB, id int, input *BackgroundsInput) (*Background, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "backgrounds" table by "id"
+func (t BackgroundsTable) DeleteByID(ctx context.Context, db DB, id int) (*Background, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "backgrounds" table or updates the row with the same "id"
+func (t BackgroundsTable) UpsertByID(ctx context.Context, db DB, id int, input *BackgroundsInput) (*Background, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindByBackgroundID finds the row in the "backgrounds" table by "background_id"
+func (t BackgroundsTable) FindByBackgroundID(ctx context.Context, db DB, backgroundID string) (*Background, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().BackgroundID(backgroundID)))
+}
+
+// UpdateByBackgroundID updates the row in the "backgrounds" table by "background_id"
+func (t BackgroundsTable) UpdateByBackgroundID(ctx context.Context, db DB, backgroundID string, input *BackgroundsInput) (*Background, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().BackgroundID(backgroundID)))
+}
+
+// DeleteByBackgroundID deletes the row in the "backgrounds" table by "background_id"
+func (t BackgroundsTable) DeleteByBackgroundID(ctx context.Context, db DB, backgroundID string) (*Background, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().BackgroundID(backgroundID)))
+}
+
+// UpsertByBackgroundID creates a row in the "backgrounds" table or updates the row with the same "background_id"
+func (t BackgroundsTable) UpsertByBackgroundID(ctx context.Context, db DB, backgroundID string, input *BackgroundsInput) (*Background, error) {
+	in := *input
+	return t.upsert(ctx, db, in.BackgroundID(backgroundID), `"background_id"`)
 }

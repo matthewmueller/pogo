@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Session is a row in the "sessions" table
@@ -51,6 +53,275 @@ func (in *SessionsInput) Expiry(value int64) *SessionsInput {
 	return in
 }
 
+// columns of the "sessions" table in the order of the row's fields
+func (SessionsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"data"`,
+		`"expiry"`,
+	}
+}
+
+// SessionsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "sessions" table
+type SessionsCondition = condition[SessionsTable]
+
+// Where filters rows in the "sessions" table
+func (SessionsTable) Where() *SessionsWhere {
+	return &SessionsWhere{}
+}
+
+// SessionsWhere filters rows in the "sessions" table. Filters are combined with AND.
+type SessionsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *SessionsWhere) clause(SessionsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *SessionsWhere) ID(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *SessionsWhere) IDNot(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDContains filters rows where "id" contains value
+func (w *SessionsWhere) IDContains(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNotContains filters rows where "id" doesn't contain value
+func (w *SessionsWhere) IDNotContains(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDStartsWith filters rows where "id" starts with value
+func (w *SessionsWhere) IDStartsWith(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNotStartsWith filters rows where "id" doesn't start with value
+func (w *SessionsWhere) IDNotStartsWith(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDEndsWith filters rows where "id" ends with value
+func (w *SessionsWhere) IDEndsWith(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNotEndsWith filters rows where "id" doesn't end with value
+func (w *SessionsWhere) IDNotEndsWith(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *SessionsWhere) IDLt(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *SessionsWhere) IDLte(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *SessionsWhere) IDGt(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *SessionsWhere) IDGte(value string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *SessionsWhere) IDIn(values ...string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *SessionsWhere) IDNotIn(values ...string) *SessionsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Data filters rows where "data" equals value
+func (w *SessionsWhere) Data(value []byte) *SessionsWhere {
+	w.formats = append(w.formats, `"data" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// DataNot filters rows where "data" doesn't equal value
+func (w *SessionsWhere) DataNot(value []byte) *SessionsWhere {
+	w.formats = append(w.formats, `"data" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// DataIn filters rows where "data" is in values
+func (w *SessionsWhere) DataIn(values ...[]byte) *SessionsWhere {
+	w.formats = append(w.formats, `"data" = ANY(%s)`)
+	w.params = append(w.params, append([][]byte{}, values...))
+	return w
+}
+
+// DataNotIn filters rows where "data" is not in values
+func (w *SessionsWhere) DataNotIn(values ...[]byte) *SessionsWhere {
+	w.formats = append(w.formats, `"data" != ALL(%s)`)
+	w.params = append(w.params, append([][]byte{}, values...))
+	return w
+}
+
+// Expiry filters rows where "expiry" equals value
+func (w *SessionsWhere) Expiry(value int64) *SessionsWhere {
+	w.formats = append(w.formats, `"expiry" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ExpiryNot filters rows where "expiry" doesn't equal value
+func (w *SessionsWhere) ExpiryNot(value int64) *SessionsWhere {
+	w.formats = append(w.formats, `"expiry" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ExpiryLt filters rows where "expiry" is less than value
+func (w *SessionsWhere) ExpiryLt(value int64) *SessionsWhere {
+	w.formats = append(w.formats, `"expiry" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ExpiryLte filters rows where "expiry" is less than or equal to value
+func (w *SessionsWhere) ExpiryLte(value int64) *SessionsWhere {
+	w.formats = append(w.formats, `"expiry" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ExpiryGt filters rows where "expiry" is greater than value
+func (w *SessionsWhere) ExpiryGt(value int64) *SessionsWhere {
+	w.formats = append(w.formats, `"expiry" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ExpiryGte filters rows where "expiry" is greater than or equal to value
+func (w *SessionsWhere) ExpiryGte(value int64) *SessionsWhere {
+	w.formats = append(w.formats, `"expiry" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ExpiryIn filters rows where "expiry" is in values
+func (w *SessionsWhere) ExpiryIn(values ...int64) *SessionsWhere {
+	w.formats = append(w.formats, `"expiry" = ANY(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// ExpiryNotIn filters rows where "expiry" is not in values
+func (w *SessionsWhere) ExpiryNotIn(values ...int64) *SessionsWhere {
+	w.formats = append(w.formats, `"expiry" != ALL(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// Order sorts rows in the "sessions" table
+func (SessionsTable) Order() *SessionsOrder {
+	return &SessionsOrder{}
+}
+
+// SessionsOrder sorts rows in the "sessions" table
+type SessionsOrder struct {
+	formats []string
+}
+
+func (o *SessionsOrder) clause(SessionsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *SessionsOrder) IDAsc() *SessionsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *SessionsOrder) IDDesc() *SessionsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// DataAsc sorts rows by "data" ASC
+func (o *SessionsOrder) DataAsc() *SessionsOrder {
+	o.formats = append(o.formats, `"data" ASC`)
+	return o
+}
+
+// DataDesc sorts rows by "data" DESC
+func (o *SessionsOrder) DataDesc() *SessionsOrder {
+	o.formats = append(o.formats, `"data" DESC`)
+	return o
+}
+
+// ExpiryAsc sorts rows by "expiry" ASC
+func (o *SessionsOrder) ExpiryAsc() *SessionsOrder {
+	o.formats = append(o.formats, `"expiry" ASC`)
+	return o
+}
+
+// ExpiryDesc sorts rows by "expiry" DESC
+func (o *SessionsOrder) ExpiryDesc() *SessionsOrder {
+	o.formats = append(o.formats, `"expiry" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "sessions" table
+func (SessionsTable) Limit(n int) SessionsCondition {
+	return limit[SessionsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "sessions" table
+func (SessionsTable) Offset(n int) SessionsCondition {
+	return limit[SessionsTable]{"OFFSET", n}
+}
+
 // Create a row in the "sessions" table
 func (t SessionsTable) Create(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -61,7 +332,7 @@ func (t SessionsTable) Create(ctx context.Context, db DB, input *SessionsInput) 
 }
 
 // CreateMany rows in the "sessions" table with a single INSERT
-func (SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
+func (t SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
 	if len(inputs) == 0 {
 		return []*Session{}, nil
 	}
@@ -70,27 +341,108 @@ func (SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*SessionsI
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"data"`,
-		`"expiry"`,
-	}
-	sql, params := insert(`"sessions"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"sessions"`, t.columns(), values, set)
+	rows, err := query[Session](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create session: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Session, 0, len(inputs))
-	for rows.Next() {
-		row := new(Session)
-		if err := rows.Scan(&row.ID, &row.Data, &row.Expiry); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan session: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "sessions" table that matches the conditions
+func (t SessionsTable) Find(ctx context.Context, db DB, conds ...SessionsCondition) (*Session, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "sessions" table that match the conditions
+func (t SessionsTable) FindMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find session: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create session: %w", err)
+	sql := `SELECT "id", "data", "expiry" FROM "sessions"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Session](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find session: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "sessions" table that match the conditions
+func (t SessionsTable) UpdateMany(ctx context.Context, db DB, input *SessionsInput, conds ...SessionsCondition) ([]*Session, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	sql, params, err := update(`"sessions"`, t.columns(), input.values[:], input.set[:], clauses.target(`"sessions"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	rows, err := query[Session](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "sessions" table that match the conditions
+func (t SessionsTable) DeleteMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+	}
+	sql := `DELETE FROM "sessions"` + clauses.target(`"sessions"`) + ` RETURNING "id", "data", "expiry"`
+	rows, err := query[Session](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (SessionsTable) one(rows []*Session, err error) (*Session, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: session %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "sessions" table or updates the row that
+// conflicts on the columns
+func (t SessionsTable) upsert(ctx context.Context, db DB, input *SessionsInput, conflict ...string) (*Session, error) {
+	sql, params := insert(`"sessions"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Session](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "sessions" table or updates the row with the same "id"
+func (t SessionsTable) Upsert(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "sessions" table by "id"
+func (t SessionsTable) FindByID(ctx context.Context, db DB, id string) (*Session, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "sessions" table by "id"
+func (t SessionsTable) UpdateByID(ctx context.Context, db DB, id string, input *SessionsInput) (*Session, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "sessions" table by "id"
+func (t SessionsTable) DeleteByID(ctx context.Context, db DB, id string) (*Session, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "sessions" table or updates the row with the same "id"
+func (t SessionsTable) UpsertByID(ctx context.Context, db DB, id string, input *SessionsInput) (*Session, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

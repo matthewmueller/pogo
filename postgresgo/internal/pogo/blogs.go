@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Blog is a row in the "blogs" table
@@ -37,6 +39,165 @@ func (in *BlogsInput) Name(value string) *BlogsInput {
 	return in
 }
 
+// columns of the "blogs" table in the order of the row's fields
+func (BlogsTable) columns() []string {
+	return []string{
+		`"name"`,
+	}
+}
+
+// BlogsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "blogs" table
+type BlogsCondition = condition[BlogsTable]
+
+// Where filters rows in the "blogs" table
+func (BlogsTable) Where() *BlogsWhere {
+	return &BlogsWhere{}
+}
+
+// BlogsWhere filters rows in the "blogs" table. Filters are combined with AND.
+type BlogsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *BlogsWhere) clause(BlogsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// Name filters rows where "name" equals value
+func (w *BlogsWhere) Name(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNot filters rows where "name" doesn't equal value
+func (w *BlogsWhere) NameNot(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameContains filters rows where "name" contains value
+func (w *BlogsWhere) NameContains(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotContains filters rows where "name" doesn't contain value
+func (w *BlogsWhere) NameNotContains(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameStartsWith filters rows where "name" starts with value
+func (w *BlogsWhere) NameStartsWith(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotStartsWith filters rows where "name" doesn't start with value
+func (w *BlogsWhere) NameNotStartsWith(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameEndsWith filters rows where "name" ends with value
+func (w *BlogsWhere) NameEndsWith(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotEndsWith filters rows where "name" doesn't end with value
+func (w *BlogsWhere) NameNotEndsWith(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameLt filters rows where "name" is less than value
+func (w *BlogsWhere) NameLt(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameLte filters rows where "name" is less than or equal to value
+func (w *BlogsWhere) NameLte(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameGt filters rows where "name" is greater than value
+func (w *BlogsWhere) NameGt(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameGte filters rows where "name" is greater than or equal to value
+func (w *BlogsWhere) NameGte(value string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameIn filters rows where "name" is in values
+func (w *BlogsWhere) NameIn(values ...string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NameNotIn filters rows where "name" is not in values
+func (w *BlogsWhere) NameNotIn(values ...string) *BlogsWhere {
+	w.formats = append(w.formats, `"name" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Order sorts rows in the "blogs" table
+func (BlogsTable) Order() *BlogsOrder {
+	return &BlogsOrder{}
+}
+
+// BlogsOrder sorts rows in the "blogs" table
+type BlogsOrder struct {
+	formats []string
+}
+
+func (o *BlogsOrder) clause(BlogsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// NameAsc sorts rows by "name" ASC
+func (o *BlogsOrder) NameAsc() *BlogsOrder {
+	o.formats = append(o.formats, `"name" ASC`)
+	return o
+}
+
+// NameDesc sorts rows by "name" DESC
+func (o *BlogsOrder) NameDesc() *BlogsOrder {
+	o.formats = append(o.formats, `"name" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "blogs" table
+func (BlogsTable) Limit(n int) BlogsCondition {
+	return limit[BlogsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "blogs" table
+func (BlogsTable) Offset(n int) BlogsCondition {
+	return limit[BlogsTable]{"OFFSET", n}
+}
+
 // Create a row in the "blogs" table
 func (t BlogsTable) Create(ctx context.Context, db DB, input *BlogsInput) (*Blog, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -47,7 +208,7 @@ func (t BlogsTable) Create(ctx context.Context, db DB, input *BlogsInput) (*Blog
 }
 
 // CreateMany rows in the "blogs" table with a single INSERT
-func (BlogsTable) CreateMany(ctx context.Context, db DB, inputs ...*BlogsInput) ([]*Blog, error) {
+func (t BlogsTable) CreateMany(ctx context.Context, db DB, inputs ...*BlogsInput) ([]*Blog, error) {
 	if len(inputs) == 0 {
 		return []*Blog{}, nil
 	}
@@ -56,25 +217,82 @@ func (BlogsTable) CreateMany(ctx context.Context, db DB, inputs ...*BlogsInput) 
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"name"`,
-	}
-	sql, params := insert(`"blogs"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"blogs"`, t.columns(), values, set)
+	rows, err := query[Blog](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create blog: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Blog, 0, len(inputs))
-	for rows.Next() {
-		row := new(Blog)
-		if err := rows.Scan(&row.Name); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan blog: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "blogs" table that matches the conditions
+func (t BlogsTable) Find(ctx context.Context, db DB, conds ...BlogsCondition) (*Blog, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "blogs" table that match the conditions
+func (t BlogsTable) FindMany(ctx context.Context, db DB, conds ...BlogsCondition) ([]*Blog, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find blog: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create blog: %w", err)
+	sql := `SELECT "name" FROM "blogs"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Blog](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find blog: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "blogs" table that match the conditions
+func (t BlogsTable) UpdateMany(ctx context.Context, db DB, input *BlogsInput, conds ...BlogsCondition) ([]*Blog, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
+	}
+	sql, params, err := update(`"blogs"`, t.columns(), input.values[:], input.set[:], clauses.target(`"blogs"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
+	}
+	rows, err := query[Blog](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "blogs" table that match the conditions
+func (t BlogsTable) DeleteMany(ctx context.Context, db DB, conds ...BlogsCondition) ([]*Blog, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
+	}
+	sql := `DELETE FROM "blogs"` + clauses.target(`"blogs"`) + ` RETURNING "name"`
+	rows, err := query[Blog](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (BlogsTable) one(rows []*Blog, err error) (*Blog, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: blog %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "blogs" table or updates the row that
+// conflicts on the columns
+func (t BlogsTable) upsert(ctx context.Context, db DB, input *BlogsInput, conflict ...string) (*Blog, error) {
+	sql, params := insert(`"blogs"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Blog](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert blog: %w", err)
+	}
+	return rows[0], nil
 }

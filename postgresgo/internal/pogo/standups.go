@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Standup is a row in the "standups" table
@@ -72,6 +74,636 @@ func (in *StandupsInput) Timezone(value string) *StandupsInput {
 	return in
 }
 
+// columns of the "standups" table in the order of the row's fields
+func (StandupsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"team_id"`,
+		`"name"`,
+		`"channel"`,
+		`"time"`,
+		`"timezone"`,
+	}
+}
+
+// StandupsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "standups" table
+type StandupsCondition = condition[StandupsTable]
+
+// Where filters rows in the "standups" table
+func (StandupsTable) Where() *StandupsWhere {
+	return &StandupsWhere{}
+}
+
+// StandupsWhere filters rows in the "standups" table. Filters are combined with AND.
+type StandupsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *StandupsWhere) clause(StandupsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *StandupsWhere) ID(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *StandupsWhere) IDNot(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *StandupsWhere) IDLt(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *StandupsWhere) IDLte(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *StandupsWhere) IDGt(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *StandupsWhere) IDGte(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *StandupsWhere) IDIn(values ...int) *StandupsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *StandupsWhere) IDNotIn(values ...int) *StandupsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TeamID filters rows where "team_id" equals value
+func (w *StandupsWhere) TeamID(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"team_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDNot filters rows where "team_id" doesn't equal value
+func (w *StandupsWhere) TeamIDNot(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"team_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDLt filters rows where "team_id" is less than value
+func (w *StandupsWhere) TeamIDLt(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"team_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDLte filters rows where "team_id" is less than or equal to value
+func (w *StandupsWhere) TeamIDLte(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"team_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDGt filters rows where "team_id" is greater than value
+func (w *StandupsWhere) TeamIDGt(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"team_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDGte filters rows where "team_id" is greater than or equal to value
+func (w *StandupsWhere) TeamIDGte(value int) *StandupsWhere {
+	w.formats = append(w.formats, `"team_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDIn filters rows where "team_id" is in values
+func (w *StandupsWhere) TeamIDIn(values ...int) *StandupsWhere {
+	w.formats = append(w.formats, `"team_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TeamIDNotIn filters rows where "team_id" is not in values
+func (w *StandupsWhere) TeamIDNotIn(values ...int) *StandupsWhere {
+	w.formats = append(w.formats, `"team_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Name filters rows where "name" equals value
+func (w *StandupsWhere) Name(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNot filters rows where "name" doesn't equal value
+func (w *StandupsWhere) NameNot(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameContains filters rows where "name" contains value
+func (w *StandupsWhere) NameContains(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotContains filters rows where "name" doesn't contain value
+func (w *StandupsWhere) NameNotContains(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameStartsWith filters rows where "name" starts with value
+func (w *StandupsWhere) NameStartsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotStartsWith filters rows where "name" doesn't start with value
+func (w *StandupsWhere) NameNotStartsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameEndsWith filters rows where "name" ends with value
+func (w *StandupsWhere) NameEndsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameNotEndsWith filters rows where "name" doesn't end with value
+func (w *StandupsWhere) NameNotEndsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameLt filters rows where "name" is less than value
+func (w *StandupsWhere) NameLt(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameLte filters rows where "name" is less than or equal to value
+func (w *StandupsWhere) NameLte(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameGt filters rows where "name" is greater than value
+func (w *StandupsWhere) NameGt(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameGte filters rows where "name" is greater than or equal to value
+func (w *StandupsWhere) NameGte(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NameIn filters rows where "name" is in values
+func (w *StandupsWhere) NameIn(values ...string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NameNotIn filters rows where "name" is not in values
+func (w *StandupsWhere) NameNotIn(values ...string) *StandupsWhere {
+	w.formats = append(w.formats, `"name" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Channel filters rows where "channel" equals value
+func (w *StandupsWhere) Channel(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelNot filters rows where "channel" doesn't equal value
+func (w *StandupsWhere) ChannelNot(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelContains filters rows where "channel" contains value
+func (w *StandupsWhere) ChannelContains(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelNotContains filters rows where "channel" doesn't contain value
+func (w *StandupsWhere) ChannelNotContains(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelStartsWith filters rows where "channel" starts with value
+func (w *StandupsWhere) ChannelStartsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelNotStartsWith filters rows where "channel" doesn't start with value
+func (w *StandupsWhere) ChannelNotStartsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelEndsWith filters rows where "channel" ends with value
+func (w *StandupsWhere) ChannelEndsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelNotEndsWith filters rows where "channel" doesn't end with value
+func (w *StandupsWhere) ChannelNotEndsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelLt filters rows where "channel" is less than value
+func (w *StandupsWhere) ChannelLt(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelLte filters rows where "channel" is less than or equal to value
+func (w *StandupsWhere) ChannelLte(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelGt filters rows where "channel" is greater than value
+func (w *StandupsWhere) ChannelGt(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelGte filters rows where "channel" is greater than or equal to value
+func (w *StandupsWhere) ChannelGte(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ChannelIn filters rows where "channel" is in values
+func (w *StandupsWhere) ChannelIn(values ...string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// ChannelNotIn filters rows where "channel" is not in values
+func (w *StandupsWhere) ChannelNotIn(values ...string) *StandupsWhere {
+	w.formats = append(w.formats, `"channel" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Time filters rows where "time" equals value
+func (w *StandupsWhere) Time(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeNot filters rows where "time" doesn't equal value
+func (w *StandupsWhere) TimeNot(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeContains filters rows where "time" contains value
+func (w *StandupsWhere) TimeContains(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeNotContains filters rows where "time" doesn't contain value
+func (w *StandupsWhere) TimeNotContains(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeStartsWith filters rows where "time" starts with value
+func (w *StandupsWhere) TimeStartsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeNotStartsWith filters rows where "time" doesn't start with value
+func (w *StandupsWhere) TimeNotStartsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeEndsWith filters rows where "time" ends with value
+func (w *StandupsWhere) TimeEndsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeNotEndsWith filters rows where "time" doesn't end with value
+func (w *StandupsWhere) TimeNotEndsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeLt filters rows where "time" is less than value
+func (w *StandupsWhere) TimeLt(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeLte filters rows where "time" is less than or equal to value
+func (w *StandupsWhere) TimeLte(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeGt filters rows where "time" is greater than value
+func (w *StandupsWhere) TimeGt(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeGte filters rows where "time" is greater than or equal to value
+func (w *StandupsWhere) TimeGte(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeIn filters rows where "time" is in values
+func (w *StandupsWhere) TimeIn(values ...string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// TimeNotIn filters rows where "time" is not in values
+func (w *StandupsWhere) TimeNotIn(values ...string) *StandupsWhere {
+	w.formats = append(w.formats, `"time" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Timezone filters rows where "timezone" equals value
+func (w *StandupsWhere) Timezone(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneNot filters rows where "timezone" doesn't equal value
+func (w *StandupsWhere) TimezoneNot(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneContains filters rows where "timezone" contains value
+func (w *StandupsWhere) TimezoneContains(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneNotContains filters rows where "timezone" doesn't contain value
+func (w *StandupsWhere) TimezoneNotContains(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneStartsWith filters rows where "timezone" starts with value
+func (w *StandupsWhere) TimezoneStartsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneNotStartsWith filters rows where "timezone" doesn't start with value
+func (w *StandupsWhere) TimezoneNotStartsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneEndsWith filters rows where "timezone" ends with value
+func (w *StandupsWhere) TimezoneEndsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneNotEndsWith filters rows where "timezone" doesn't end with value
+func (w *StandupsWhere) TimezoneNotEndsWith(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneLt filters rows where "timezone" is less than value
+func (w *StandupsWhere) TimezoneLt(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneLte filters rows where "timezone" is less than or equal to value
+func (w *StandupsWhere) TimezoneLte(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneGt filters rows where "timezone" is greater than value
+func (w *StandupsWhere) TimezoneGt(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneGte filters rows where "timezone" is greater than or equal to value
+func (w *StandupsWhere) TimezoneGte(value string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneIn filters rows where "timezone" is in values
+func (w *StandupsWhere) TimezoneIn(values ...string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// TimezoneNotIn filters rows where "timezone" is not in values
+func (w *StandupsWhere) TimezoneNotIn(values ...string) *StandupsWhere {
+	w.formats = append(w.formats, `"timezone" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Order sorts rows in the "standups" table
+func (StandupsTable) Order() *StandupsOrder {
+	return &StandupsOrder{}
+}
+
+// StandupsOrder sorts rows in the "standups" table
+type StandupsOrder struct {
+	formats []string
+}
+
+func (o *StandupsOrder) clause(StandupsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *StandupsOrder) IDAsc() *StandupsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *StandupsOrder) IDDesc() *StandupsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// TeamIDAsc sorts rows by "team_id" ASC
+func (o *StandupsOrder) TeamIDAsc() *StandupsOrder {
+	o.formats = append(o.formats, `"team_id" ASC`)
+	return o
+}
+
+// TeamIDDesc sorts rows by "team_id" DESC
+func (o *StandupsOrder) TeamIDDesc() *StandupsOrder {
+	o.formats = append(o.formats, `"team_id" DESC`)
+	return o
+}
+
+// NameAsc sorts rows by "name" ASC
+func (o *StandupsOrder) NameAsc() *StandupsOrder {
+	o.formats = append(o.formats, `"name" ASC`)
+	return o
+}
+
+// NameDesc sorts rows by "name" DESC
+func (o *StandupsOrder) NameDesc() *StandupsOrder {
+	o.formats = append(o.formats, `"name" DESC`)
+	return o
+}
+
+// ChannelAsc sorts rows by "channel" ASC
+func (o *StandupsOrder) ChannelAsc() *StandupsOrder {
+	o.formats = append(o.formats, `"channel" ASC`)
+	return o
+}
+
+// ChannelDesc sorts rows by "channel" DESC
+func (o *StandupsOrder) ChannelDesc() *StandupsOrder {
+	o.formats = append(o.formats, `"channel" DESC`)
+	return o
+}
+
+// TimeAsc sorts rows by "time" ASC
+func (o *StandupsOrder) TimeAsc() *StandupsOrder {
+	o.formats = append(o.formats, `"time" ASC`)
+	return o
+}
+
+// TimeDesc sorts rows by "time" DESC
+func (o *StandupsOrder) TimeDesc() *StandupsOrder {
+	o.formats = append(o.formats, `"time" DESC`)
+	return o
+}
+
+// TimezoneAsc sorts rows by "timezone" ASC
+func (o *StandupsOrder) TimezoneAsc() *StandupsOrder {
+	o.formats = append(o.formats, `"timezone" ASC`)
+	return o
+}
+
+// TimezoneDesc sorts rows by "timezone" DESC
+func (o *StandupsOrder) TimezoneDesc() *StandupsOrder {
+	o.formats = append(o.formats, `"timezone" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "standups" table
+func (StandupsTable) Limit(n int) StandupsCondition {
+	return limit[StandupsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "standups" table
+func (StandupsTable) Offset(n int) StandupsCondition {
+	return limit[StandupsTable]{"OFFSET", n}
+}
+
 // Create a row in the "standups" table
 func (t StandupsTable) Create(ctx context.Context, db DB, input *StandupsInput) (*Standup, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -82,7 +714,7 @@ func (t StandupsTable) Create(ctx context.Context, db DB, input *StandupsInput) 
 }
 
 // CreateMany rows in the "standups" table with a single INSERT
-func (StandupsTable) CreateMany(ctx context.Context, db DB, inputs ...*StandupsInput) ([]*Standup, error) {
+func (t StandupsTable) CreateMany(ctx context.Context, db DB, inputs ...*StandupsInput) ([]*Standup, error) {
 	if len(inputs) == 0 {
 		return []*Standup{}, nil
 	}
@@ -91,30 +723,150 @@ func (StandupsTable) CreateMany(ctx context.Context, db DB, inputs ...*StandupsI
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"team_id"`,
-		`"name"`,
-		`"channel"`,
-		`"time"`,
-		`"timezone"`,
-	}
-	sql, params := insert(`"standups"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"standups"`, t.columns(), values, set)
+	rows, err := query[Standup](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create standup: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Standup, 0, len(inputs))
-	for rows.Next() {
-		row := new(Standup)
-		if err := rows.Scan(&row.ID, &row.TeamID, &row.Name, &row.Channel, &row.Time, &row.Timezone); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan standup: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "standups" table that matches the conditions
+func (t StandupsTable) Find(ctx context.Context, db DB, conds ...StandupsCondition) (*Standup, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "standups" table that match the conditions
+func (t StandupsTable) FindMany(ctx context.Context, db DB, conds ...StandupsCondition) ([]*Standup, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find standup: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create standup: %w", err)
+	sql := `SELECT "id", "team_id", "name", "channel", "time", "timezone" FROM "standups"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Standup](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find standup: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "standups" table that match the conditions
+func (t StandupsTable) UpdateMany(ctx context.Context, db DB, input *StandupsInput, conds ...StandupsCondition) ([]*Standup, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update standup: %w", err)
+	}
+	sql, params, err := update(`"standups"`, t.columns(), input.values[:], input.set[:], clauses.target(`"standups"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update standup: %w", err)
+	}
+	rows, err := query[Standup](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update standup: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "standups" table that match the conditions
+func (t StandupsTable) DeleteMany(ctx context.Context, db DB, conds ...StandupsCondition) ([]*Standup, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete standup: %w", err)
+	}
+	sql := `DELETE FROM "standups"` + clauses.target(`"standups"`) + ` RETURNING "id", "team_id", "name", "channel", "time", "timezone"`
+	rows, err := query[Standup](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete standup: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (StandupsTable) one(rows []*Standup, err error) (*Standup, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: standup %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "standups" table or updates the row that
+// conflicts on the columns
+func (t StandupsTable) upsert(ctx context.Context, db DB, input *StandupsInput, conflict ...string) (*Standup, error) {
+	sql, params := insert(`"standups"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Standup](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert standup: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "standups" table or updates the row with the same "id"
+func (t StandupsTable) Upsert(ctx context.Context, db DB, input *StandupsInput) (*Standup, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "standups" table by "id"
+func (t StandupsTable) FindByID(ctx context.Context, db DB, id int) (*Standup, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "standups" table by "id"
+func (t StandupsTable) UpdateByID(ctx context.Context, db DB, id int, input *StandupsInput) (*Standup, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "standups" table by "id"
+func (t StandupsTable) DeleteByID(ctx context.Context, db DB, id int) (*Standup, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "standups" table or updates the row with the same "id"
+func (t StandupsTable) UpsertByID(ctx context.Context, db DB, id int, input *StandupsInput) (*Standup, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindByChannel finds the row in the "standups" table by "channel"
+func (t StandupsTable) FindByChannel(ctx context.Context, db DB, channel string) (*Standup, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().Channel(channel)))
+}
+
+// UpdateByChannel updates the row in the "standups" table by "channel"
+func (t StandupsTable) UpdateByChannel(ctx context.Context, db DB, channel string, input *StandupsInput) (*Standup, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().Channel(channel)))
+}
+
+// DeleteByChannel deletes the row in the "standups" table by "channel"
+func (t StandupsTable) DeleteByChannel(ctx context.Context, db DB, channel string) (*Standup, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().Channel(channel)))
+}
+
+// UpsertByChannel creates a row in the "standups" table or updates the row with the same "channel"
+func (t StandupsTable) UpsertByChannel(ctx context.Context, db DB, channel string, input *StandupsInput) (*Standup, error) {
+	in := *input
+	return t.upsert(ctx, db, in.Channel(channel), `"channel"`)
+}
+
+// FindByTeamIDAndName finds the row in the "standups" table by "team_id", "name"
+func (t StandupsTable) FindByTeamIDAndName(ctx context.Context, db DB, teamID int, name string) (*Standup, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().TeamID(teamID).Name(name)))
+}
+
+// UpdateByTeamIDAndName updates the row in the "standups" table by "team_id", "name"
+func (t StandupsTable) UpdateByTeamIDAndName(ctx context.Context, db DB, teamID int, name string, input *StandupsInput) (*Standup, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().TeamID(teamID).Name(name)))
+}
+
+// DeleteByTeamIDAndName deletes the row in the "standups" table by "team_id", "name"
+func (t StandupsTable) DeleteByTeamIDAndName(ctx context.Context, db DB, teamID int, name string) (*Standup, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().TeamID(teamID).Name(name)))
+}
+
+// UpsertByTeamIDAndName creates a row in the "standups" table or updates the row with the same "team_id", "name"
+func (t StandupsTable) UpsertByTeamIDAndName(ctx context.Context, db DB, teamID int, name string, input *StandupsInput) (*Standup, error) {
+	in := *input
+	return t.upsert(ctx, db, in.TeamID(teamID).Name(name), `"team_id", "name"`)
 }

@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Migrate is a row in the "migrate" table
@@ -37,6 +39,123 @@ func (in *MigratesInput) Version(value int64) *MigratesInput {
 	return in
 }
 
+// columns of the "migrate" table in the order of the row's fields
+func (MigratesTable) columns() []string {
+	return []string{
+		`"version"`,
+	}
+}
+
+// MigratesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "migrate" table
+type MigratesCondition = condition[MigratesTable]
+
+// Where filters rows in the "migrate" table
+func (MigratesTable) Where() *MigratesWhere {
+	return &MigratesWhere{}
+}
+
+// MigratesWhere filters rows in the "migrate" table. Filters are combined with AND.
+type MigratesWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *MigratesWhere) clause(MigratesTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// Version filters rows where "version" equals value
+func (w *MigratesWhere) Version(value int64) *MigratesWhere {
+	w.formats = append(w.formats, `"version" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// VersionNot filters rows where "version" doesn't equal value
+func (w *MigratesWhere) VersionNot(value int64) *MigratesWhere {
+	w.formats = append(w.formats, `"version" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// VersionLt filters rows where "version" is less than value
+func (w *MigratesWhere) VersionLt(value int64) *MigratesWhere {
+	w.formats = append(w.formats, `"version" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// VersionLte filters rows where "version" is less than or equal to value
+func (w *MigratesWhere) VersionLte(value int64) *MigratesWhere {
+	w.formats = append(w.formats, `"version" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// VersionGt filters rows where "version" is greater than value
+func (w *MigratesWhere) VersionGt(value int64) *MigratesWhere {
+	w.formats = append(w.formats, `"version" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// VersionGte filters rows where "version" is greater than or equal to value
+func (w *MigratesWhere) VersionGte(value int64) *MigratesWhere {
+	w.formats = append(w.formats, `"version" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// VersionIn filters rows where "version" is in values
+func (w *MigratesWhere) VersionIn(values ...int64) *MigratesWhere {
+	w.formats = append(w.formats, `"version" = ANY(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// VersionNotIn filters rows where "version" is not in values
+func (w *MigratesWhere) VersionNotIn(values ...int64) *MigratesWhere {
+	w.formats = append(w.formats, `"version" != ALL(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// Order sorts rows in the "migrate" table
+func (MigratesTable) Order() *MigratesOrder {
+	return &MigratesOrder{}
+}
+
+// MigratesOrder sorts rows in the "migrate" table
+type MigratesOrder struct {
+	formats []string
+}
+
+func (o *MigratesOrder) clause(MigratesTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// VersionAsc sorts rows by "version" ASC
+func (o *MigratesOrder) VersionAsc() *MigratesOrder {
+	o.formats = append(o.formats, `"version" ASC`)
+	return o
+}
+
+// VersionDesc sorts rows by "version" DESC
+func (o *MigratesOrder) VersionDesc() *MigratesOrder {
+	o.formats = append(o.formats, `"version" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "migrate" table
+func (MigratesTable) Limit(n int) MigratesCondition {
+	return limit[MigratesTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "migrate" table
+func (MigratesTable) Offset(n int) MigratesCondition {
+	return limit[MigratesTable]{"OFFSET", n}
+}
+
 // Create a row in the "migrate" table
 func (t MigratesTable) Create(ctx context.Context, db DB, input *MigratesInput) (*Migrate, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -47,7 +166,7 @@ func (t MigratesTable) Create(ctx context.Context, db DB, input *MigratesInput) 
 }
 
 // CreateMany rows in the "migrate" table with a single INSERT
-func (MigratesTable) CreateMany(ctx context.Context, db DB, inputs ...*MigratesInput) ([]*Migrate, error) {
+func (t MigratesTable) CreateMany(ctx context.Context, db DB, inputs ...*MigratesInput) ([]*Migrate, error) {
 	if len(inputs) == 0 {
 		return []*Migrate{}, nil
 	}
@@ -56,25 +175,108 @@ func (MigratesTable) CreateMany(ctx context.Context, db DB, inputs ...*MigratesI
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"version"`,
-	}
-	sql, params := insert(`"migrate"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"migrate"`, t.columns(), values, set)
+	rows, err := query[Migrate](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create migrate: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Migrate, 0, len(inputs))
-	for rows.Next() {
-		row := new(Migrate)
-		if err := rows.Scan(&row.Version); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan migrate: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "migrate" table that matches the conditions
+func (t MigratesTable) Find(ctx context.Context, db DB, conds ...MigratesCondition) (*Migrate, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "migrate" table that match the conditions
+func (t MigratesTable) FindMany(ctx context.Context, db DB, conds ...MigratesCondition) ([]*Migrate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find migrate: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create migrate: %w", err)
+	sql := `SELECT "version" FROM "migrate"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Migrate](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find migrate: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "migrate" table that match the conditions
+func (t MigratesTable) UpdateMany(ctx context.Context, db DB, input *MigratesInput, conds ...MigratesCondition) ([]*Migrate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
+	}
+	sql, params, err := update(`"migrate"`, t.columns(), input.values[:], input.set[:], clauses.target(`"migrate"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
+	}
+	rows, err := query[Migrate](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "migrate" table that match the conditions
+func (t MigratesTable) DeleteMany(ctx context.Context, db DB, conds ...MigratesCondition) ([]*Migrate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
+	}
+	sql := `DELETE FROM "migrate"` + clauses.target(`"migrate"`) + ` RETURNING "version"`
+	rows, err := query[Migrate](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (MigratesTable) one(rows []*Migrate, err error) (*Migrate, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: migrate %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "migrate" table or updates the row that
+// conflicts on the columns
+func (t MigratesTable) upsert(ctx context.Context, db DB, input *MigratesInput, conflict ...string) (*Migrate, error) {
+	sql, params := insert(`"migrate"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Migrate](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert migrate: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "migrate" table or updates the row with the same "version"
+func (t MigratesTable) Upsert(ctx context.Context, db DB, input *MigratesInput) (*Migrate, error) {
+	return t.upsert(ctx, db, input, `"version"`)
+}
+
+// FindByVersion finds the row in the "migrate" table by "version"
+func (t MigratesTable) FindByVersion(ctx context.Context, db DB, version int64) (*Migrate, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().Version(version)))
+}
+
+// UpdateByVersion updates the row in the "migrate" table by "version"
+func (t MigratesTable) UpdateByVersion(ctx context.Context, db DB, version int64, input *MigratesInput) (*Migrate, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().Version(version)))
+}
+
+// DeleteByVersion deletes the row in the "migrate" table by "version"
+func (t MigratesTable) DeleteByVersion(ctx context.Context, db DB, version int64) (*Migrate, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().Version(version)))
+}
+
+// UpsertByVersion creates a row in the "migrate" table or updates the row with the same "version"
+func (t MigratesTable) UpsertByVersion(ctx context.Context, db DB, version int64, input *MigratesInput) (*Migrate, error) {
+	in := *input
+	return t.upsert(ctx, db, in.Version(version), `"version"`)
 }

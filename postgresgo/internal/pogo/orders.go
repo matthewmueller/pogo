@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Order is a row in the "orders" table
@@ -44,6 +46,192 @@ func (in *OrdersInput) N(value int) *OrdersInput {
 	return in
 }
 
+// columns of the "orders" table in the order of the row's fields
+func (OrdersTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"n"`,
+	}
+}
+
+// OrdersCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "orders" table
+type OrdersCondition = condition[OrdersTable]
+
+// Where filters rows in the "orders" table
+func (OrdersTable) Where() *OrdersWhere {
+	return &OrdersWhere{}
+}
+
+// OrdersWhere filters rows in the "orders" table. Filters are combined with AND.
+type OrdersWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *OrdersWhere) clause(OrdersTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *OrdersWhere) ID(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *OrdersWhere) IDNot(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *OrdersWhere) IDLt(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *OrdersWhere) IDLte(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *OrdersWhere) IDGt(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *OrdersWhere) IDGte(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *OrdersWhere) IDIn(values ...int) *OrdersWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *OrdersWhere) IDNotIn(values ...int) *OrdersWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// N filters rows where "n" equals value
+func (w *OrdersWhere) N(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"n" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NNot filters rows where "n" doesn't equal value
+func (w *OrdersWhere) NNot(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"n" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NLt filters rows where "n" is less than value
+func (w *OrdersWhere) NLt(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"n" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NLte filters rows where "n" is less than or equal to value
+func (w *OrdersWhere) NLte(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"n" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NGt filters rows where "n" is greater than value
+func (w *OrdersWhere) NGt(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"n" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NGte filters rows where "n" is greater than or equal to value
+func (w *OrdersWhere) NGte(value int) *OrdersWhere {
+	w.formats = append(w.formats, `"n" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NIn filters rows where "n" is in values
+func (w *OrdersWhere) NIn(values ...int) *OrdersWhere {
+	w.formats = append(w.formats, `"n" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// NNotIn filters rows where "n" is not in values
+func (w *OrdersWhere) NNotIn(values ...int) *OrdersWhere {
+	w.formats = append(w.formats, `"n" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Order sorts rows in the "orders" table
+func (OrdersTable) Order() *OrdersOrder {
+	return &OrdersOrder{}
+}
+
+// OrdersOrder sorts rows in the "orders" table
+type OrdersOrder struct {
+	formats []string
+}
+
+func (o *OrdersOrder) clause(OrdersTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *OrdersOrder) IDAsc() *OrdersOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *OrdersOrder) IDDesc() *OrdersOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// NAsc sorts rows by "n" ASC
+func (o *OrdersOrder) NAsc() *OrdersOrder {
+	o.formats = append(o.formats, `"n" ASC`)
+	return o
+}
+
+// NDesc sorts rows by "n" DESC
+func (o *OrdersOrder) NDesc() *OrdersOrder {
+	o.formats = append(o.formats, `"n" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "orders" table
+func (OrdersTable) Limit(n int) OrdersCondition {
+	return limit[OrdersTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "orders" table
+func (OrdersTable) Offset(n int) OrdersCondition {
+	return limit[OrdersTable]{"OFFSET", n}
+}
+
 // Create a row in the "orders" table
 func (t OrdersTable) Create(ctx context.Context, db DB, input *OrdersInput) (*Order, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -54,7 +242,7 @@ func (t OrdersTable) Create(ctx context.Context, db DB, input *OrdersInput) (*Or
 }
 
 // CreateMany rows in the "orders" table with a single INSERT
-func (OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInput) ([]*Order, error) {
+func (t OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInput) ([]*Order, error) {
 	if len(inputs) == 0 {
 		return []*Order{}, nil
 	}
@@ -63,26 +251,108 @@ func (OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInput
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"n"`,
-	}
-	sql, params := insert(`"orders"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"orders"`, t.columns(), values, set)
+	rows, err := query[Order](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create order: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Order, 0, len(inputs))
-	for rows.Next() {
-		row := new(Order)
-		if err := rows.Scan(&row.ID, &row.N); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan order: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "orders" table that matches the conditions
+func (t OrdersTable) Find(ctx context.Context, db DB, conds ...OrdersCondition) (*Order, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "orders" table that match the conditions
+func (t OrdersTable) FindMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find order: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create order: %w", err)
+	sql := `SELECT "id", "n" FROM "orders"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Order](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find order: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "orders" table that match the conditions
+func (t OrdersTable) UpdateMany(ctx context.Context, db DB, input *OrdersInput, conds ...OrdersCondition) ([]*Order, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	sql, params, err := update(`"orders"`, t.columns(), input.values[:], input.set[:], clauses.target(`"orders"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	rows, err := query[Order](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "orders" table that match the conditions
+func (t OrdersTable) DeleteMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+	}
+	sql := `DELETE FROM "orders"` + clauses.target(`"orders"`) + ` RETURNING "id", "n"`
+	rows, err := query[Order](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (OrdersTable) one(rows []*Order, err error) (*Order, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: order %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "orders" table or updates the row that
+// conflicts on the columns
+func (t OrdersTable) upsert(ctx context.Context, db DB, input *OrdersInput, conflict ...string) (*Order, error) {
+	sql, params := insert(`"orders"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Order](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "orders" table or updates the row with the same "id"
+func (t OrdersTable) Upsert(ctx context.Context, db DB, input *OrdersInput) (*Order, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "orders" table by "id"
+func (t OrdersTable) FindByID(ctx context.Context, db DB, id int) (*Order, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "orders" table by "id"
+func (t OrdersTable) UpdateByID(ctx context.Context, db DB, id int, input *OrdersInput) (*Order, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "orders" table by "id"
+func (t OrdersTable) DeleteByID(ctx context.Context, db DB, id int) (*Order, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "orders" table or updates the row with the same "id"
+func (t OrdersTable) UpsertByID(ctx context.Context, db DB, id int, input *OrdersInput) (*Order, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Teammate is a row in the "teammates" table
@@ -117,26 +119,9 @@ func (in *TeammatesInput) Timezone(value string) *TeammatesInput {
 	return in
 }
 
-// Create a row in the "teammates" table
-func (t TeammatesTable) Create(ctx context.Context, db DB, input *TeammatesInput) (*Teammate, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "teammates" table with a single INSERT
-func (TeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
-	if len(inputs) == 0 {
-		return []*Teammate{}, nil
-	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
-	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
-	}
-	columns := []string{
+// columns of the "teammates" table in the order of the row's fields
+func (TeammatesTable) columns() []string {
+	return []string{
 		`"id"`,
 		`"team_id"`,
 		`"slack_id"`,
@@ -147,22 +132,1234 @@ func (TeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*Teammate
 		`"avatar"`,
 		`"timezone"`,
 	}
-	sql, params := insert(`"teammates"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+}
+
+// TeammatesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "teammates" table
+type TeammatesCondition = condition[TeammatesTable]
+
+// Where filters rows in the "teammates" table
+func (TeammatesTable) Where() *TeammatesWhere {
+	return &TeammatesWhere{}
+}
+
+// TeammatesWhere filters rows in the "teammates" table. Filters are combined with AND.
+type TeammatesWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *TeammatesWhere) clause(TeammatesTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *TeammatesWhere) ID(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *TeammatesWhere) IDNot(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *TeammatesWhere) IDLt(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *TeammatesWhere) IDLte(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *TeammatesWhere) IDGt(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *TeammatesWhere) IDGte(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *TeammatesWhere) IDIn(values ...int) *TeammatesWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *TeammatesWhere) IDNotIn(values ...int) *TeammatesWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TeamID filters rows where "team_id" equals value
+func (w *TeammatesWhere) TeamID(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"team_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDNot filters rows where "team_id" doesn't equal value
+func (w *TeammatesWhere) TeamIDNot(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"team_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDLt filters rows where "team_id" is less than value
+func (w *TeammatesWhere) TeamIDLt(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"team_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDLte filters rows where "team_id" is less than or equal to value
+func (w *TeammatesWhere) TeamIDLte(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"team_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDGt filters rows where "team_id" is greater than value
+func (w *TeammatesWhere) TeamIDGt(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"team_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDGte filters rows where "team_id" is greater than or equal to value
+func (w *TeammatesWhere) TeamIDGte(value int) *TeammatesWhere {
+	w.formats = append(w.formats, `"team_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeamIDIn filters rows where "team_id" is in values
+func (w *TeammatesWhere) TeamIDIn(values ...int) *TeammatesWhere {
+	w.formats = append(w.formats, `"team_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TeamIDNotIn filters rows where "team_id" is not in values
+func (w *TeammatesWhere) TeamIDNotIn(values ...int) *TeammatesWhere {
+	w.formats = append(w.formats, `"team_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// SlackID filters rows where "slack_id" equals value
+func (w *TeammatesWhere) SlackID(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDNot filters rows where "slack_id" doesn't equal value
+func (w *TeammatesWhere) SlackIDNot(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDContains filters rows where "slack_id" contains value
+func (w *TeammatesWhere) SlackIDContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDNotContains filters rows where "slack_id" doesn't contain value
+func (w *TeammatesWhere) SlackIDNotContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDStartsWith filters rows where "slack_id" starts with value
+func (w *TeammatesWhere) SlackIDStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDNotStartsWith filters rows where "slack_id" doesn't start with value
+func (w *TeammatesWhere) SlackIDNotStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDEndsWith filters rows where "slack_id" ends with value
+func (w *TeammatesWhere) SlackIDEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDNotEndsWith filters rows where "slack_id" doesn't end with value
+func (w *TeammatesWhere) SlackIDNotEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDLt filters rows where "slack_id" is less than value
+func (w *TeammatesWhere) SlackIDLt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDLte filters rows where "slack_id" is less than or equal to value
+func (w *TeammatesWhere) SlackIDLte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDGt filters rows where "slack_id" is greater than value
+func (w *TeammatesWhere) SlackIDGt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDGte filters rows where "slack_id" is greater than or equal to value
+func (w *TeammatesWhere) SlackIDGte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SlackIDIn filters rows where "slack_id" is in values
+func (w *TeammatesWhere) SlackIDIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// SlackIDNotIn filters rows where "slack_id" is not in values
+func (w *TeammatesWhere) SlackIDNotIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"slack_id" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Username filters rows where "username" equals value
+func (w *TeammatesWhere) Username(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameNot filters rows where "username" doesn't equal value
+func (w *TeammatesWhere) UsernameNot(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameContains filters rows where "username" contains value
+func (w *TeammatesWhere) UsernameContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameNotContains filters rows where "username" doesn't contain value
+func (w *TeammatesWhere) UsernameNotContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameStartsWith filters rows where "username" starts with value
+func (w *TeammatesWhere) UsernameStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameNotStartsWith filters rows where "username" doesn't start with value
+func (w *TeammatesWhere) UsernameNotStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameEndsWith filters rows where "username" ends with value
+func (w *TeammatesWhere) UsernameEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameNotEndsWith filters rows where "username" doesn't end with value
+func (w *TeammatesWhere) UsernameNotEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameLt filters rows where "username" is less than value
+func (w *TeammatesWhere) UsernameLt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameLte filters rows where "username" is less than or equal to value
+func (w *TeammatesWhere) UsernameLte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameGt filters rows where "username" is greater than value
+func (w *TeammatesWhere) UsernameGt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameGte filters rows where "username" is greater than or equal to value
+func (w *TeammatesWhere) UsernameGte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// UsernameIn filters rows where "username" is in values
+func (w *TeammatesWhere) UsernameIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// UsernameNotIn filters rows where "username" is not in values
+func (w *TeammatesWhere) UsernameNotIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"username" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// FirstName filters rows where "first_name" equals value
+func (w *TeammatesWhere) FirstName(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameNot filters rows where "first_name" doesn't equal value
+func (w *TeammatesWhere) FirstNameNot(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameContains filters rows where "first_name" contains value
+func (w *TeammatesWhere) FirstNameContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameNotContains filters rows where "first_name" doesn't contain value
+func (w *TeammatesWhere) FirstNameNotContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameStartsWith filters rows where "first_name" starts with value
+func (w *TeammatesWhere) FirstNameStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameNotStartsWith filters rows where "first_name" doesn't start with value
+func (w *TeammatesWhere) FirstNameNotStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameEndsWith filters rows where "first_name" ends with value
+func (w *TeammatesWhere) FirstNameEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameNotEndsWith filters rows where "first_name" doesn't end with value
+func (w *TeammatesWhere) FirstNameNotEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameLt filters rows where "first_name" is less than value
+func (w *TeammatesWhere) FirstNameLt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameLte filters rows where "first_name" is less than or equal to value
+func (w *TeammatesWhere) FirstNameLte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameGt filters rows where "first_name" is greater than value
+func (w *TeammatesWhere) FirstNameGt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameGte filters rows where "first_name" is greater than or equal to value
+func (w *TeammatesWhere) FirstNameGte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FirstNameIn filters rows where "first_name" is in values
+func (w *TeammatesWhere) FirstNameIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// FirstNameNotIn filters rows where "first_name" is not in values
+func (w *TeammatesWhere) FirstNameNotIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"first_name" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableFirstName filters rows where "first_name" equals value or is NULL if value is nil
+func (w *TeammatesWhere) NullableFirstName(value *string) *TeammatesWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"first_name" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"first_name" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableFirstNameNot filters rows where "first_name" doesn't equal value or isn't NULL if value is nil
+func (w *TeammatesWhere) NullableFirstNameNot(value *string) *TeammatesWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"first_name" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"first_name" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastName filters rows where "last_name" equals value
+func (w *TeammatesWhere) LastName(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameNot filters rows where "last_name" doesn't equal value
+func (w *TeammatesWhere) LastNameNot(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameContains filters rows where "last_name" contains value
+func (w *TeammatesWhere) LastNameContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameNotContains filters rows where "last_name" doesn't contain value
+func (w *TeammatesWhere) LastNameNotContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameStartsWith filters rows where "last_name" starts with value
+func (w *TeammatesWhere) LastNameStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameNotStartsWith filters rows where "last_name" doesn't start with value
+func (w *TeammatesWhere) LastNameNotStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameEndsWith filters rows where "last_name" ends with value
+func (w *TeammatesWhere) LastNameEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameNotEndsWith filters rows where "last_name" doesn't end with value
+func (w *TeammatesWhere) LastNameNotEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameLt filters rows where "last_name" is less than value
+func (w *TeammatesWhere) LastNameLt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameLte filters rows where "last_name" is less than or equal to value
+func (w *TeammatesWhere) LastNameLte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameGt filters rows where "last_name" is greater than value
+func (w *TeammatesWhere) LastNameGt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameGte filters rows where "last_name" is greater than or equal to value
+func (w *TeammatesWhere) LastNameGte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LastNameIn filters rows where "last_name" is in values
+func (w *TeammatesWhere) LastNameIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// LastNameNotIn filters rows where "last_name" is not in values
+func (w *TeammatesWhere) LastNameNotIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"last_name" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableLastName filters rows where "last_name" equals value or is NULL if value is nil
+func (w *TeammatesWhere) NullableLastName(value *string) *TeammatesWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"last_name" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"last_name" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableLastNameNot filters rows where "last_name" doesn't equal value or isn't NULL if value is nil
+func (w *TeammatesWhere) NullableLastNameNot(value *string) *TeammatesWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"last_name" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"last_name" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Email filters rows where "email" equals value
+func (w *TeammatesWhere) Email(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailNot filters rows where "email" doesn't equal value
+func (w *TeammatesWhere) EmailNot(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailContains filters rows where "email" contains value
+func (w *TeammatesWhere) EmailContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailNotContains filters rows where "email" doesn't contain value
+func (w *TeammatesWhere) EmailNotContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailStartsWith filters rows where "email" starts with value
+func (w *TeammatesWhere) EmailStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailNotStartsWith filters rows where "email" doesn't start with value
+func (w *TeammatesWhere) EmailNotStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailEndsWith filters rows where "email" ends with value
+func (w *TeammatesWhere) EmailEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailNotEndsWith filters rows where "email" doesn't end with value
+func (w *TeammatesWhere) EmailNotEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailLt filters rows where "email" is less than value
+func (w *TeammatesWhere) EmailLt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailLte filters rows where "email" is less than or equal to value
+func (w *TeammatesWhere) EmailLte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailGt filters rows where "email" is greater than value
+func (w *TeammatesWhere) EmailGt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailGte filters rows where "email" is greater than or equal to value
+func (w *TeammatesWhere) EmailGte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// EmailIn filters rows where "email" is in values
+func (w *TeammatesWhere) EmailIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// EmailNotIn filters rows where "email" is not in values
+func (w *TeammatesWhere) EmailNotIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"email" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableEmail filters rows where "email" equals value or is NULL if value is nil
+func (w *TeammatesWhere) NullableEmail(value *string) *TeammatesWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"email" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"email" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableEmailNot filters rows where "email" doesn't equal value or isn't NULL if value is nil
+func (w *TeammatesWhere) NullableEmailNot(value *string) *TeammatesWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"email" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"email" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Avatar filters rows where "avatar" equals value
+func (w *TeammatesWhere) Avatar(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarNot filters rows where "avatar" doesn't equal value
+func (w *TeammatesWhere) AvatarNot(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarContains filters rows where "avatar" contains value
+func (w *TeammatesWhere) AvatarContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarNotContains filters rows where "avatar" doesn't contain value
+func (w *TeammatesWhere) AvatarNotContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarStartsWith filters rows where "avatar" starts with value
+func (w *TeammatesWhere) AvatarStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarNotStartsWith filters rows where "avatar" doesn't start with value
+func (w *TeammatesWhere) AvatarNotStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarEndsWith filters rows where "avatar" ends with value
+func (w *TeammatesWhere) AvatarEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarNotEndsWith filters rows where "avatar" doesn't end with value
+func (w *TeammatesWhere) AvatarNotEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarLt filters rows where "avatar" is less than value
+func (w *TeammatesWhere) AvatarLt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarLte filters rows where "avatar" is less than or equal to value
+func (w *TeammatesWhere) AvatarLte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarGt filters rows where "avatar" is greater than value
+func (w *TeammatesWhere) AvatarGt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarGte filters rows where "avatar" is greater than or equal to value
+func (w *TeammatesWhere) AvatarGte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// AvatarIn filters rows where "avatar" is in values
+func (w *TeammatesWhere) AvatarIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// AvatarNotIn filters rows where "avatar" is not in values
+func (w *TeammatesWhere) AvatarNotIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"avatar" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableAvatar filters rows where "avatar" equals value or is NULL if value is nil
+func (w *TeammatesWhere) NullableAvatar(value *string) *TeammatesWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"avatar" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"avatar" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableAvatarNot filters rows where "avatar" doesn't equal value or isn't NULL if value is nil
+func (w *TeammatesWhere) NullableAvatarNot(value *string) *TeammatesWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"avatar" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"avatar" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Timezone filters rows where "timezone" equals value
+func (w *TeammatesWhere) Timezone(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneNot filters rows where "timezone" doesn't equal value
+func (w *TeammatesWhere) TimezoneNot(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneContains filters rows where "timezone" contains value
+func (w *TeammatesWhere) TimezoneContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneNotContains filters rows where "timezone" doesn't contain value
+func (w *TeammatesWhere) TimezoneNotContains(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneStartsWith filters rows where "timezone" starts with value
+func (w *TeammatesWhere) TimezoneStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneNotStartsWith filters rows where "timezone" doesn't start with value
+func (w *TeammatesWhere) TimezoneNotStartsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneEndsWith filters rows where "timezone" ends with value
+func (w *TeammatesWhere) TimezoneEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneNotEndsWith filters rows where "timezone" doesn't end with value
+func (w *TeammatesWhere) TimezoneNotEndsWith(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneLt filters rows where "timezone" is less than value
+func (w *TeammatesWhere) TimezoneLt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneLte filters rows where "timezone" is less than or equal to value
+func (w *TeammatesWhere) TimezoneLte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneGt filters rows where "timezone" is greater than value
+func (w *TeammatesWhere) TimezoneGt(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneGte filters rows where "timezone" is greater than or equal to value
+func (w *TeammatesWhere) TimezoneGte(value string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimezoneIn filters rows where "timezone" is in values
+func (w *TeammatesWhere) TimezoneIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// TimezoneNotIn filters rows where "timezone" is not in values
+func (w *TeammatesWhere) TimezoneNotIn(values ...string) *TeammatesWhere {
+	w.formats = append(w.formats, `"timezone" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Order sorts rows in the "teammates" table
+func (TeammatesTable) Order() *TeammatesOrder {
+	return &TeammatesOrder{}
+}
+
+// TeammatesOrder sorts rows in the "teammates" table
+type TeammatesOrder struct {
+	formats []string
+}
+
+func (o *TeammatesOrder) clause(TeammatesTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *TeammatesOrder) IDAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *TeammatesOrder) IDDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// TeamIDAsc sorts rows by "team_id" ASC
+func (o *TeammatesOrder) TeamIDAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"team_id" ASC`)
+	return o
+}
+
+// TeamIDDesc sorts rows by "team_id" DESC
+func (o *TeammatesOrder) TeamIDDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"team_id" DESC`)
+	return o
+}
+
+// SlackIDAsc sorts rows by "slack_id" ASC
+func (o *TeammatesOrder) SlackIDAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"slack_id" ASC`)
+	return o
+}
+
+// SlackIDDesc sorts rows by "slack_id" DESC
+func (o *TeammatesOrder) SlackIDDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"slack_id" DESC`)
+	return o
+}
+
+// UsernameAsc sorts rows by "username" ASC
+func (o *TeammatesOrder) UsernameAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"username" ASC`)
+	return o
+}
+
+// UsernameDesc sorts rows by "username" DESC
+func (o *TeammatesOrder) UsernameDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"username" DESC`)
+	return o
+}
+
+// FirstNameAsc sorts rows by "first_name" ASC with NULLs last
+func (o *TeammatesOrder) FirstNameAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"first_name" ASC`)
+	return o
+}
+
+// FirstNameDesc sorts rows by "first_name" DESC with NULLs first
+func (o *TeammatesOrder) FirstNameDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"first_name" DESC`)
+	return o
+}
+
+// FirstNameAscNullsFirst sorts rows by "first_name" ASC with NULLs first
+func (o *TeammatesOrder) FirstNameAscNullsFirst() *TeammatesOrder {
+	o.formats = append(o.formats, `"first_name" ASC NULLS FIRST`)
+	return o
+}
+
+// FirstNameDescNullsLast sorts rows by "first_name" DESC with NULLs last
+func (o *TeammatesOrder) FirstNameDescNullsLast() *TeammatesOrder {
+	o.formats = append(o.formats, `"first_name" DESC NULLS LAST`)
+	return o
+}
+
+// LastNameAsc sorts rows by "last_name" ASC with NULLs last
+func (o *TeammatesOrder) LastNameAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"last_name" ASC`)
+	return o
+}
+
+// LastNameDesc sorts rows by "last_name" DESC with NULLs first
+func (o *TeammatesOrder) LastNameDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"last_name" DESC`)
+	return o
+}
+
+// LastNameAscNullsFirst sorts rows by "last_name" ASC with NULLs first
+func (o *TeammatesOrder) LastNameAscNullsFirst() *TeammatesOrder {
+	o.formats = append(o.formats, `"last_name" ASC NULLS FIRST`)
+	return o
+}
+
+// LastNameDescNullsLast sorts rows by "last_name" DESC with NULLs last
+func (o *TeammatesOrder) LastNameDescNullsLast() *TeammatesOrder {
+	o.formats = append(o.formats, `"last_name" DESC NULLS LAST`)
+	return o
+}
+
+// EmailAsc sorts rows by "email" ASC with NULLs last
+func (o *TeammatesOrder) EmailAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"email" ASC`)
+	return o
+}
+
+// EmailDesc sorts rows by "email" DESC with NULLs first
+func (o *TeammatesOrder) EmailDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"email" DESC`)
+	return o
+}
+
+// EmailAscNullsFirst sorts rows by "email" ASC with NULLs first
+func (o *TeammatesOrder) EmailAscNullsFirst() *TeammatesOrder {
+	o.formats = append(o.formats, `"email" ASC NULLS FIRST`)
+	return o
+}
+
+// EmailDescNullsLast sorts rows by "email" DESC with NULLs last
+func (o *TeammatesOrder) EmailDescNullsLast() *TeammatesOrder {
+	o.formats = append(o.formats, `"email" DESC NULLS LAST`)
+	return o
+}
+
+// AvatarAsc sorts rows by "avatar" ASC with NULLs last
+func (o *TeammatesOrder) AvatarAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"avatar" ASC`)
+	return o
+}
+
+// AvatarDesc sorts rows by "avatar" DESC with NULLs first
+func (o *TeammatesOrder) AvatarDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"avatar" DESC`)
+	return o
+}
+
+// AvatarAscNullsFirst sorts rows by "avatar" ASC with NULLs first
+func (o *TeammatesOrder) AvatarAscNullsFirst() *TeammatesOrder {
+	o.formats = append(o.formats, `"avatar" ASC NULLS FIRST`)
+	return o
+}
+
+// AvatarDescNullsLast sorts rows by "avatar" DESC with NULLs last
+func (o *TeammatesOrder) AvatarDescNullsLast() *TeammatesOrder {
+	o.formats = append(o.formats, `"avatar" DESC NULLS LAST`)
+	return o
+}
+
+// TimezoneAsc sorts rows by "timezone" ASC
+func (o *TeammatesOrder) TimezoneAsc() *TeammatesOrder {
+	o.formats = append(o.formats, `"timezone" ASC`)
+	return o
+}
+
+// TimezoneDesc sorts rows by "timezone" DESC
+func (o *TeammatesOrder) TimezoneDesc() *TeammatesOrder {
+	o.formats = append(o.formats, `"timezone" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "teammates" table
+func (TeammatesTable) Limit(n int) TeammatesCondition {
+	return limit[TeammatesTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "teammates" table
+func (TeammatesTable) Offset(n int) TeammatesCondition {
+	return limit[TeammatesTable]{"OFFSET", n}
+}
+
+// Create a row in the "teammates" table
+func (t TeammatesTable) Create(ctx context.Context, db DB, input *TeammatesInput) (*Teammate, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "teammates" table with a single INSERT
+func (t TeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
+	if len(inputs) == 0 {
+		return []*Teammate{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	sql, params := insert(`"teammates"`, t.columns(), values, set)
+	rows, err := query[Teammate](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create teammate: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Teammate, 0, len(inputs))
-	for rows.Next() {
-		row := new(Teammate)
-		if err := rows.Scan(&row.ID, &row.TeamID, &row.SlackID, &row.Username, &row.FirstName, &row.LastName, &row.Email, &row.Avatar, &row.Timezone); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan teammate: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "teammates" table that matches the conditions
+func (t TeammatesTable) Find(ctx context.Context, db DB, conds ...TeammatesCondition) (*Teammate, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "teammates" table that match the conditions
+func (t TeammatesTable) FindMany(ctx context.Context, db DB, conds ...TeammatesCondition) ([]*Teammate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find teammate: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create teammate: %w", err)
+	sql := `SELECT "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone" FROM "teammates"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Teammate](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find teammate: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "teammates" table that match the conditions
+func (t TeammatesTable) UpdateMany(ctx context.Context, db DB, input *TeammatesInput, conds ...TeammatesCondition) ([]*Teammate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
+	}
+	sql, params, err := update(`"teammates"`, t.columns(), input.values[:], input.set[:], clauses.target(`"teammates"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
+	}
+	rows, err := query[Teammate](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "teammates" table that match the conditions
+func (t TeammatesTable) DeleteMany(ctx context.Context, db DB, conds ...TeammatesCondition) ([]*Teammate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete teammate: %w", err)
+	}
+	sql := `DELETE FROM "teammates"` + clauses.target(`"teammates"`) + ` RETURNING "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`
+	rows, err := query[Teammate](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete teammate: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (TeammatesTable) one(rows []*Teammate, err error) (*Teammate, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: teammate %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "teammates" table or updates the row that
+// conflicts on the columns
+func (t TeammatesTable) upsert(ctx context.Context, db DB, input *TeammatesInput, conflict ...string) (*Teammate, error) {
+	sql, params := insert(`"teammates"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Teammate](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "teammates" table or updates the row with the same "id"
+func (t TeammatesTable) Upsert(ctx context.Context, db DB, input *TeammatesInput) (*Teammate, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "teammates" table by "id"
+func (t TeammatesTable) FindByID(ctx context.Context, db DB, id int) (*Teammate, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "teammates" table by "id"
+func (t TeammatesTable) UpdateByID(ctx context.Context, db DB, id int, input *TeammatesInput) (*Teammate, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "teammates" table by "id"
+func (t TeammatesTable) DeleteByID(ctx context.Context, db DB, id int) (*Teammate, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "teammates" table or updates the row with the same "id"
+func (t TeammatesTable) UpsertByID(ctx context.Context, db DB, id int, input *TeammatesInput) (*Teammate, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindBySlackID finds the row in the "teammates" table by "slack_id"
+func (t TeammatesTable) FindBySlackID(ctx context.Context, db DB, slackID string) (*Teammate, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().SlackID(slackID)))
+}
+
+// UpdateBySlackID updates the row in the "teammates" table by "slack_id"
+func (t TeammatesTable) UpdateBySlackID(ctx context.Context, db DB, slackID string, input *TeammatesInput) (*Teammate, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().SlackID(slackID)))
+}
+
+// DeleteBySlackID deletes the row in the "teammates" table by "slack_id"
+func (t TeammatesTable) DeleteBySlackID(ctx context.Context, db DB, slackID string) (*Teammate, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().SlackID(slackID)))
+}
+
+// UpsertBySlackID creates a row in the "teammates" table or updates the row with the same "slack_id"
+func (t TeammatesTable) UpsertBySlackID(ctx context.Context, db DB, slackID string, input *TeammatesInput) (*Teammate, error) {
+	in := *input
+	return t.upsert(ctx, db, in.SlackID(slackID), `"slack_id"`)
 }

@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Input is a row in the "inputs" table
@@ -115,6 +117,993 @@ func (in *InputsInput) NullableValue(value *string) *InputsInput {
 	return in
 }
 
+// columns of the "inputs" table in the order of the row's fields
+func (InputsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"in"`,
+		`"columns"`,
+		`"values"`,
+		`"set"`,
+		`"row"`,
+		`"value"`,
+	}
+}
+
+// InputsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "inputs" table
+type InputsCondition = condition[InputsTable]
+
+// Where filters rows in the "inputs" table
+func (InputsTable) Where() *InputsWhere {
+	return &InputsWhere{}
+}
+
+// InputsWhere filters rows in the "inputs" table. Filters are combined with AND.
+type InputsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *InputsWhere) clause(InputsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *InputsWhere) ID(value int) *InputsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *InputsWhere) IDNot(value int) *InputsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *InputsWhere) IDLt(value int) *InputsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *InputsWhere) IDLte(value int) *InputsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *InputsWhere) IDGt(value int) *InputsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *InputsWhere) IDGte(value int) *InputsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *InputsWhere) IDIn(values ...int) *InputsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *InputsWhere) IDNotIn(values ...int) *InputsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// In filters rows where "in" equals value
+func (w *InputsWhere) In(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InNot filters rows where "in" doesn't equal value
+func (w *InputsWhere) InNot(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InContains filters rows where "in" contains value
+func (w *InputsWhere) InContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InNotContains filters rows where "in" doesn't contain value
+func (w *InputsWhere) InNotContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InStartsWith filters rows where "in" starts with value
+func (w *InputsWhere) InStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InNotStartsWith filters rows where "in" doesn't start with value
+func (w *InputsWhere) InNotStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InEndsWith filters rows where "in" ends with value
+func (w *InputsWhere) InEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InNotEndsWith filters rows where "in" doesn't end with value
+func (w *InputsWhere) InNotEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InLt filters rows where "in" is less than value
+func (w *InputsWhere) InLt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InLte filters rows where "in" is less than or equal to value
+func (w *InputsWhere) InLte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InGt filters rows where "in" is greater than value
+func (w *InputsWhere) InGt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InGte filters rows where "in" is greater than or equal to value
+func (w *InputsWhere) InGte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"in" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// InIn filters rows where "in" is in values
+func (w *InputsWhere) InIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"in" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// InNotIn filters rows where "in" is not in values
+func (w *InputsWhere) InNotIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"in" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableIn filters rows where "in" equals value or is NULL if value is nil
+func (w *InputsWhere) NullableIn(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"in" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"in" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableInNot filters rows where "in" doesn't equal value or isn't NULL if value is nil
+func (w *InputsWhere) NullableInNot(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"in" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"in" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Columns filters rows where "columns" equals value
+func (w *InputsWhere) Columns(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsNot filters rows where "columns" doesn't equal value
+func (w *InputsWhere) ColumnsNot(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsContains filters rows where "columns" contains value
+func (w *InputsWhere) ColumnsContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsNotContains filters rows where "columns" doesn't contain value
+func (w *InputsWhere) ColumnsNotContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsStartsWith filters rows where "columns" starts with value
+func (w *InputsWhere) ColumnsStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsNotStartsWith filters rows where "columns" doesn't start with value
+func (w *InputsWhere) ColumnsNotStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsEndsWith filters rows where "columns" ends with value
+func (w *InputsWhere) ColumnsEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsNotEndsWith filters rows where "columns" doesn't end with value
+func (w *InputsWhere) ColumnsNotEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsLt filters rows where "columns" is less than value
+func (w *InputsWhere) ColumnsLt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsLte filters rows where "columns" is less than or equal to value
+func (w *InputsWhere) ColumnsLte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsGt filters rows where "columns" is greater than value
+func (w *InputsWhere) ColumnsGt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsGte filters rows where "columns" is greater than or equal to value
+func (w *InputsWhere) ColumnsGte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ColumnsIn filters rows where "columns" is in values
+func (w *InputsWhere) ColumnsIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// ColumnsNotIn filters rows where "columns" is not in values
+func (w *InputsWhere) ColumnsNotIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"columns" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableColumns filters rows where "columns" equals value or is NULL if value is nil
+func (w *InputsWhere) NullableColumns(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"columns" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"columns" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableColumnsNot filters rows where "columns" doesn't equal value or isn't NULL if value is nil
+func (w *InputsWhere) NullableColumnsNot(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"columns" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"columns" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Values filters rows where "values" equals value
+func (w *InputsWhere) Values(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesNot filters rows where "values" doesn't equal value
+func (w *InputsWhere) ValuesNot(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesContains filters rows where "values" contains value
+func (w *InputsWhere) ValuesContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesNotContains filters rows where "values" doesn't contain value
+func (w *InputsWhere) ValuesNotContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesStartsWith filters rows where "values" starts with value
+func (w *InputsWhere) ValuesStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesNotStartsWith filters rows where "values" doesn't start with value
+func (w *InputsWhere) ValuesNotStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesEndsWith filters rows where "values" ends with value
+func (w *InputsWhere) ValuesEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesNotEndsWith filters rows where "values" doesn't end with value
+func (w *InputsWhere) ValuesNotEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesLt filters rows where "values" is less than value
+func (w *InputsWhere) ValuesLt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesLte filters rows where "values" is less than or equal to value
+func (w *InputsWhere) ValuesLte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesGt filters rows where "values" is greater than value
+func (w *InputsWhere) ValuesGt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesGte filters rows where "values" is greater than or equal to value
+func (w *InputsWhere) ValuesGte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"values" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValuesIn filters rows where "values" is in values
+func (w *InputsWhere) ValuesIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"values" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// ValuesNotIn filters rows where "values" is not in values
+func (w *InputsWhere) ValuesNotIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"values" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableValues filters rows where "values" equals value or is NULL if value is nil
+func (w *InputsWhere) NullableValues(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"values" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"values" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableValuesNot filters rows where "values" doesn't equal value or isn't NULL if value is nil
+func (w *InputsWhere) NullableValuesNot(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"values" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"values" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Set filters rows where "set" equals value
+func (w *InputsWhere) Set(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetNot filters rows where "set" doesn't equal value
+func (w *InputsWhere) SetNot(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetContains filters rows where "set" contains value
+func (w *InputsWhere) SetContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetNotContains filters rows where "set" doesn't contain value
+func (w *InputsWhere) SetNotContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetStartsWith filters rows where "set" starts with value
+func (w *InputsWhere) SetStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetNotStartsWith filters rows where "set" doesn't start with value
+func (w *InputsWhere) SetNotStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetEndsWith filters rows where "set" ends with value
+func (w *InputsWhere) SetEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetNotEndsWith filters rows where "set" doesn't end with value
+func (w *InputsWhere) SetNotEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetLt filters rows where "set" is less than value
+func (w *InputsWhere) SetLt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetLte filters rows where "set" is less than or equal to value
+func (w *InputsWhere) SetLte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetGt filters rows where "set" is greater than value
+func (w *InputsWhere) SetGt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetGte filters rows where "set" is greater than or equal to value
+func (w *InputsWhere) SetGte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"set" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// SetIn filters rows where "set" is in values
+func (w *InputsWhere) SetIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"set" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// SetNotIn filters rows where "set" is not in values
+func (w *InputsWhere) SetNotIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"set" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableSet filters rows where "set" equals value or is NULL if value is nil
+func (w *InputsWhere) NullableSet(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"set" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"set" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableSetNot filters rows where "set" doesn't equal value or isn't NULL if value is nil
+func (w *InputsWhere) NullableSetNot(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"set" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"set" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Row filters rows where "row" equals value
+func (w *InputsWhere) Row(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowNot filters rows where "row" doesn't equal value
+func (w *InputsWhere) RowNot(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowContains filters rows where "row" contains value
+func (w *InputsWhere) RowContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowNotContains filters rows where "row" doesn't contain value
+func (w *InputsWhere) RowNotContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowStartsWith filters rows where "row" starts with value
+func (w *InputsWhere) RowStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowNotStartsWith filters rows where "row" doesn't start with value
+func (w *InputsWhere) RowNotStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowEndsWith filters rows where "row" ends with value
+func (w *InputsWhere) RowEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowNotEndsWith filters rows where "row" doesn't end with value
+func (w *InputsWhere) RowNotEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowLt filters rows where "row" is less than value
+func (w *InputsWhere) RowLt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowLte filters rows where "row" is less than or equal to value
+func (w *InputsWhere) RowLte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowGt filters rows where "row" is greater than value
+func (w *InputsWhere) RowGt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowGte filters rows where "row" is greater than or equal to value
+func (w *InputsWhere) RowGte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"row" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// RowIn filters rows where "row" is in values
+func (w *InputsWhere) RowIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"row" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// RowNotIn filters rows where "row" is not in values
+func (w *InputsWhere) RowNotIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"row" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableRow filters rows where "row" equals value or is NULL if value is nil
+func (w *InputsWhere) NullableRow(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"row" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"row" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableRowNot filters rows where "row" doesn't equal value or isn't NULL if value is nil
+func (w *InputsWhere) NullableRowNot(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"row" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"row" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Value filters rows where "value" equals value
+func (w *InputsWhere) Value(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueNot filters rows where "value" doesn't equal value
+func (w *InputsWhere) ValueNot(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueContains filters rows where "value" contains value
+func (w *InputsWhere) ValueContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueNotContains filters rows where "value" doesn't contain value
+func (w *InputsWhere) ValueNotContains(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueStartsWith filters rows where "value" starts with value
+func (w *InputsWhere) ValueStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueNotStartsWith filters rows where "value" doesn't start with value
+func (w *InputsWhere) ValueNotStartsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueEndsWith filters rows where "value" ends with value
+func (w *InputsWhere) ValueEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueNotEndsWith filters rows where "value" doesn't end with value
+func (w *InputsWhere) ValueNotEndsWith(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueLt filters rows where "value" is less than value
+func (w *InputsWhere) ValueLt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueLte filters rows where "value" is less than or equal to value
+func (w *InputsWhere) ValueLte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueGt filters rows where "value" is greater than value
+func (w *InputsWhere) ValueGt(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueGte filters rows where "value" is greater than or equal to value
+func (w *InputsWhere) ValueGte(value string) *InputsWhere {
+	w.formats = append(w.formats, `"value" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// ValueIn filters rows where "value" is in values
+func (w *InputsWhere) ValueIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"value" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// ValueNotIn filters rows where "value" is not in values
+func (w *InputsWhere) ValueNotIn(values ...string) *InputsWhere {
+	w.formats = append(w.formats, `"value" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableValue filters rows where "value" equals value or is NULL if value is nil
+func (w *InputsWhere) NullableValue(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"value" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"value" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableValueNot filters rows where "value" doesn't equal value or isn't NULL if value is nil
+func (w *InputsWhere) NullableValueNot(value *string) *InputsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"value" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"value" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "inputs" table
+func (InputsTable) Order() *InputsOrder {
+	return &InputsOrder{}
+}
+
+// InputsOrder sorts rows in the "inputs" table
+type InputsOrder struct {
+	formats []string
+}
+
+func (o *InputsOrder) clause(InputsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *InputsOrder) IDAsc() *InputsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *InputsOrder) IDDesc() *InputsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// InAsc sorts rows by "in" ASC with NULLs last
+func (o *InputsOrder) InAsc() *InputsOrder {
+	o.formats = append(o.formats, `"in" ASC`)
+	return o
+}
+
+// InDesc sorts rows by "in" DESC with NULLs first
+func (o *InputsOrder) InDesc() *InputsOrder {
+	o.formats = append(o.formats, `"in" DESC`)
+	return o
+}
+
+// InAscNullsFirst sorts rows by "in" ASC with NULLs first
+func (o *InputsOrder) InAscNullsFirst() *InputsOrder {
+	o.formats = append(o.formats, `"in" ASC NULLS FIRST`)
+	return o
+}
+
+// InDescNullsLast sorts rows by "in" DESC with NULLs last
+func (o *InputsOrder) InDescNullsLast() *InputsOrder {
+	o.formats = append(o.formats, `"in" DESC NULLS LAST`)
+	return o
+}
+
+// ColumnsAsc sorts rows by "columns" ASC with NULLs last
+func (o *InputsOrder) ColumnsAsc() *InputsOrder {
+	o.formats = append(o.formats, `"columns" ASC`)
+	return o
+}
+
+// ColumnsDesc sorts rows by "columns" DESC with NULLs first
+func (o *InputsOrder) ColumnsDesc() *InputsOrder {
+	o.formats = append(o.formats, `"columns" DESC`)
+	return o
+}
+
+// ColumnsAscNullsFirst sorts rows by "columns" ASC with NULLs first
+func (o *InputsOrder) ColumnsAscNullsFirst() *InputsOrder {
+	o.formats = append(o.formats, `"columns" ASC NULLS FIRST`)
+	return o
+}
+
+// ColumnsDescNullsLast sorts rows by "columns" DESC with NULLs last
+func (o *InputsOrder) ColumnsDescNullsLast() *InputsOrder {
+	o.formats = append(o.formats, `"columns" DESC NULLS LAST`)
+	return o
+}
+
+// ValuesAsc sorts rows by "values" ASC with NULLs last
+func (o *InputsOrder) ValuesAsc() *InputsOrder {
+	o.formats = append(o.formats, `"values" ASC`)
+	return o
+}
+
+// ValuesDesc sorts rows by "values" DESC with NULLs first
+func (o *InputsOrder) ValuesDesc() *InputsOrder {
+	o.formats = append(o.formats, `"values" DESC`)
+	return o
+}
+
+// ValuesAscNullsFirst sorts rows by "values" ASC with NULLs first
+func (o *InputsOrder) ValuesAscNullsFirst() *InputsOrder {
+	o.formats = append(o.formats, `"values" ASC NULLS FIRST`)
+	return o
+}
+
+// ValuesDescNullsLast sorts rows by "values" DESC with NULLs last
+func (o *InputsOrder) ValuesDescNullsLast() *InputsOrder {
+	o.formats = append(o.formats, `"values" DESC NULLS LAST`)
+	return o
+}
+
+// SetAsc sorts rows by "set" ASC with NULLs last
+func (o *InputsOrder) SetAsc() *InputsOrder {
+	o.formats = append(o.formats, `"set" ASC`)
+	return o
+}
+
+// SetDesc sorts rows by "set" DESC with NULLs first
+func (o *InputsOrder) SetDesc() *InputsOrder {
+	o.formats = append(o.formats, `"set" DESC`)
+	return o
+}
+
+// SetAscNullsFirst sorts rows by "set" ASC with NULLs first
+func (o *InputsOrder) SetAscNullsFirst() *InputsOrder {
+	o.formats = append(o.formats, `"set" ASC NULLS FIRST`)
+	return o
+}
+
+// SetDescNullsLast sorts rows by "set" DESC with NULLs last
+func (o *InputsOrder) SetDescNullsLast() *InputsOrder {
+	o.formats = append(o.formats, `"set" DESC NULLS LAST`)
+	return o
+}
+
+// RowAsc sorts rows by "row" ASC with NULLs last
+func (o *InputsOrder) RowAsc() *InputsOrder {
+	o.formats = append(o.formats, `"row" ASC`)
+	return o
+}
+
+// RowDesc sorts rows by "row" DESC with NULLs first
+func (o *InputsOrder) RowDesc() *InputsOrder {
+	o.formats = append(o.formats, `"row" DESC`)
+	return o
+}
+
+// RowAscNullsFirst sorts rows by "row" ASC with NULLs first
+func (o *InputsOrder) RowAscNullsFirst() *InputsOrder {
+	o.formats = append(o.formats, `"row" ASC NULLS FIRST`)
+	return o
+}
+
+// RowDescNullsLast sorts rows by "row" DESC with NULLs last
+func (o *InputsOrder) RowDescNullsLast() *InputsOrder {
+	o.formats = append(o.formats, `"row" DESC NULLS LAST`)
+	return o
+}
+
+// ValueAsc sorts rows by "value" ASC with NULLs last
+func (o *InputsOrder) ValueAsc() *InputsOrder {
+	o.formats = append(o.formats, `"value" ASC`)
+	return o
+}
+
+// ValueDesc sorts rows by "value" DESC with NULLs first
+func (o *InputsOrder) ValueDesc() *InputsOrder {
+	o.formats = append(o.formats, `"value" DESC`)
+	return o
+}
+
+// ValueAscNullsFirst sorts rows by "value" ASC with NULLs first
+func (o *InputsOrder) ValueAscNullsFirst() *InputsOrder {
+	o.formats = append(o.formats, `"value" ASC NULLS FIRST`)
+	return o
+}
+
+// ValueDescNullsLast sorts rows by "value" DESC with NULLs last
+func (o *InputsOrder) ValueDescNullsLast() *InputsOrder {
+	o.formats = append(o.formats, `"value" DESC NULLS LAST`)
+	return o
+}
+
+// Limit the number of rows from the "inputs" table
+func (InputsTable) Limit(n int) InputsCondition {
+	return limit[InputsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "inputs" table
+func (InputsTable) Offset(n int) InputsCondition {
+	return limit[InputsTable]{"OFFSET", n}
+}
+
 // Create a row in the "inputs" table
 func (t InputsTable) Create(ctx context.Context, db DB, input *InputsInput) (*Input, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -125,7 +1114,7 @@ func (t InputsTable) Create(ctx context.Context, db DB, input *InputsInput) (*In
 }
 
 // CreateMany rows in the "inputs" table with a single INSERT
-func (InputsTable) CreateMany(ctx context.Context, db DB, inputs ...*InputsInput) ([]*Input, error) {
+func (t InputsTable) CreateMany(ctx context.Context, db DB, inputs ...*InputsInput) ([]*Input, error) {
 	if len(inputs) == 0 {
 		return []*Input{}, nil
 	}
@@ -134,31 +1123,108 @@ func (InputsTable) CreateMany(ctx context.Context, db DB, inputs ...*InputsInput
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"in"`,
-		`"columns"`,
-		`"values"`,
-		`"set"`,
-		`"row"`,
-		`"value"`,
-	}
-	sql, params := insert(`"inputs"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"inputs"`, t.columns(), values, set)
+	rows, err := query[Input](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create input: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Input, 0, len(inputs))
-	for rows.Next() {
-		row := new(Input)
-		if err := rows.Scan(&row.ID, &row.In, &row.Columns, &row.Values, &row.Set, &row.Row, &row.Value); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan input: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "inputs" table that matches the conditions
+func (t InputsTable) Find(ctx context.Context, db DB, conds ...InputsCondition) (*Input, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "inputs" table that match the conditions
+func (t InputsTable) FindMany(ctx context.Context, db DB, conds ...InputsCondition) ([]*Input, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find input: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create input: %w", err)
+	sql := `SELECT "id", "in", "columns", "values", "set", "row", "value" FROM "inputs"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Input](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find input: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "inputs" table that match the conditions
+func (t InputsTable) UpdateMany(ctx context.Context, db DB, input *InputsInput, conds ...InputsCondition) ([]*Input, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
+	}
+	sql, params, err := update(`"inputs"`, t.columns(), input.values[:], input.set[:], clauses.target(`"inputs"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
+	}
+	rows, err := query[Input](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "inputs" table that match the conditions
+func (t InputsTable) DeleteMany(ctx context.Context, db DB, conds ...InputsCondition) ([]*Input, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
+	}
+	sql := `DELETE FROM "inputs"` + clauses.target(`"inputs"`) + ` RETURNING "id", "in", "columns", "values", "set", "row", "value"`
+	rows, err := query[Input](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (InputsTable) one(rows []*Input, err error) (*Input, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: input %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "inputs" table or updates the row that
+// conflicts on the columns
+func (t InputsTable) upsert(ctx context.Context, db DB, input *InputsInput, conflict ...string) (*Input, error) {
+	sql, params := insert(`"inputs"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Input](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "inputs" table or updates the row with the same "id"
+func (t InputsTable) Upsert(ctx context.Context, db DB, input *InputsInput) (*Input, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "inputs" table by "id"
+func (t InputsTable) FindByID(ctx context.Context, db DB, id int) (*Input, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "inputs" table by "id"
+func (t InputsTable) UpdateByID(ctx context.Context, db DB, id int, input *InputsInput) (*Input, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "inputs" table by "id"
+func (t InputsTable) DeleteByID(ctx context.Context, db DB, id int) (*Input, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "inputs" table or updates the row with the same "id"
+func (t InputsTable) UpsertByID(ctx context.Context, db DB, id int, input *InputsInput) (*Input, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

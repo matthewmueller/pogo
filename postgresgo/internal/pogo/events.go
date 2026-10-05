@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -51,6 +53,226 @@ func (in *EventsInput) NullableTime(value *time.Time) *EventsInput {
 	return in
 }
 
+// columns of the "events" table in the order of the row's fields
+func (EventsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"time"`,
+	}
+}
+
+// EventsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "events" table
+type EventsCondition = condition[EventsTable]
+
+// Where filters rows in the "events" table
+func (EventsTable) Where() *EventsWhere {
+	return &EventsWhere{}
+}
+
+// EventsWhere filters rows in the "events" table. Filters are combined with AND.
+type EventsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *EventsWhere) clause(EventsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *EventsWhere) ID(value int) *EventsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *EventsWhere) IDNot(value int) *EventsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *EventsWhere) IDLt(value int) *EventsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *EventsWhere) IDLte(value int) *EventsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *EventsWhere) IDGt(value int) *EventsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *EventsWhere) IDGte(value int) *EventsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *EventsWhere) IDIn(values ...int) *EventsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *EventsWhere) IDNotIn(values ...int) *EventsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Time filters rows where "time" equals value
+func (w *EventsWhere) Time(value time.Time) *EventsWhere {
+	w.formats = append(w.formats, `"time" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeNot filters rows where "time" doesn't equal value
+func (w *EventsWhere) TimeNot(value time.Time) *EventsWhere {
+	w.formats = append(w.formats, `"time" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeLt filters rows where "time" is less than value
+func (w *EventsWhere) TimeLt(value time.Time) *EventsWhere {
+	w.formats = append(w.formats, `"time" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeLte filters rows where "time" is less than or equal to value
+func (w *EventsWhere) TimeLte(value time.Time) *EventsWhere {
+	w.formats = append(w.formats, `"time" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeGt filters rows where "time" is greater than value
+func (w *EventsWhere) TimeGt(value time.Time) *EventsWhere {
+	w.formats = append(w.formats, `"time" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeGte filters rows where "time" is greater than or equal to value
+func (w *EventsWhere) TimeGte(value time.Time) *EventsWhere {
+	w.formats = append(w.formats, `"time" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeIn filters rows where "time" is in values
+func (w *EventsWhere) TimeIn(values ...time.Time) *EventsWhere {
+	w.formats = append(w.formats, `"time" = ANY(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// TimeNotIn filters rows where "time" is not in values
+func (w *EventsWhere) TimeNotIn(values ...time.Time) *EventsWhere {
+	w.formats = append(w.formats, `"time" != ALL(%s)`)
+	w.params = append(w.params, append([]time.Time{}, values...))
+	return w
+}
+
+// NullableTime filters rows where "time" equals value or is NULL if value is nil
+func (w *EventsWhere) NullableTime(value *time.Time) *EventsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"time" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"time" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableTimeNot filters rows where "time" doesn't equal value or isn't NULL if value is nil
+func (w *EventsWhere) NullableTimeNot(value *time.Time) *EventsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"time" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"time" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "events" table
+func (EventsTable) Order() *EventsOrder {
+	return &EventsOrder{}
+}
+
+// EventsOrder sorts rows in the "events" table
+type EventsOrder struct {
+	formats []string
+}
+
+func (o *EventsOrder) clause(EventsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *EventsOrder) IDAsc() *EventsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *EventsOrder) IDDesc() *EventsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// TimeAsc sorts rows by "time" ASC with NULLs last
+func (o *EventsOrder) TimeAsc() *EventsOrder {
+	o.formats = append(o.formats, `"time" ASC`)
+	return o
+}
+
+// TimeDesc sorts rows by "time" DESC with NULLs first
+func (o *EventsOrder) TimeDesc() *EventsOrder {
+	o.formats = append(o.formats, `"time" DESC`)
+	return o
+}
+
+// TimeAscNullsFirst sorts rows by "time" ASC with NULLs first
+func (o *EventsOrder) TimeAscNullsFirst() *EventsOrder {
+	o.formats = append(o.formats, `"time" ASC NULLS FIRST`)
+	return o
+}
+
+// TimeDescNullsLast sorts rows by "time" DESC with NULLs last
+func (o *EventsOrder) TimeDescNullsLast() *EventsOrder {
+	o.formats = append(o.formats, `"time" DESC NULLS LAST`)
+	return o
+}
+
+// Limit the number of rows from the "events" table
+func (EventsTable) Limit(n int) EventsCondition {
+	return limit[EventsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "events" table
+func (EventsTable) Offset(n int) EventsCondition {
+	return limit[EventsTable]{"OFFSET", n}
+}
+
 // Create a row in the "events" table
 func (t EventsTable) Create(ctx context.Context, db DB, input *EventsInput) (*Event, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -61,7 +283,7 @@ func (t EventsTable) Create(ctx context.Context, db DB, input *EventsInput) (*Ev
 }
 
 // CreateMany rows in the "events" table with a single INSERT
-func (EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInput) ([]*Event, error) {
+func (t EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInput) ([]*Event, error) {
 	if len(inputs) == 0 {
 		return []*Event{}, nil
 	}
@@ -70,26 +292,108 @@ func (EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInput
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"time"`,
-	}
-	sql, params := insert(`"events"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"events"`, t.columns(), values, set)
+	rows, err := query[Event](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create event: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Event, 0, len(inputs))
-	for rows.Next() {
-		row := new(Event)
-		if err := rows.Scan(&row.ID, &row.Time); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan event: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "events" table that matches the conditions
+func (t EventsTable) Find(ctx context.Context, db DB, conds ...EventsCondition) (*Event, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "events" table that match the conditions
+func (t EventsTable) FindMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find event: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create event: %w", err)
+	sql := `SELECT "id", "time" FROM "events"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Event](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find event: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "events" table that match the conditions
+func (t EventsTable) UpdateMany(ctx context.Context, db DB, input *EventsInput, conds ...EventsCondition) ([]*Event, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
+	}
+	sql, params, err := update(`"events"`, t.columns(), input.values[:], input.set[:], clauses.target(`"events"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
+	}
+	rows, err := query[Event](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "events" table that match the conditions
+func (t EventsTable) DeleteMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
+	}
+	sql := `DELETE FROM "events"` + clauses.target(`"events"`) + ` RETURNING "id", "time"`
+	rows, err := query[Event](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (EventsTable) one(rows []*Event, err error) (*Event, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: event %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "events" table or updates the row that
+// conflicts on the columns
+func (t EventsTable) upsert(ctx context.Context, db DB, input *EventsInput, conflict ...string) (*Event, error) {
+	sql, params := insert(`"events"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Event](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert event: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "events" table or updates the row with the same "id"
+func (t EventsTable) Upsert(ctx context.Context, db DB, input *EventsInput) (*Event, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "events" table by "id"
+func (t EventsTable) FindByID(ctx context.Context, db DB, id int) (*Event, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "events" table by "id"
+func (t EventsTable) UpdateByID(ctx context.Context, db DB, id int, input *EventsInput) (*Event, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "events" table by "id"
+func (t EventsTable) DeleteByID(ctx context.Context, db DB, id int) (*Event, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "events" table or updates the row with the same "id"
+func (t EventsTable) UpsertByID(ctx context.Context, db DB, id int, input *EventsInput) (*Event, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

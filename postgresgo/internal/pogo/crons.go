@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Cron is a row in the "crons" table
@@ -57,6 +59,379 @@ func (in *CronsInput) NullableFrequency(value *string) *CronsInput {
 	return in
 }
 
+// columns of the "crons" table in the order of the row's fields
+func (CronsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"job"`,
+		`"frequency"`,
+	}
+}
+
+// CronsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "crons" table
+type CronsCondition = condition[CronsTable]
+
+// Where filters rows in the "crons" table
+func (CronsTable) Where() *CronsWhere {
+	return &CronsWhere{}
+}
+
+// CronsWhere filters rows in the "crons" table. Filters are combined with AND.
+type CronsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *CronsWhere) clause(CronsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *CronsWhere) ID(value int) *CronsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *CronsWhere) IDNot(value int) *CronsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *CronsWhere) IDLt(value int) *CronsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *CronsWhere) IDLte(value int) *CronsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *CronsWhere) IDGt(value int) *CronsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *CronsWhere) IDGte(value int) *CronsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *CronsWhere) IDIn(values ...int) *CronsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *CronsWhere) IDNotIn(values ...int) *CronsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Job filters rows where "job" equals value
+func (w *CronsWhere) Job(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobNot filters rows where "job" doesn't equal value
+func (w *CronsWhere) JobNot(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobContains filters rows where "job" contains value
+func (w *CronsWhere) JobContains(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobNotContains filters rows where "job" doesn't contain value
+func (w *CronsWhere) JobNotContains(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobStartsWith filters rows where "job" starts with value
+func (w *CronsWhere) JobStartsWith(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobNotStartsWith filters rows where "job" doesn't start with value
+func (w *CronsWhere) JobNotStartsWith(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobEndsWith filters rows where "job" ends with value
+func (w *CronsWhere) JobEndsWith(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobNotEndsWith filters rows where "job" doesn't end with value
+func (w *CronsWhere) JobNotEndsWith(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobLt filters rows where "job" is less than value
+func (w *CronsWhere) JobLt(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobLte filters rows where "job" is less than or equal to value
+func (w *CronsWhere) JobLte(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobGt filters rows where "job" is greater than value
+func (w *CronsWhere) JobGt(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobGte filters rows where "job" is greater than or equal to value
+func (w *CronsWhere) JobGte(value string) *CronsWhere {
+	w.formats = append(w.formats, `"job" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// JobIn filters rows where "job" is in values
+func (w *CronsWhere) JobIn(values ...string) *CronsWhere {
+	w.formats = append(w.formats, `"job" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// JobNotIn filters rows where "job" is not in values
+func (w *CronsWhere) JobNotIn(values ...string) *CronsWhere {
+	w.formats = append(w.formats, `"job" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Frequency filters rows where "frequency" equals value
+func (w *CronsWhere) Frequency(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyNot filters rows where "frequency" doesn't equal value
+func (w *CronsWhere) FrequencyNot(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyContains filters rows where "frequency" contains value
+func (w *CronsWhere) FrequencyContains(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyNotContains filters rows where "frequency" doesn't contain value
+func (w *CronsWhere) FrequencyNotContains(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" NOT LIKE '%%' || %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyStartsWith filters rows where "frequency" starts with value
+func (w *CronsWhere) FrequencyStartsWith(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyNotStartsWith filters rows where "frequency" doesn't start with value
+func (w *CronsWhere) FrequencyNotStartsWith(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" NOT LIKE %s || '%%'`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyEndsWith filters rows where "frequency" ends with value
+func (w *CronsWhere) FrequencyEndsWith(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyNotEndsWith filters rows where "frequency" doesn't end with value
+func (w *CronsWhere) FrequencyNotEndsWith(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" NOT LIKE '%%' || %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyLt filters rows where "frequency" is less than value
+func (w *CronsWhere) FrequencyLt(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyLte filters rows where "frequency" is less than or equal to value
+func (w *CronsWhere) FrequencyLte(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyGt filters rows where "frequency" is greater than value
+func (w *CronsWhere) FrequencyGt(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyGte filters rows where "frequency" is greater than or equal to value
+func (w *CronsWhere) FrequencyGte(value string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// FrequencyIn filters rows where "frequency" is in values
+func (w *CronsWhere) FrequencyIn(values ...string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// FrequencyNotIn filters rows where "frequency" is not in values
+func (w *CronsWhere) FrequencyNotIn(values ...string) *CronsWhere {
+	w.formats = append(w.formats, `"frequency" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// NullableFrequency filters rows where "frequency" equals value or is NULL if value is nil
+func (w *CronsWhere) NullableFrequency(value *string) *CronsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"frequency" IS NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"frequency" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// NullableFrequencyNot filters rows where "frequency" doesn't equal value or isn't NULL if value is nil
+func (w *CronsWhere) NullableFrequencyNot(value *string) *CronsWhere {
+	if value == nil {
+		w.formats = append(w.formats, `"frequency" IS NOT NULL`)
+		return w
+	}
+	w.formats = append(w.formats, `"frequency" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "crons" table
+func (CronsTable) Order() *CronsOrder {
+	return &CronsOrder{}
+}
+
+// CronsOrder sorts rows in the "crons" table
+type CronsOrder struct {
+	formats []string
+}
+
+func (o *CronsOrder) clause(CronsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *CronsOrder) IDAsc() *CronsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *CronsOrder) IDDesc() *CronsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// JobAsc sorts rows by "job" ASC
+func (o *CronsOrder) JobAsc() *CronsOrder {
+	o.formats = append(o.formats, `"job" ASC`)
+	return o
+}
+
+// JobDesc sorts rows by "job" DESC
+func (o *CronsOrder) JobDesc() *CronsOrder {
+	o.formats = append(o.formats, `"job" DESC`)
+	return o
+}
+
+// FrequencyAsc sorts rows by "frequency" ASC with NULLs last
+func (o *CronsOrder) FrequencyAsc() *CronsOrder {
+	o.formats = append(o.formats, `"frequency" ASC`)
+	return o
+}
+
+// FrequencyDesc sorts rows by "frequency" DESC with NULLs first
+func (o *CronsOrder) FrequencyDesc() *CronsOrder {
+	o.formats = append(o.formats, `"frequency" DESC`)
+	return o
+}
+
+// FrequencyAscNullsFirst sorts rows by "frequency" ASC with NULLs first
+func (o *CronsOrder) FrequencyAscNullsFirst() *CronsOrder {
+	o.formats = append(o.formats, `"frequency" ASC NULLS FIRST`)
+	return o
+}
+
+// FrequencyDescNullsLast sorts rows by "frequency" DESC with NULLs last
+func (o *CronsOrder) FrequencyDescNullsLast() *CronsOrder {
+	o.formats = append(o.formats, `"frequency" DESC NULLS LAST`)
+	return o
+}
+
+// Limit the number of rows from the "crons" table
+func (CronsTable) Limit(n int) CronsCondition {
+	return limit[CronsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "crons" table
+func (CronsTable) Offset(n int) CronsCondition {
+	return limit[CronsTable]{"OFFSET", n}
+}
+
 // Create a row in the "crons" table
 func (t CronsTable) Create(ctx context.Context, db DB, input *CronsInput) (*Cron, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -67,7 +442,7 @@ func (t CronsTable) Create(ctx context.Context, db DB, input *CronsInput) (*Cron
 }
 
 // CreateMany rows in the "crons" table with a single INSERT
-func (CronsTable) CreateMany(ctx context.Context, db DB, inputs ...*CronsInput) ([]*Cron, error) {
+func (t CronsTable) CreateMany(ctx context.Context, db DB, inputs ...*CronsInput) ([]*Cron, error) {
 	if len(inputs) == 0 {
 		return []*Cron{}, nil
 	}
@@ -76,27 +451,129 @@ func (CronsTable) CreateMany(ctx context.Context, db DB, inputs ...*CronsInput) 
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"job"`,
-		`"frequency"`,
-	}
-	sql, params := insert(`"crons"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"crons"`, t.columns(), values, set)
+	rows, err := query[Cron](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create cron: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Cron, 0, len(inputs))
-	for rows.Next() {
-		row := new(Cron)
-		if err := rows.Scan(&row.ID, &row.Job, &row.Frequency); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan cron: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "crons" table that matches the conditions
+func (t CronsTable) Find(ctx context.Context, db DB, conds ...CronsCondition) (*Cron, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "crons" table that match the conditions
+func (t CronsTable) FindMany(ctx context.Context, db DB, conds ...CronsCondition) ([]*Cron, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find cron: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create cron: %w", err)
+	sql := `SELECT "id", "job", "frequency" FROM "crons"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Cron](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find cron: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "crons" table that match the conditions
+func (t CronsTable) UpdateMany(ctx context.Context, db DB, input *CronsInput, conds ...CronsCondition) ([]*Cron, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
+	}
+	sql, params, err := update(`"crons"`, t.columns(), input.values[:], input.set[:], clauses.target(`"crons"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
+	}
+	rows, err := query[Cron](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "crons" table that match the conditions
+func (t CronsTable) DeleteMany(ctx context.Context, db DB, conds ...CronsCondition) ([]*Cron, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
+	}
+	sql := `DELETE FROM "crons"` + clauses.target(`"crons"`) + ` RETURNING "id", "job", "frequency"`
+	rows, err := query[Cron](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (CronsTable) one(rows []*Cron, err error) (*Cron, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: cron %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "crons" table or updates the row that
+// conflicts on the columns
+func (t CronsTable) upsert(ctx context.Context, db DB, input *CronsInput, conflict ...string) (*Cron, error) {
+	sql, params := insert(`"crons"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Cron](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert cron: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "crons" table or updates the row with the same "id"
+func (t CronsTable) Upsert(ctx context.Context, db DB, input *CronsInput) (*Cron, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "crons" table by "id"
+func (t CronsTable) FindByID(ctx context.Context, db DB, id int) (*Cron, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "crons" table by "id"
+func (t CronsTable) UpdateByID(ctx context.Context, db DB, id int, input *CronsInput) (*Cron, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "crons" table by "id"
+func (t CronsTable) DeleteByID(ctx context.Context, db DB, id int) (*Cron, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "crons" table or updates the row with the same "id"
+func (t CronsTable) UpsertByID(ctx context.Context, db DB, id int, input *CronsInput) (*Cron, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindByJob finds the row in the "crons" table by "job"
+func (t CronsTable) FindByJob(ctx context.Context, db DB, job string) (*Cron, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().Job(job)))
+}
+
+// UpdateByJob updates the row in the "crons" table by "job"
+func (t CronsTable) UpdateByJob(ctx context.Context, db DB, job string, input *CronsInput) (*Cron, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().Job(job)))
+}
+
+// DeleteByJob deletes the row in the "crons" table by "job"
+func (t CronsTable) DeleteByJob(ctx context.Context, db DB, job string) (*Cron, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().Job(job)))
+}
+
+// UpsertByJob creates a row in the "crons" table or updates the row with the same "job"
+func (t CronsTable) UpsertByJob(ctx context.Context, db DB, job string, input *CronsInput) (*Cron, error) {
+	in := *input
+	return t.upsert(ctx, db, in.Job(job), `"job"`)
 }

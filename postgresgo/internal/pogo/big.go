@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Big is a row in the "big" table
@@ -44,6 +46,192 @@ func (in *BigsInput) Large(value int64) *BigsInput {
 	return in
 }
 
+// columns of the "big" table in the order of the row's fields
+func (BigsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"large"`,
+	}
+}
+
+// BigsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "big" table
+type BigsCondition = condition[BigsTable]
+
+// Where filters rows in the "big" table
+func (BigsTable) Where() *BigsWhere {
+	return &BigsWhere{}
+}
+
+// BigsWhere filters rows in the "big" table. Filters are combined with AND.
+type BigsWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *BigsWhere) clause(BigsTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *BigsWhere) ID(value int) *BigsWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *BigsWhere) IDNot(value int) *BigsWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *BigsWhere) IDLt(value int) *BigsWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *BigsWhere) IDLte(value int) *BigsWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *BigsWhere) IDGt(value int) *BigsWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *BigsWhere) IDGte(value int) *BigsWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *BigsWhere) IDIn(values ...int) *BigsWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *BigsWhere) IDNotIn(values ...int) *BigsWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Large filters rows where "large" equals value
+func (w *BigsWhere) Large(value int64) *BigsWhere {
+	w.formats = append(w.formats, `"large" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LargeNot filters rows where "large" doesn't equal value
+func (w *BigsWhere) LargeNot(value int64) *BigsWhere {
+	w.formats = append(w.formats, `"large" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LargeLt filters rows where "large" is less than value
+func (w *BigsWhere) LargeLt(value int64) *BigsWhere {
+	w.formats = append(w.formats, `"large" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LargeLte filters rows where "large" is less than or equal to value
+func (w *BigsWhere) LargeLte(value int64) *BigsWhere {
+	w.formats = append(w.formats, `"large" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LargeGt filters rows where "large" is greater than value
+func (w *BigsWhere) LargeGt(value int64) *BigsWhere {
+	w.formats = append(w.formats, `"large" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LargeGte filters rows where "large" is greater than or equal to value
+func (w *BigsWhere) LargeGte(value int64) *BigsWhere {
+	w.formats = append(w.formats, `"large" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// LargeIn filters rows where "large" is in values
+func (w *BigsWhere) LargeIn(values ...int64) *BigsWhere {
+	w.formats = append(w.formats, `"large" = ANY(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// LargeNotIn filters rows where "large" is not in values
+func (w *BigsWhere) LargeNotIn(values ...int64) *BigsWhere {
+	w.formats = append(w.formats, `"large" != ALL(%s)`)
+	w.params = append(w.params, append([]int64{}, values...))
+	return w
+}
+
+// Order sorts rows in the "big" table
+func (BigsTable) Order() *BigsOrder {
+	return &BigsOrder{}
+}
+
+// BigsOrder sorts rows in the "big" table
+type BigsOrder struct {
+	formats []string
+}
+
+func (o *BigsOrder) clause(BigsTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *BigsOrder) IDAsc() *BigsOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *BigsOrder) IDDesc() *BigsOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// LargeAsc sorts rows by "large" ASC
+func (o *BigsOrder) LargeAsc() *BigsOrder {
+	o.formats = append(o.formats, `"large" ASC`)
+	return o
+}
+
+// LargeDesc sorts rows by "large" DESC
+func (o *BigsOrder) LargeDesc() *BigsOrder {
+	o.formats = append(o.formats, `"large" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "big" table
+func (BigsTable) Limit(n int) BigsCondition {
+	return limit[BigsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "big" table
+func (BigsTable) Offset(n int) BigsCondition {
+	return limit[BigsTable]{"OFFSET", n}
+}
+
 // Create a row in the "big" table
 func (t BigsTable) Create(ctx context.Context, db DB, input *BigsInput) (*Big, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -54,7 +242,7 @@ func (t BigsTable) Create(ctx context.Context, db DB, input *BigsInput) (*Big, e
 }
 
 // CreateMany rows in the "big" table with a single INSERT
-func (BigsTable) CreateMany(ctx context.Context, db DB, inputs ...*BigsInput) ([]*Big, error) {
+func (t BigsTable) CreateMany(ctx context.Context, db DB, inputs ...*BigsInput) ([]*Big, error) {
 	if len(inputs) == 0 {
 		return []*Big{}, nil
 	}
@@ -63,26 +251,108 @@ func (BigsTable) CreateMany(ctx context.Context, db DB, inputs ...*BigsInput) ([
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"large"`,
-	}
-	sql, params := insert(`"big"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"big"`, t.columns(), values, set)
+	rows, err := query[Big](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create big: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Big, 0, len(inputs))
-	for rows.Next() {
-		row := new(Big)
-		if err := rows.Scan(&row.ID, &row.Large); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan big: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "big" table that matches the conditions
+func (t BigsTable) Find(ctx context.Context, db DB, conds ...BigsCondition) (*Big, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "big" table that match the conditions
+func (t BigsTable) FindMany(ctx context.Context, db DB, conds ...BigsCondition) ([]*Big, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find big: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create big: %w", err)
+	sql := `SELECT "id", "large" FROM "big"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Big](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find big: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "big" table that match the conditions
+func (t BigsTable) UpdateMany(ctx context.Context, db DB, input *BigsInput, conds ...BigsCondition) ([]*Big, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update big: %w", err)
+	}
+	sql, params, err := update(`"big"`, t.columns(), input.values[:], input.set[:], clauses.target(`"big"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update big: %w", err)
+	}
+	rows, err := query[Big](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update big: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "big" table that match the conditions
+func (t BigsTable) DeleteMany(ctx context.Context, db DB, conds ...BigsCondition) ([]*Big, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete big: %w", err)
+	}
+	sql := `DELETE FROM "big"` + clauses.target(`"big"`) + ` RETURNING "id", "large"`
+	rows, err := query[Big](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete big: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (BigsTable) one(rows []*Big, err error) (*Big, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: big %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "big" table or updates the row that
+// conflicts on the columns
+func (t BigsTable) upsert(ctx context.Context, db DB, input *BigsInput, conflict ...string) (*Big, error) {
+	sql, params := insert(`"big"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Big](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert big: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "big" table or updates the row with the same "id"
+func (t BigsTable) Upsert(ctx context.Context, db DB, input *BigsInput) (*Big, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "big" table by "id"
+func (t BigsTable) FindByID(ctx context.Context, db DB, id int) (*Big, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "big" table by "id"
+func (t BigsTable) UpdateByID(ctx context.Context, db DB, id int, input *BigsInput) (*Big, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "big" table by "id"
+func (t BigsTable) DeleteByID(ctx context.Context, db DB, id int) (*Big, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "big" table or updates the row with the same "id"
+func (t BigsTable) UpsertByID(ctx context.Context, db DB, id int, input *BigsInput) (*Big, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

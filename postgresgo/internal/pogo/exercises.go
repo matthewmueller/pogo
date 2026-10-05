@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // Exercise is a row in the "exercises" table
@@ -44,6 +46,192 @@ func (in *ExercisesInput) Distance(value float64) *ExercisesInput {
 	return in
 }
 
+// columns of the "exercises" table in the order of the row's fields
+func (ExercisesTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"distance"`,
+	}
+}
+
+// ExercisesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "exercises" table
+type ExercisesCondition = condition[ExercisesTable]
+
+// Where filters rows in the "exercises" table
+func (ExercisesTable) Where() *ExercisesWhere {
+	return &ExercisesWhere{}
+}
+
+// ExercisesWhere filters rows in the "exercises" table. Filters are combined with AND.
+type ExercisesWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *ExercisesWhere) clause(ExercisesTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *ExercisesWhere) ID(value int) *ExercisesWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *ExercisesWhere) IDNot(value int) *ExercisesWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *ExercisesWhere) IDLt(value int) *ExercisesWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *ExercisesWhere) IDLte(value int) *ExercisesWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *ExercisesWhere) IDGt(value int) *ExercisesWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *ExercisesWhere) IDGte(value int) *ExercisesWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *ExercisesWhere) IDIn(values ...int) *ExercisesWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *ExercisesWhere) IDNotIn(values ...int) *ExercisesWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Distance filters rows where "distance" equals value
+func (w *ExercisesWhere) Distance(value float64) *ExercisesWhere {
+	w.formats = append(w.formats, `"distance" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// DistanceNot filters rows where "distance" doesn't equal value
+func (w *ExercisesWhere) DistanceNot(value float64) *ExercisesWhere {
+	w.formats = append(w.formats, `"distance" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// DistanceLt filters rows where "distance" is less than value
+func (w *ExercisesWhere) DistanceLt(value float64) *ExercisesWhere {
+	w.formats = append(w.formats, `"distance" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// DistanceLte filters rows where "distance" is less than or equal to value
+func (w *ExercisesWhere) DistanceLte(value float64) *ExercisesWhere {
+	w.formats = append(w.formats, `"distance" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// DistanceGt filters rows where "distance" is greater than value
+func (w *ExercisesWhere) DistanceGt(value float64) *ExercisesWhere {
+	w.formats = append(w.formats, `"distance" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// DistanceGte filters rows where "distance" is greater than or equal to value
+func (w *ExercisesWhere) DistanceGte(value float64) *ExercisesWhere {
+	w.formats = append(w.formats, `"distance" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// DistanceIn filters rows where "distance" is in values
+func (w *ExercisesWhere) DistanceIn(values ...float64) *ExercisesWhere {
+	w.formats = append(w.formats, `"distance" = ANY(%s)`)
+	w.params = append(w.params, append([]float64{}, values...))
+	return w
+}
+
+// DistanceNotIn filters rows where "distance" is not in values
+func (w *ExercisesWhere) DistanceNotIn(values ...float64) *ExercisesWhere {
+	w.formats = append(w.formats, `"distance" != ALL(%s)`)
+	w.params = append(w.params, append([]float64{}, values...))
+	return w
+}
+
+// Order sorts rows in the "exercises" table
+func (ExercisesTable) Order() *ExercisesOrder {
+	return &ExercisesOrder{}
+}
+
+// ExercisesOrder sorts rows in the "exercises" table
+type ExercisesOrder struct {
+	formats []string
+}
+
+func (o *ExercisesOrder) clause(ExercisesTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *ExercisesOrder) IDAsc() *ExercisesOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *ExercisesOrder) IDDesc() *ExercisesOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// DistanceAsc sorts rows by "distance" ASC
+func (o *ExercisesOrder) DistanceAsc() *ExercisesOrder {
+	o.formats = append(o.formats, `"distance" ASC`)
+	return o
+}
+
+// DistanceDesc sorts rows by "distance" DESC
+func (o *ExercisesOrder) DistanceDesc() *ExercisesOrder {
+	o.formats = append(o.formats, `"distance" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "exercises" table
+func (ExercisesTable) Limit(n int) ExercisesCondition {
+	return limit[ExercisesTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "exercises" table
+func (ExercisesTable) Offset(n int) ExercisesCondition {
+	return limit[ExercisesTable]{"OFFSET", n}
+}
+
 // Create a row in the "exercises" table
 func (t ExercisesTable) Create(ctx context.Context, db DB, input *ExercisesInput) (*Exercise, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -54,7 +242,7 @@ func (t ExercisesTable) Create(ctx context.Context, db DB, input *ExercisesInput
 }
 
 // CreateMany rows in the "exercises" table with a single INSERT
-func (ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*ExercisesInput) ([]*Exercise, error) {
+func (t ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*ExercisesInput) ([]*Exercise, error) {
 	if len(inputs) == 0 {
 		return []*Exercise{}, nil
 	}
@@ -63,26 +251,108 @@ func (ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*Exercise
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"distance"`,
-	}
-	sql, params := insert(`"exercises"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"exercises"`, t.columns(), values, set)
+	rows, err := query[Exercise](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create exercise: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*Exercise, 0, len(inputs))
-	for rows.Next() {
-		row := new(Exercise)
-		if err := rows.Scan(&row.ID, &row.Distance); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan exercise: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "exercises" table that matches the conditions
+func (t ExercisesTable) Find(ctx context.Context, db DB, conds ...ExercisesCondition) (*Exercise, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "exercises" table that match the conditions
+func (t ExercisesTable) FindMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find exercise: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create exercise: %w", err)
+	sql := `SELECT "id", "distance" FROM "exercises"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Exercise](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find exercise: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "exercises" table that match the conditions
+func (t ExercisesTable) UpdateMany(ctx context.Context, db DB, input *ExercisesInput, conds ...ExercisesCondition) ([]*Exercise, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	sql, params, err := update(`"exercises"`, t.columns(), input.values[:], input.set[:], clauses.target(`"exercises"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	rows, err := query[Exercise](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "exercises" table that match the conditions
+func (t ExercisesTable) DeleteMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+	}
+	sql := `DELETE FROM "exercises"` + clauses.target(`"exercises"`) + ` RETURNING "id", "distance"`
+	rows, err := query[Exercise](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (ExercisesTable) one(rows []*Exercise, err error) (*Exercise, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: exercise %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "exercises" table or updates the row that
+// conflicts on the columns
+func (t ExercisesTable) upsert(ctx context.Context, db DB, input *ExercisesInput, conflict ...string) (*Exercise, error) {
+	sql, params := insert(`"exercises"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[Exercise](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert exercise: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "exercises" table or updates the row with the same "id"
+func (t ExercisesTable) Upsert(ctx context.Context, db DB, input *ExercisesInput) (*Exercise, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "exercises" table by "id"
+func (t ExercisesTable) FindByID(ctx context.Context, db DB, id int) (*Exercise, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "exercises" table by "id"
+func (t ExercisesTable) UpdateByID(ctx context.Context, db DB, id int, input *ExercisesInput) (*Exercise, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "exercises" table by "id"
+func (t ExercisesTable) DeleteByID(ctx context.Context, db DB, id int) (*Exercise, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "exercises" table or updates the row with the same "id"
+func (t ExercisesTable) UpsertByID(ctx context.Context, db DB, id int, input *ExercisesInput) (*Exercise, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
 }

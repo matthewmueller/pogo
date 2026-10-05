@@ -5,6 +5,8 @@ package pogo
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // StandupTeammate is a row in the "standups_teammates" table
@@ -72,6 +74,398 @@ func (in *StandupTeammatesInput) Owner(value bool) *StandupTeammatesInput {
 	return in
 }
 
+// columns of the "standups_teammates" table in the order of the row's fields
+func (StandupTeammatesTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"standup_id"`,
+		`"teammate_id"`,
+		`"status"`,
+		`"time"`,
+		`"owner"`,
+	}
+}
+
+// StandupTeammatesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "standups_teammates" table
+type StandupTeammatesCondition = condition[StandupTeammatesTable]
+
+// Where filters rows in the "standups_teammates" table
+func (StandupTeammatesTable) Where() *StandupTeammatesWhere {
+	return &StandupTeammatesWhere{}
+}
+
+// StandupTeammatesWhere filters rows in the "standups_teammates" table. Filters are combined with AND.
+type StandupTeammatesWhere struct {
+	formats []string
+	params  []any
+}
+
+func (w *StandupTeammatesWhere) clause(StandupTeammatesTable) *clause {
+	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
+}
+
+// ID filters rows where "id" equals value
+func (w *StandupTeammatesWhere) ID(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDNot filters rows where "id" doesn't equal value
+func (w *StandupTeammatesWhere) IDNot(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLt filters rows where "id" is less than value
+func (w *StandupTeammatesWhere) IDLt(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDLte filters rows where "id" is less than or equal to value
+func (w *StandupTeammatesWhere) IDLte(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGt filters rows where "id" is greater than value
+func (w *StandupTeammatesWhere) IDGt(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDGte filters rows where "id" is greater than or equal to value
+func (w *StandupTeammatesWhere) IDGte(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// IDIn filters rows where "id" is in values
+func (w *StandupTeammatesWhere) IDIn(values ...int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// IDNotIn filters rows where "id" is not in values
+func (w *StandupTeammatesWhere) IDNotIn(values ...int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// StandupID filters rows where "standup_id" equals value
+func (w *StandupTeammatesWhere) StandupID(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"standup_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDNot filters rows where "standup_id" doesn't equal value
+func (w *StandupTeammatesWhere) StandupIDNot(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"standup_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDLt filters rows where "standup_id" is less than value
+func (w *StandupTeammatesWhere) StandupIDLt(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"standup_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDLte filters rows where "standup_id" is less than or equal to value
+func (w *StandupTeammatesWhere) StandupIDLte(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"standup_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDGt filters rows where "standup_id" is greater than value
+func (w *StandupTeammatesWhere) StandupIDGt(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"standup_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDGte filters rows where "standup_id" is greater than or equal to value
+func (w *StandupTeammatesWhere) StandupIDGte(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"standup_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StandupIDIn filters rows where "standup_id" is in values
+func (w *StandupTeammatesWhere) StandupIDIn(values ...int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"standup_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// StandupIDNotIn filters rows where "standup_id" is not in values
+func (w *StandupTeammatesWhere) StandupIDNotIn(values ...int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"standup_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TeammateID filters rows where "teammate_id" equals value
+func (w *StandupTeammatesWhere) TeammateID(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"teammate_id" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDNot filters rows where "teammate_id" doesn't equal value
+func (w *StandupTeammatesWhere) TeammateIDNot(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"teammate_id" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDLt filters rows where "teammate_id" is less than value
+func (w *StandupTeammatesWhere) TeammateIDLt(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"teammate_id" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDLte filters rows where "teammate_id" is less than or equal to value
+func (w *StandupTeammatesWhere) TeammateIDLte(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"teammate_id" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDGt filters rows where "teammate_id" is greater than value
+func (w *StandupTeammatesWhere) TeammateIDGt(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"teammate_id" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDGte filters rows where "teammate_id" is greater than or equal to value
+func (w *StandupTeammatesWhere) TeammateIDGte(value int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"teammate_id" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TeammateIDIn filters rows where "teammate_id" is in values
+func (w *StandupTeammatesWhere) TeammateIDIn(values ...int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"teammate_id" = ANY(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// TeammateIDNotIn filters rows where "teammate_id" is not in values
+func (w *StandupTeammatesWhere) TeammateIDNotIn(values ...int) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"teammate_id" != ALL(%s)`)
+	w.params = append(w.params, append([]int{}, values...))
+	return w
+}
+
+// Status filters rows where "status" equals value
+func (w *StandupTeammatesWhere) Status(value StandupTeammateStatus) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"status" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StatusNot filters rows where "status" doesn't equal value
+func (w *StandupTeammatesWhere) StatusNot(value StandupTeammateStatus) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"status" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// StatusIn filters rows where "status" is in values
+func (w *StandupTeammatesWhere) StatusIn(values ...StandupTeammateStatus) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"status" = ANY(%s::text[]::"standup_teammate_status"[])`)
+	w.params = append(w.params, append([]StandupTeammateStatus{}, values...))
+	return w
+}
+
+// StatusNotIn filters rows where "status" is not in values
+func (w *StandupTeammatesWhere) StatusNotIn(values ...StandupTeammateStatus) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"status" != ALL(%s::text[]::"standup_teammate_status"[])`)
+	w.params = append(w.params, append([]StandupTeammateStatus{}, values...))
+	return w
+}
+
+// Time filters rows where "time" equals value
+func (w *StandupTeammatesWhere) Time(value string) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"time" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeNot filters rows where "time" doesn't equal value
+func (w *StandupTeammatesWhere) TimeNot(value string) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"time" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeLt filters rows where "time" is less than value
+func (w *StandupTeammatesWhere) TimeLt(value string) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"time" < %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeLte filters rows where "time" is less than or equal to value
+func (w *StandupTeammatesWhere) TimeLte(value string) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"time" <= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeGt filters rows where "time" is greater than value
+func (w *StandupTeammatesWhere) TimeGt(value string) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"time" > %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeGte filters rows where "time" is greater than or equal to value
+func (w *StandupTeammatesWhere) TimeGte(value string) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"time" >= %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// TimeIn filters rows where "time" is in values
+func (w *StandupTeammatesWhere) TimeIn(values ...string) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"time" = ANY(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// TimeNotIn filters rows where "time" is not in values
+func (w *StandupTeammatesWhere) TimeNotIn(values ...string) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"time" != ALL(%s)`)
+	w.params = append(w.params, append([]string{}, values...))
+	return w
+}
+
+// Owner filters rows where "owner" equals value
+func (w *StandupTeammatesWhere) Owner(value bool) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"owner" = %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// OwnerNot filters rows where "owner" doesn't equal value
+func (w *StandupTeammatesWhere) OwnerNot(value bool) *StandupTeammatesWhere {
+	w.formats = append(w.formats, `"owner" != %s`)
+	w.params = append(w.params, value)
+	return w
+}
+
+// Order sorts rows in the "standups_teammates" table
+func (StandupTeammatesTable) Order() *StandupTeammatesOrder {
+	return &StandupTeammatesOrder{}
+}
+
+// StandupTeammatesOrder sorts rows in the "standups_teammates" table
+type StandupTeammatesOrder struct {
+	formats []string
+}
+
+func (o *StandupTeammatesOrder) clause(StandupTeammatesTable) *clause {
+	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
+}
+
+// IDAsc sorts rows by "id" ASC
+func (o *StandupTeammatesOrder) IDAsc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"id" ASC`)
+	return o
+}
+
+// IDDesc sorts rows by "id" DESC
+func (o *StandupTeammatesOrder) IDDesc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"id" DESC`)
+	return o
+}
+
+// StandupIDAsc sorts rows by "standup_id" ASC
+func (o *StandupTeammatesOrder) StandupIDAsc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"standup_id" ASC`)
+	return o
+}
+
+// StandupIDDesc sorts rows by "standup_id" DESC
+func (o *StandupTeammatesOrder) StandupIDDesc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"standup_id" DESC`)
+	return o
+}
+
+// TeammateIDAsc sorts rows by "teammate_id" ASC
+func (o *StandupTeammatesOrder) TeammateIDAsc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"teammate_id" ASC`)
+	return o
+}
+
+// TeammateIDDesc sorts rows by "teammate_id" DESC
+func (o *StandupTeammatesOrder) TeammateIDDesc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"teammate_id" DESC`)
+	return o
+}
+
+// StatusAsc sorts rows by "status" ASC
+func (o *StandupTeammatesOrder) StatusAsc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"status" ASC`)
+	return o
+}
+
+// StatusDesc sorts rows by "status" DESC
+func (o *StandupTeammatesOrder) StatusDesc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"status" DESC`)
+	return o
+}
+
+// TimeAsc sorts rows by "time" ASC
+func (o *StandupTeammatesOrder) TimeAsc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"time" ASC`)
+	return o
+}
+
+// TimeDesc sorts rows by "time" DESC
+func (o *StandupTeammatesOrder) TimeDesc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"time" DESC`)
+	return o
+}
+
+// OwnerAsc sorts rows by "owner" ASC
+func (o *StandupTeammatesOrder) OwnerAsc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"owner" ASC`)
+	return o
+}
+
+// OwnerDesc sorts rows by "owner" DESC
+func (o *StandupTeammatesOrder) OwnerDesc() *StandupTeammatesOrder {
+	o.formats = append(o.formats, `"owner" DESC`)
+	return o
+}
+
+// Limit the number of rows from the "standups_teammates" table
+func (StandupTeammatesTable) Limit(n int) StandupTeammatesCondition {
+	return limit[StandupTeammatesTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "standups_teammates" table
+func (StandupTeammatesTable) Offset(n int) StandupTeammatesCondition {
+	return limit[StandupTeammatesTable]{"OFFSET", n}
+}
+
 // Create a row in the "standups_teammates" table
 func (t StandupTeammatesTable) Create(ctx context.Context, db DB, input *StandupTeammatesInput) (*StandupTeammate, error) {
 	rows, err := t.CreateMany(ctx, db, input)
@@ -82,7 +476,7 @@ func (t StandupTeammatesTable) Create(ctx context.Context, db DB, input *Standup
 }
 
 // CreateMany rows in the "standups_teammates" table with a single INSERT
-func (StandupTeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*StandupTeammatesInput) ([]*StandupTeammate, error) {
+func (t StandupTeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*StandupTeammatesInput) ([]*StandupTeammate, error) {
 	if len(inputs) == 0 {
 		return []*StandupTeammate{}, nil
 	}
@@ -91,30 +485,129 @@ func (StandupTeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*S
 	for i, input := range inputs {
 		values[i], set[i] = input.values[:], input.set[:]
 	}
-	columns := []string{
-		`"id"`,
-		`"standup_id"`,
-		`"teammate_id"`,
-		`"status"`,
-		`"time"`,
-		`"owner"`,
-	}
-	sql, params := insert(`"standups_teammates"`, columns, values, set)
-	rows, err := db.Query(ctx, sql, params...)
+	sql, params := insert(`"standups_teammates"`, t.columns(), values, set)
+	rows, err := query[StandupTeammate](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create standupTeammate: %w", err)
 	}
-	defer rows.Close()
-	results := make([]*StandupTeammate, 0, len(inputs))
-	for rows.Next() {
-		row := new(StandupTeammate)
-		if err := rows.Scan(&row.ID, &row.StandupID, &row.TeammateID, &row.Status, &row.Time, &row.Owner); err != nil {
-			return nil, fmt.Errorf("pogo: unable to scan standupTeammate: %w", err)
-		}
-		results = append(results, row)
+	return rows, nil
+}
+
+// Find the first row in the "standups_teammates" table that matches the conditions
+func (t StandupTeammatesTable) Find(ctx context.Context, db DB, conds ...StandupTeammatesCondition) (*StandupTeammate, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "standups_teammates" table that match the conditions
+func (t StandupTeammatesTable) FindMany(ctx context.Context, db DB, conds ...StandupTeammatesCondition) ([]*StandupTeammate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find standupTeammate: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("pogo: unable to create standupTeammate: %w", err)
+	sql := `SELECT "id", "standup_id", "teammate_id", "status", "time", "owner" FROM "standups_teammates"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[StandupTeammate](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find standupTeammate: %w", err)
 	}
-	return results, nil
+	return rows, nil
+}
+
+// UpdateMany rows in the "standups_teammates" table that match the conditions
+func (t StandupTeammatesTable) UpdateMany(ctx context.Context, db DB, input *StandupTeammatesInput, conds ...StandupTeammatesCondition) ([]*StandupTeammate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update standupTeammate: %w", err)
+	}
+	sql, params, err := update(`"standups_teammates"`, t.columns(), input.values[:], input.set[:], clauses.target(`"standups_teammates"`), clauses.params)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update standupTeammate: %w", err)
+	}
+	rows, err := query[StandupTeammate](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update standupTeammate: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "standups_teammates" table that match the conditions
+func (t StandupTeammatesTable) DeleteMany(ctx context.Context, db DB, conds ...StandupTeammatesCondition) ([]*StandupTeammate, error) {
+	clauses, err := conditions(t, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete standupTeammate: %w", err)
+	}
+	sql := `DELETE FROM "standups_teammates"` + clauses.target(`"standups_teammates"`) + ` RETURNING "id", "standup_id", "teammate_id", "status", "time", "owner"`
+	rows, err := query[StandupTeammate](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete standupTeammate: %w", err)
+	}
+	return rows, nil
+}
+
+// one returns the first row or a not found error if there aren't any
+func (StandupTeammatesTable) one(rows []*StandupTeammate, err error) (*StandupTeammate, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: standupTeammate %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "standups_teammates" table or updates the row that
+// conflicts on the columns
+func (t StandupTeammatesTable) upsert(ctx context.Context, db DB, input *StandupTeammatesInput, conflict ...string) (*StandupTeammate, error) {
+	sql, params := insert(`"standups_teammates"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+	rows, err := query[StandupTeammate](ctx, db, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert standupTeammate: %w", err)
+	}
+	return rows[0], nil
+}
+
+// Upsert creates a row in the "standups_teammates" table or updates the row with the same "id"
+func (t StandupTeammatesTable) Upsert(ctx context.Context, db DB, input *StandupTeammatesInput) (*StandupTeammate, error) {
+	return t.upsert(ctx, db, input, `"id"`)
+}
+
+// FindByID finds the row in the "standups_teammates" table by "id"
+func (t StandupTeammatesTable) FindByID(ctx context.Context, db DB, id int) (*StandupTeammate, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "standups_teammates" table by "id"
+func (t StandupTeammatesTable) UpdateByID(ctx context.Context, db DB, id int, input *StandupTeammatesInput) (*StandupTeammate, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "standups_teammates" table by "id"
+func (t StandupTeammatesTable) DeleteByID(ctx context.Context, db DB, id int) (*StandupTeammate, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "standups_teammates" table or updates the row with the same "id"
+func (t StandupTeammatesTable) UpsertByID(ctx context.Context, db DB, id int, input *StandupTeammatesInput) (*StandupTeammate, error) {
+	in := *input
+	return t.upsert(ctx, db, in.ID(id), `"id"`)
+}
+
+// FindByStandupIDAndTeammateID finds the row in the "standups_teammates" table by "standup_id", "teammate_id"
+func (t StandupTeammatesTable) FindByStandupIDAndTeammateID(ctx context.Context, db DB, standupID int, teammateID int) (*StandupTeammate, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().StandupID(standupID).TeammateID(teammateID)))
+}
+
+// UpdateByStandupIDAndTeammateID updates the row in the "standups_teammates" table by "standup_id", "teammate_id"
+func (t StandupTeammatesTable) UpdateByStandupIDAndTeammateID(ctx context.Context, db DB, standupID int, teammateID int, input *StandupTeammatesInput) (*StandupTeammate, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().StandupID(standupID).TeammateID(teammateID)))
+}
+
+// DeleteByStandupIDAndTeammateID deletes the row in the "standups_teammates" table by "standup_id", "teammate_id"
+func (t StandupTeammatesTable) DeleteByStandupIDAndTeammateID(ctx context.Context, db DB, standupID int, teammateID int) (*StandupTeammate, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().StandupID(standupID).TeammateID(teammateID)))
+}
+
+// UpsertByStandupIDAndTeammateID creates a row in the "standups_teammates" table or updates the row with the same "standup_id", "teammate_id"
+func (t StandupTeammatesTable) UpsertByStandupIDAndTeammateID(ctx context.Context, db DB, standupID int, teammateID int, input *StandupTeammatesInput) (*StandupTeammate, error) {
+	in := *input
+	return t.upsert(ctx, db, in.StandupID(standupID).TeammateID(teammateID), `"standup_id", "teammate_id"`)
 }
