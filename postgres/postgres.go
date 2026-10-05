@@ -13,7 +13,6 @@ func Dial(ctx context.Context, log *slog.Logger, dsn string) (*Inspector, error)
 	if err != nil {
 		return nil, err
 	}
-
 	if err := pool.Ping(ctx); err != nil {
 		return nil, err
 	}

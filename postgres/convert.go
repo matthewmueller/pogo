@@ -12,8 +12,8 @@ import (
 // Convert a PostgreSQL type into a schema type
 func Convert(reg *registry.Registry, schema, pgType string) (types.Type, error) {
 	// Handle arrays first
-	if strings.HasSuffix(pgType, "[]") {
-		innerType := strings.TrimSpace(strings.TrimSuffix(pgType, "[]"))
+	if before, ok := strings.CutSuffix(pgType, "[]"); ok {
+		innerType := strings.TrimSpace(before)
 		inner, err := Convert(reg, schema, innerType)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert array inner type for %q: %w", pgType, err)

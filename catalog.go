@@ -30,7 +30,9 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- composite types\n")
 		for _, comp := range s.Composites {
 			if comp.Unresolved() {
-				sb.WriteString("-- unresolved: " + comp.Identifier() + ";\n")
+				sb.WriteString("-- unresolved: ")
+				sb.WriteString(comp.Identifier())
+				sb.WriteString(";\n")
 				continue
 			}
 			sb.WriteString(comp.String())
@@ -42,7 +44,9 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- domains\n")
 		for _, domain := range s.Domains {
 			if domain.Unresolved() {
-				sb.WriteString("-- unresolved: " + domain.Identifier() + ";\n")
+				sb.WriteString("-- unresolved: ")
+				sb.WriteString(domain.Identifier())
+				sb.WriteString(";\n")
 				continue
 			}
 			sb.WriteString(domain.String())
@@ -54,7 +58,9 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- procedures\n")
 		for _, procedure := range s.Procedures {
 			if procedure.Unresolved() {
-				sb.WriteString("-- unresolved: " + procedure.Identifier() + ";\n")
+				sb.WriteString("-- unresolved: ")
+				sb.WriteString(procedure.Identifier())
+				sb.WriteString(";\n")
 				continue
 			}
 			sb.WriteString(procedure.String())
@@ -66,7 +72,9 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- functions\n")
 		for _, function := range s.Functions {
 			if function.Unresolved() {
-				sb.WriteString("-- unresolved: " + function.Identifier() + ";\n")
+				sb.WriteString("-- unresolved: ")
+				sb.WriteString(function.Identifier())
+				sb.WriteString(";\n")
 				continue
 			}
 			sb.WriteString(function.String())
@@ -78,7 +86,9 @@ func (s *Catalog) String() string {
 		sb.WriteString("\n-- tables")
 		for _, table := range s.Tables {
 			if table.Unresolved() {
-				sb.WriteString("-- unresolved: " + table.Identifier() + ";\n")
+				sb.WriteString("-- unresolved: ")
+				sb.WriteString(table.Identifier())
+				sb.WriteString(";\n")
 				continue
 			}
 			sb.WriteString("\n")
@@ -264,13 +274,16 @@ func (c *Column) String() string {
 		sb.WriteString("\n  ")
 	}
 
-	sb.WriteString(c.Name + " " + c.Type.String())
+	sb.WriteString(c.Name)
+	sb.WriteString(" ")
+	sb.WriteString(c.Type.String())
 
 	if !c.Nullable {
 		sb.WriteString(" not null")
 	}
 	if c.Default != nil {
-		sb.WriteString(" default " + *c.Default)
+		sb.WriteString(" default ")
+		sb.WriteString(*c.Default)
 	}
 	return sb.String()
 }

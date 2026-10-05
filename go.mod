@@ -1,6 +1,6 @@
 module github.com/matthewmueller/pogo
 
-go 1.24.4
+go 1.27.0
 
 require (
 	github.com/jackc/pgx/v5 v5.7.6
