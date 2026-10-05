@@ -293,6 +293,21 @@ func (t FrameGotosTable) UpsertByID(ctx context.Context, db DB, id int, input *F
 	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
 }
 
+// UpsertManyByID upserts each input like UpsertByID, so each input
+// sets its own "id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t FrameGotosTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*FrameGotosInput) ([]*FrameGoto, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[FrameGoto](ctx, db, `"frame_gotos"`, t.columns(), rows, []string{`"id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert frameGoto: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByID creates a row in the "frame_gotos" table or, if a row with the
 // same "id" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.

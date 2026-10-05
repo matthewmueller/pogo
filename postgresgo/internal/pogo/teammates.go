@@ -1355,6 +1355,21 @@ func (t TeammatesTable) UpsertByID(ctx context.Context, db DB, id int, input *Te
 	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
 }
 
+// UpsertManyByID upserts each input like UpsertByID, so each input
+// sets its own "id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t TeammatesTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Teammate](ctx, db, `"teammates"`, t.columns(), rows, []string{`"id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByID creates a row in the "teammates" table or, if a row with the
 // same "id" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -1391,6 +1406,21 @@ func (t TeammatesTable) DeleteBySlackID(ctx context.Context, db DB, slackID stri
 func (t TeammatesTable) UpsertBySlackID(ctx context.Context, db DB, slackID string, input *TeammatesInput) (*Teammate, error) {
 	in := *input
 	return t.upsert(ctx, db, []string{`"slack_id"`}, in.SlackID(slackID), nil)
+}
+
+// UpsertManyBySlackID upserts each input like UpsertBySlackID, so each input
+// sets its own "slack_id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t TeammatesTable) UpsertManyBySlackID(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Teammate](ctx, db, `"teammates"`, t.columns(), rows, []string{`"slack_id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
+	}
+	return upserted, nil
 }
 
 // UpsertWithBySlackID creates a row in the "teammates" table or, if a row with the

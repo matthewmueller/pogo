@@ -802,6 +802,21 @@ func (t ConvosTable) UpsertByUser(ctx context.Context, db DB, user string, input
 	return t.upsert(ctx, db, []string{`"user"`}, in.User(user), nil)
 }
 
+// UpsertManyByUser upserts each input like UpsertByUser, so each input
+// sets its own "user". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t ConvosTable) UpsertManyByUser(ctx context.Context, db DB, inputs ...*ConvosInput) ([]*Convo, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Convo](ctx, db, `"convos"`, t.columns(), rows, []string{`"user"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert convo: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByUser creates a row in the "convos" table or, if a row with the
 // same "user" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.

@@ -569,6 +569,21 @@ func (t CronsTable) UpsertByID(ctx context.Context, db DB, id int, input *CronsI
 	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
 }
 
+// UpsertManyByID upserts each input like UpsertByID, so each input
+// sets its own "id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t CronsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*CronsInput) ([]*Cron, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Cron](ctx, db, `"crons"`, t.columns(), rows, []string{`"id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert cron: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByID creates a row in the "crons" table or, if a row with the
 // same "id" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -605,6 +620,21 @@ func (t CronsTable) DeleteByJob(ctx context.Context, db DB, job string) (*Cron, 
 func (t CronsTable) UpsertByJob(ctx context.Context, db DB, job string, input *CronsInput) (*Cron, error) {
 	in := *input
 	return t.upsert(ctx, db, []string{`"job"`}, in.Job(job), nil)
+}
+
+// UpsertManyByJob upserts each input like UpsertByJob, so each input
+// sets its own "job". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t CronsTable) UpsertManyByJob(ctx context.Context, db DB, inputs ...*CronsInput) ([]*Cron, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Cron](ctx, db, `"crons"`, t.columns(), rows, []string{`"job"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert cron: %w", err)
+	}
+	return upserted, nil
 }
 
 // UpsertWithByJob creates a row in the "crons" table or, if a row with the

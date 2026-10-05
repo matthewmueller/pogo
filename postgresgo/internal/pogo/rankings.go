@@ -1100,6 +1100,21 @@ func (t RankingsTable) UpsertByID(ctx context.Context, db DB, id int64, input *R
 	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
 }
 
+// UpsertManyByID upserts each input like UpsertByID, so each input
+// sets its own "id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t RankingsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Ranking](ctx, db, `"rankings"`, t.columns(), rows, []string{`"id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByID creates a row in the "rankings" table or, if a row with the
 // same "id" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -1138,6 +1153,21 @@ func (t RankingsTable) UpsertByCrawlKeyAndCrawledAt(ctx context.Context, db DB, 
 	return t.upsert(ctx, db, []string{`"crawl_key"`, `"crawled_at"`}, in.CrawlKey(crawlKey).CrawledAt(crawledAt), nil)
 }
 
+// UpsertManyByCrawlKeyAndCrawledAt upserts each input like UpsertByCrawlKeyAndCrawledAt, so each input
+// sets its own "crawl_key", "crawled_at". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t RankingsTable) UpsertManyByCrawlKeyAndCrawledAt(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Ranking](ctx, db, `"rankings"`, t.columns(), rows, []string{`"crawl_key"`, `"crawled_at"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByCrawlKeyAndCrawledAt creates a row in the "rankings" table or, if a row with the
 // same "crawl_key", "crawled_at" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -1174,6 +1204,21 @@ func (t RankingsTable) DeleteByCrawledAtAndHost(ctx context.Context, db DB, craw
 func (t RankingsTable) UpsertByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64, input *RankingsInput) (*Ranking, error) {
 	in := *input
 	return t.upsert(ctx, db, []string{`"crawled_at"`, `"host"`}, in.CrawledAt(crawledAt).Host(host), nil)
+}
+
+// UpsertManyByCrawledAtAndHost upserts each input like UpsertByCrawledAtAndHost, so each input
+// sets its own "crawled_at", "host". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t RankingsTable) UpsertManyByCrawledAtAndHost(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Ranking](ctx, db, `"rankings"`, t.columns(), rows, []string{`"crawled_at"`, `"host"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
+	}
+	return upserted, nil
 }
 
 // UpsertWithByCrawledAtAndHost creates a row in the "rankings" table or, if a row with the

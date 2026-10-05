@@ -765,6 +765,21 @@ func (t VariablesTable) UpsertByNameAndKey(ctx context.Context, db DB, name stri
 	return t.upsert(ctx, db, []string{`"name"`, `"key"`}, in.Name(name).Key(key), nil)
 }
 
+// UpsertManyByNameAndKey upserts each input like UpsertByNameAndKey, so each input
+// sets its own "name", "key". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t VariablesTable) UpsertManyByNameAndKey(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Variable](ctx, db, `"variables"`, t.columns(), rows, []string{`"name"`, `"key"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByNameAndKey creates a row in the "variables" table or, if a row with the
 // same "name", "key" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -801,6 +816,21 @@ func (t VariablesTable) DeleteByValueAndEmail(ctx context.Context, db DB, value 
 func (t VariablesTable) UpsertByValueAndEmail(ctx context.Context, db DB, value string, email string, input *VariablesInput) (*Variable, error) {
 	in := *input
 	return t.upsert(ctx, db, []string{`"value"`, `"email"`}, in.Value(value).Email(email), nil)
+}
+
+// UpsertManyByValueAndEmail upserts each input like UpsertByValueAndEmail, so each input
+// sets its own "value", "email". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t VariablesTable) UpsertManyByValueAndEmail(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Variable](ctx, db, `"variables"`, t.columns(), rows, []string{`"value"`, `"email"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
+	}
+	return upserted, nil
 }
 
 // UpsertWithByValueAndEmail creates a row in the "variables" table or, if a row with the

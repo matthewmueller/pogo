@@ -841,6 +841,21 @@ func (t StandupsTable) UpsertByID(ctx context.Context, db DB, id int, input *Sta
 	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
 }
 
+// UpsertManyByID upserts each input like UpsertByID, so each input
+// sets its own "id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t StandupsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*StandupsInput) ([]*Standup, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Standup](ctx, db, `"standups"`, t.columns(), rows, []string{`"id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert standup: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByID creates a row in the "standups" table or, if a row with the
 // same "id" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -879,6 +894,21 @@ func (t StandupsTable) UpsertByChannel(ctx context.Context, db DB, channel strin
 	return t.upsert(ctx, db, []string{`"channel"`}, in.Channel(channel), nil)
 }
 
+// UpsertManyByChannel upserts each input like UpsertByChannel, so each input
+// sets its own "channel". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t StandupsTable) UpsertManyByChannel(ctx context.Context, db DB, inputs ...*StandupsInput) ([]*Standup, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Standup](ctx, db, `"standups"`, t.columns(), rows, []string{`"channel"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert standup: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByChannel creates a row in the "standups" table or, if a row with the
 // same "channel" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -915,6 +945,21 @@ func (t StandupsTable) DeleteByTeamIDAndName(ctx context.Context, db DB, teamID 
 func (t StandupsTable) UpsertByTeamIDAndName(ctx context.Context, db DB, teamID int, name string, input *StandupsInput) (*Standup, error) {
 	in := *input
 	return t.upsert(ctx, db, []string{`"team_id"`, `"name"`}, in.TeamID(teamID).Name(name), nil)
+}
+
+// UpsertManyByTeamIDAndName upserts each input like UpsertByTeamIDAndName, so each input
+// sets its own "team_id", "name". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t StandupsTable) UpsertManyByTeamIDAndName(ctx context.Context, db DB, inputs ...*StandupsInput) ([]*Standup, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Standup](ctx, db, `"standups"`, t.columns(), rows, []string{`"team_id"`, `"name"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert standup: %w", err)
+	}
+	return upserted, nil
 }
 
 // UpsertWithByTeamIDAndName creates a row in the "standups" table or, if a row with the

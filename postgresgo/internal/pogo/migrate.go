@@ -293,6 +293,21 @@ func (t MigratesTable) UpsertByVersion(ctx context.Context, db DB, version int64
 	return t.upsert(ctx, db, []string{`"version"`}, in.Version(version), nil)
 }
 
+// UpsertManyByVersion upserts each input like UpsertByVersion, so each input
+// sets its own "version". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t MigratesTable) UpsertManyByVersion(ctx context.Context, db DB, inputs ...*MigratesInput) ([]*Migrate, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Migrate](ctx, db, `"migrate"`, t.columns(), rows, []string{`"version"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert migrate: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByVersion creates a row in the "migrate" table or, if a row with the
 // same "version" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.

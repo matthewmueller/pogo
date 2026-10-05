@@ -20,6 +20,7 @@ import (
 type testDB struct {
 	*pgxpool.Pool
 	queries []string
+	batches int
 }
 
 var _ pgx.QueryTracer = (*testDB)(nil)
@@ -32,12 +33,33 @@ func (db *testDB) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.Tra
 func (db *testDB) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {
 }
 
+var _ pgx.BatchTracer = (*testDB)(nil)
+
+func (db *testDB) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	db.batches++
+	return ctx
+}
+
+func (db *testDB) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
+	db.queries = append(db.queries, data.SQL)
+}
+
+func (db *testDB) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {
+}
+
 // connect to the test database and truncate the tables
 func connect(t testing.TB, tables ...string) *testDB {
 	t.Helper()
 	is := is.New(t)
 	url, err := getUrl()
 	is.NoErr(err)
+	// tests share the database, so hold a lock to run one at a time across
+	// processes (e.g. the editor and the terminal). Closing releases it.
+	lock, err := pgx.Connect(t.Context(), url)
+	is.NoErr(err)
+	_, err = lock.Exec(t.Context(), `SELECT pg_advisory_lock(7461)`)
+	is.NoErr(err)
+	t.Cleanup(func() { lock.Close(context.Background()) })
 	config, err := pgxpool.ParseConfig(url)
 	is.NoErr(err)
 	db := &testDB{}
@@ -49,7 +71,7 @@ func connect(t testing.TB, tables ...string) *testDB {
 		_, err := db.Exec(t.Context(), `TRUNCATE `+table+` RESTART IDENTITY CASCADE`)
 		is.NoErr(err)
 	}
-	db.queries = nil
+	db.queries, db.batches = nil, 0
 	return db
 }
 
@@ -711,4 +733,76 @@ func TestFindOrCreate(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(variable.Value, "3000")
 	is.Equal(variable.Count, 1)
+}
+
+func TestUpsertMany(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "crons")
+	_, err := pogo.Crons.Create(ctx, db, pogo.Crons.New().Job("standup").Frequency("daily"))
+	is.NoErr(err)
+	db.queries = nil
+	crons, err := pogo.Crons.UpsertManyByJob(ctx, db,
+		pogo.Crons.New().Job("standup").Frequency("weekly"), // updates
+		pogo.Crons.New().Job("report"),                      // creates, with different columns
+		pogo.Crons.New().Job("report").Frequency("monthly"), // the same key again
+	)
+	is.NoErr(err)
+	is.Equal(len(crons), 3)
+	is.Equal(crons[0].ID, 1)
+	is.Equal(*crons[0].Frequency, "weekly")
+	is.Equal(crons[1].Job, "report")
+	is.Equal(crons[1].Frequency, nil)
+	is.Equal(crons[2].ID, crons[1].ID)
+	is.Equal(*crons[2].Frequency, "monthly")
+	// one batch, where each input only updates its own columns
+	is.Equal(db.batches, 1)
+	is.Equal(db.queries, []string{
+		`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`,
+		`INSERT INTO "crons" ("job") VALUES ($1) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job" RETURNING "id", "job", "frequency"`,
+		`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`,
+	})
+	// nothing to upsert
+	db.queries, db.batches = nil, 0
+	crons, err = pogo.Crons.UpsertManyByJob(ctx, db)
+	is.NoErr(err)
+	is.Equal(crons, []*pogo.Cron{})
+	is.Equal(db.batches, 0)
+}
+
+func TestUpsertManyAtomic(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "crons")
+	// the second input doesn't set job, which is required
+	_, err := pogo.Crons.UpsertManyByJob(ctx, db, pogo.Crons.New().Job("standup"), pogo.Crons.New().Frequency("daily"))
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	is.True(ok)
+	is.Equal(pgErr.Code, "23502") // not_null_violation
+	// the first upsert was rolled back too
+	crons, err := pogo.Crons.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(crons), 0)
+}
+
+func TestUpsertManyTransaction(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "variables")
+	tx, err := db.Begin(ctx)
+	is.NoErr(err)
+	variables, err := pogo.Variables.UpsertManyByNameAndKey(ctx, tx,
+		pogo.Variables.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1),
+		pogo.Variables.New().Name("app").Key("host").Value("localhost").Email("b@example.com").Count(1),
+	)
+	is.NoErr(err)
+	is.Equal(len(variables), 2)
+	// visible inside the transaction, gone after rolling back
+	variables, err = pogo.Variables.FindMany(ctx, tx)
+	is.NoErr(err)
+	is.Equal(len(variables), 2)
+	is.NoErr(tx.Rollback(ctx))
+	variables, err = pogo.Variables.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(variables), 0)
 }

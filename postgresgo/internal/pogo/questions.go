@@ -563,6 +563,21 @@ func (t QuestionsTable) UpsertByID(ctx context.Context, db DB, id int, input *Qu
 	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
 }
 
+// UpsertManyByID upserts each input like UpsertByID, so each input
+// sets its own "id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t QuestionsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*QuestionsInput) ([]*Question, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Question](ctx, db, `"questions"`, t.columns(), rows, []string{`"id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert question: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByID creates a row in the "questions" table or, if a row with the
 // same "id" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -599,6 +614,21 @@ func (t QuestionsTable) DeleteByStandupIDAndOrder(ctx context.Context, db DB, st
 func (t QuestionsTable) UpsertByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int, input *QuestionsInput) (*Question, error) {
 	in := *input
 	return t.upsert(ctx, db, []string{`"standup_id"`, `"order"`}, in.StandupID(standupID).Order(order), nil)
+}
+
+// UpsertManyByStandupIDAndOrder upserts each input like UpsertByStandupIDAndOrder, so each input
+// sets its own "standup_id", "order". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t QuestionsTable) UpsertManyByStandupIDAndOrder(ctx context.Context, db DB, inputs ...*QuestionsInput) ([]*Question, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Question](ctx, db, `"questions"`, t.columns(), rows, []string{`"standup_id"`, `"order"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert question: %w", err)
+	}
+	return upserted, nil
 }
 
 // UpsertWithByStandupIDAndOrder creates a row in the "questions" table or, if a row with the

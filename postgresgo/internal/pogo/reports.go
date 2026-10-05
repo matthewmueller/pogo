@@ -685,6 +685,21 @@ func (t ReportsTable) UpsertByID(ctx context.Context, db DB, id int, input *Repo
 	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
 }
 
+// UpsertManyByID upserts each input like UpsertByID, so each input
+// sets its own "id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t ReportsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*ReportsInput) ([]*Report, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Report](ctx, db, `"reports"`, t.columns(), rows, []string{`"id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert report: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByID creates a row in the "reports" table or, if a row with the
 // same "id" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -721,6 +736,21 @@ func (t ReportsTable) DeleteByTeammateIDAndPostID(ctx context.Context, db DB, te
 func (t ReportsTable) UpsertByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, input *ReportsInput) (*Report, error) {
 	in := *input
 	return t.upsert(ctx, db, []string{`"teammate_id"`, `"post_id"`}, in.TeammateID(teammateID).PostID(postID), nil)
+}
+
+// UpsertManyByTeammateIDAndPostID upserts each input like UpsertByTeammateIDAndPostID, so each input
+// sets its own "teammate_id", "post_id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t ReportsTable) UpsertManyByTeammateIDAndPostID(ctx context.Context, db DB, inputs ...*ReportsInput) ([]*Report, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Report](ctx, db, `"reports"`, t.columns(), rows, []string{`"teammate_id"`, `"post_id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert report: %w", err)
+	}
+	return upserted, nil
 }
 
 // UpsertWithByTeammateIDAndPostID creates a row in the "reports" table or, if a row with the

@@ -26,6 +26,7 @@ type DB interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
+	SendBatch(context.Context, *pgx.Batch) pgx.BatchResults
 }
 
 // errNotFound is wrapped by the errors returned when a row isn't found
@@ -167,6 +168,33 @@ func upsert(table string, columns []string, create *row, conflict []string, upda
 	}
 	return sql + " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(sets, ", ") +
 		" RETURNING " + strings.Join(columns, ", "), params
+}
+
+// upsertMany upserts each row with its own statement, sent together in one
+// batch. The batch is one round trip and runs in one transaction, or in the
+// caller's transaction if there is one.
+func upsertMany[Row any](ctx context.Context, db DB, table string, columns []string, rows []*row, conflict []string) ([]*Row, error) {
+	if len(rows) == 0 {
+		return []*Row{}, nil
+	}
+	batch := new(pgx.Batch)
+	for _, row := range rows {
+		sql, params := upsert(table, columns, row, conflict, nil)
+		batch.Queue(sql, params...)
+	}
+	results := db.SendBatch(ctx, batch)
+	defer results.Close()
+	upserted := make([]*Row, len(rows))
+	for i := range upserted {
+		queried, err := results.Query()
+		if err != nil {
+			return nil, err
+		}
+		if upserted[i], err = pgx.CollectExactlyOneRow(queried, pgx.RowToAddrOfStructByPos[Row]); err != nil {
+			return nil, err
+		}
+	}
+	return upserted, results.Close()
 }
 
 // update builds an UPDATE that sets the set columns of a row. Its params

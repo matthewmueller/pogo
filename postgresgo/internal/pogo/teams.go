@@ -1051,6 +1051,21 @@ func (t TeamsTable) UpsertByID(ctx context.Context, db DB, id int, input *TeamsI
 	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
 }
 
+// UpsertManyByID upserts each input like UpsertByID, so each input
+// sets its own "id". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t TeamsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Team](ctx, db, `"teams"`, t.columns(), rows, []string{`"id"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithByID creates a row in the "teams" table or, if a row with the
 // same "id" exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
@@ -1087,6 +1102,21 @@ func (t TeamsTable) DeleteByToken(ctx context.Context, db DB, token int) (*Team,
 func (t TeamsTable) UpsertByToken(ctx context.Context, db DB, token int, input *TeamsInput) (*Team, error) {
 	in := *input
 	return t.upsert(ctx, db, []string{`"token"`}, in.Token(token), nil)
+}
+
+// UpsertManyByToken upserts each input like UpsertByToken, so each input
+// sets its own "token". The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t TeamsTable) UpsertManyByToken(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Team](ctx, db, `"teams"`, t.columns(), rows, []string{`"token"`})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
+	}
+	return upserted, nil
 }
 
 // UpsertWithByToken creates a row in the "teams" table or, if a row with the

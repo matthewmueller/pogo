@@ -269,6 +269,21 @@ func (t {{ $.Table.Plural }}Table) UpsertBy{{ $key.Method }}(ctx context.Context
 	return t.upsert(ctx, db, []string{ {{- range $name := $key.SQLNameList }}`{{ $name }}`, {{ end -}} }, in{{ $key.Where }}, nil)
 }
 
+// UpsertManyBy{{ $key.Method }} upserts each input like UpsertBy{{ $key.Method }}, so each input
+// sets its own {{ $key.SQLNames }}. The upserts are sent in one round trip and run in
+// one transaction, or in the caller's transaction if there is one.
+func (t {{ $.Table.Plural }}Table) UpsertManyBy{{ $key.Method }}(ctx context.Context, db DB, inputs ...*{{ $.Table.Plural }}Input) ([]*{{ $.Table.Pascal }}, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[{{ $.Table.Pascal }}](ctx, db, `{{ $.Table.SQLName }}`, t.columns(), rows, []string{ {{- range $name := $key.SQLNameList }}`{{ $name }}`, {{ end -}} })
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert {{ $.Table.Camel }}: %w", err)
+	}
+	return upserted, nil
+}
+
 // UpsertWithBy{{ $key.Method }} creates a row in the {{ $.Table.SQLName }} table or, if a row with the
 // same {{ $key.SQLNames }} exists, updates it with the update's columns. An update
 // without any columns leaves the existing row unchanged.
