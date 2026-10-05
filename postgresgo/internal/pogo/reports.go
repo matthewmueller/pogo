@@ -4,10 +4,10 @@ package pogo
 
 // Report is a row in the "reports" table
 type Report struct {
-	ID         int          `json:"id,omitempty"`
-	TeammateID int          `json:"teammate_id,omitempty"`
-	StandupID  int          `json:"standup_id,omitempty"`
-	PostID     *int         `json:"post_id,omitempty"`
-	Status     ReportStatus `json:"status,omitempty"`
-	Timestamp  int          `json:"timestamp,omitempty"`
+	ID         int          `json:"id,omitzero"`
+	TeammateID int          `json:"teammate_id,omitzero"`
+	StandupID  int          `json:"standup_id,omitzero"`
+	PostID     *int         `json:"post_id,omitzero"`
+	Status     ReportStatus `json:"status,omitzero"`
+	Timestamp  int          `json:"timestamp,omitzero"`
 }

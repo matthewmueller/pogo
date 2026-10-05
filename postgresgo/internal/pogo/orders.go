@@ -4,6 +4,6 @@ package pogo
 
 // Order is a row in the "orders" table
 type Order struct {
-	ID int `json:"id,omitempty"`
-	N  int `json:"n,omitempty"`
+	ID int `json:"id,omitzero"`
+	N  int `json:"n,omitzero"`
 }

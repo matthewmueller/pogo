@@ -4,10 +4,10 @@ package pogo
 
 // Standup is a row in the "standups" table
 type Standup struct {
-	ID       int    `json:"id,omitempty"`
-	TeamID   int    `json:"team_id,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Channel  string `json:"channel,omitempty"`
-	Time     string `json:"time,omitempty"`
-	Timezone string `json:"timezone,omitempty"`
+	ID       int    `json:"id,omitzero"`
+	TeamID   int    `json:"team_id,omitzero"`
+	Name     string `json:"name,omitzero"`
+	Channel  string `json:"channel,omitzero"`
+	Time     string `json:"time,omitzero"`
+	Timezone string `json:"timezone,omitzero"`
 }

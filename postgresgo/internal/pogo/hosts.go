@@ -8,10 +8,10 @@ import (
 
 // Host is a row in the "hosts" table
 type Host struct {
-	ID        int64      `json:"id,omitempty"`
-	Name      string     `json:"name,omitempty"`
-	CreatedAt time.Time  `json:"created_at,omitempty"`
-	UpdatedAt time.Time  `json:"updated_at,omitempty"`
-	CrawlKey  *string    `json:"crawl_key,omitempty"`
-	CrawledAt *time.Time `json:"crawled_at,omitempty"`
+	ID        int64      `json:"id,omitzero"`
+	Name      string     `json:"name,omitzero"`
+	CreatedAt time.Time  `json:"created_at,omitzero"`
+	UpdatedAt time.Time  `json:"updated_at,omitzero"`
+	CrawlKey  *string    `json:"crawl_key,omitzero"`
+	CrawledAt *time.Time `json:"crawled_at,omitzero"`
 }

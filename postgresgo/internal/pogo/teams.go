@@ -4,13 +4,13 @@ package pogo
 
 // Team is a row in the "teams" table
 type Team struct {
-	ID            int      `json:"id,omitempty"`
-	Token         int      `json:"token,omitempty"`
-	TeamName      string   `json:"team_name,omitempty"`
-	Scope         []string `json:"scope,omitempty"`
-	Email         *string  `json:"email,omitempty"`
-	StripeID      *string  `json:"stripe_id,omitempty"`
-	Active        bool     `json:"active,omitempty"`
-	FreeTeammates int      `json:"free_teammates,omitempty"`
-	CostPerUser   int      `json:"cost_per_user,omitempty"`
+	ID            int      `json:"id,omitzero"`
+	Token         int      `json:"token,omitzero"`
+	TeamName      string   `json:"team_name,omitzero"`
+	Scope         []string `json:"scope,omitzero"`
+	Email         *string  `json:"email,omitzero"`
+	StripeID      *string  `json:"stripe_id,omitzero"`
+	Active        bool     `json:"active,omitzero"`
+	FreeTeammates int      `json:"free_teammates,omitzero"`
+	CostPerUser   int      `json:"cost_per_user,omitzero"`
 }

@@ -4,6 +4,6 @@ package pogo
 
 // Background is a row in the "backgrounds" table
 type Background struct {
-	ID           int    `json:"id,omitempty"`
-	BackgroundID string `json:"background_id,omitempty"`
+	ID           int    `json:"id,omitzero"`
+	BackgroundID string `json:"background_id,omitzero"`
 }

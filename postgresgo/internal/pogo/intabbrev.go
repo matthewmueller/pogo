@@ -4,6 +4,6 @@ package pogo
 
 // Intabbrev is a row in the "intabbrev" table
 type Intabbrev struct {
-	ID int `json:"id,omitempty"`
-	N  int `json:"n,omitempty"`
+	ID int `json:"id,omitzero"`
+	N  int `json:"n,omitzero"`
 }

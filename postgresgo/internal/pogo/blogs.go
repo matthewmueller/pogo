@@ -4,5 +4,5 @@ package pogo
 
 // Blog is a row in the "blogs" table
 type Blog struct {
-	Name string `json:"name,omitempty"`
+	Name string `json:"name,omitzero"`
 }

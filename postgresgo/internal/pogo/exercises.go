@@ -4,6 +4,6 @@ package pogo
 
 // Exercise is a row in the "exercises" table
 type Exercise struct {
-	ID       int     `json:"id,omitempty"`
-	Distance float64 `json:"distance,omitempty"`
+	ID       int     `json:"id,omitzero"`
+	Distance float64 `json:"distance,omitzero"`
 }

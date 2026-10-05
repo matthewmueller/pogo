@@ -8,7 +8,7 @@ import (
 
 // Post is a row in the "posts" table
 type Post struct {
-	ID        int        `json:"id,omitempty"`
-	StandupID int        `json:"standup_id,omitempty"`
-	CreatedAt *time.Time `json:"created_at,omitempty"`
+	ID        int        `json:"id,omitzero"`
+	StandupID int        `json:"standup_id,omitzero"`
+	CreatedAt *time.Time `json:"created_at,omitzero"`
 }

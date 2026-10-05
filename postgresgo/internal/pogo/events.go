@@ -8,6 +8,6 @@ import (
 
 // Event is a row in the "events" table
 type Event struct {
-	ID   int        `json:"id,omitempty"`
-	Time *time.Time `json:"time,omitempty"`
+	ID   int        `json:"id,omitzero"`
+	Time *time.Time `json:"time,omitzero"`
 }

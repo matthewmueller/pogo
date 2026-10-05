@@ -8,14 +8,14 @@ import (
 
 // Ranking is a row in the "rankings" table
 type Ranking struct {
-	ID            int64     `json:"id,omitempty"`
-	Host          *int64    `json:"host,omitempty"`
-	HarmonicRank  int64     `json:"harmonic_rank,omitempty"`
-	HarmonicValue float64   `json:"harmonic_value,omitempty"`
-	PagerankRank  int64     `json:"pagerank_rank,omitempty"`
-	PagerankValue float64   `json:"pagerank_value,omitempty"`
-	CrawledAt     time.Time `json:"crawled_at,omitempty"`
-	CreatedAt     time.Time `json:"created_at,omitempty"`
-	UpdatedAt     time.Time `json:"updated_at,omitempty"`
-	CrawlKey      *string   `json:"crawl_key,omitempty"`
+	ID            int64     `json:"id,omitzero"`
+	Host          *int64    `json:"host,omitzero"`
+	HarmonicRank  int64     `json:"harmonic_rank,omitzero"`
+	HarmonicValue float64   `json:"harmonic_value,omitzero"`
+	PagerankRank  int64     `json:"pagerank_rank,omitzero"`
+	PagerankValue float64   `json:"pagerank_value,omitzero"`
+	CrawledAt     time.Time `json:"crawled_at,omitzero"`
+	CreatedAt     time.Time `json:"created_at,omitzero"`
+	UpdatedAt     time.Time `json:"updated_at,omitzero"`
+	CrawlKey      *string   `json:"crawl_key,omitzero"`
 }

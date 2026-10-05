@@ -4,5 +4,5 @@ package pogo
 
 // FrameGoto is a row in the "frame_gotos" table
 type FrameGoto struct {
-	ID int `json:"id,omitempty"`
+	ID int `json:"id,omitzero"`
 }

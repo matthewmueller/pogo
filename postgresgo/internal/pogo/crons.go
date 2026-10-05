@@ -4,7 +4,7 @@ package pogo
 
 // Cron is a row in the "crons" table
 type Cron struct {
-	ID        int     `json:"id,omitempty"`
-	Job       string  `json:"job,omitempty"`
-	Frequency *string `json:"frequency,omitempty"`
+	ID        int     `json:"id,omitzero"`
+	Job       string  `json:"job,omitzero"`
+	Frequency *string `json:"frequency,omitzero"`
 }

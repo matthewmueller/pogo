@@ -8,9 +8,9 @@ import (
 
 // Convo is a row in the "convos" table
 type Convo struct {
-	User   string          `json:"user,omitempty"`
-	Intent *string         `json:"intent,omitempty"`
-	Slot   *string         `json:"slot,omitempty"`
-	State  json.RawMessage `json:"state,omitempty"`
-	TTL    *int            `json:"ttl,omitempty"`
+	User   string          `json:"user,omitzero"`
+	Intent *string         `json:"intent,omitzero"`
+	Slot   *string         `json:"slot,omitzero"`
+	State  json.RawMessage `json:"state,omitzero"`
+	TTL    *int            `json:"ttl,omitzero"`
 }

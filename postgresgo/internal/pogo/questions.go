@@ -4,8 +4,8 @@ package pogo
 
 // Question is a row in the "questions" table
 type Question struct {
-	ID        int    `json:"id,omitempty"`
-	StandupID int    `json:"standup_id,omitempty"`
-	Order     int    `json:"order,omitempty"`
-	Question  string `json:"question,omitempty"`
+	ID        int    `json:"id,omitzero"`
+	StandupID int    `json:"standup_id,omitzero"`
+	Order     int    `json:"order,omitzero"`
+	Question  string `json:"question,omitzero"`
 }

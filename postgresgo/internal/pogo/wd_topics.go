@@ -4,6 +4,6 @@ package pogo
 
 // WdTopic is a row in the "wd_topics" table
 type WdTopic struct {
-	ID      string   `json:"id,omitempty"`
-	Aliases []string `json:"aliases,omitempty"`
+	ID      string   `json:"id,omitzero"`
+	Aliases []string `json:"aliases,omitzero"`
 }

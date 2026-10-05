@@ -4,9 +4,9 @@ package pogo
 
 // Variable is a row in the "variables" table
 type Variable struct {
-	Name  string `json:"name,omitempty"`
-	Key   string `json:"key,omitempty"`
-	Value string `json:"value,omitempty"`
-	Email string `json:"email,omitempty"`
-	Count int    `json:"count,omitempty"`
+	Name  string `json:"name,omitzero"`
+	Key   string `json:"key,omitzero"`
+	Value string `json:"value,omitzero"`
+	Email string `json:"email,omitzero"`
+	Count int    `json:"count,omitzero"`
 }

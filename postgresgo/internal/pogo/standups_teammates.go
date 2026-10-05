@@ -4,10 +4,10 @@ package pogo
 
 // StandupTeammate is a row in the "standups_teammates" table
 type StandupTeammate struct {
-	ID         int                   `json:"id,omitempty"`
-	StandupID  int                   `json:"standup_id,omitempty"`
-	TeammateID int                   `json:"teammate_id,omitempty"`
-	Status     StandupTeammateStatus `json:"status,omitempty"`
-	Time       string                `json:"time,omitempty"`
-	Owner      bool                  `json:"owner,omitempty"`
+	ID         int                   `json:"id,omitzero"`
+	StandupID  int                   `json:"standup_id,omitzero"`
+	TeammateID int                   `json:"teammate_id,omitzero"`
+	Status     StandupTeammateStatus `json:"status,omitzero"`
+	Time       string                `json:"time,omitzero"`
+	Owner      bool                  `json:"owner,omitzero"`
 }

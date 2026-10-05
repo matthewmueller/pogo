@@ -4,13 +4,13 @@ package pogo
 
 // Teammate is a row in the "teammates" table
 type Teammate struct {
-	ID        int     `json:"id,omitempty"`
-	TeamID    int     `json:"team_id,omitempty"`
-	SlackID   string  `json:"slack_id,omitempty"`
-	Username  string  `json:"username,omitempty"`
-	FirstName *string `json:"first_name,omitempty"`
-	LastName  *string `json:"last_name,omitempty"`
-	Email     *string `json:"email,omitempty"`
-	Avatar    *string `json:"avatar,omitempty"`
-	Timezone  string  `json:"timezone,omitempty"`
+	ID        int     `json:"id,omitzero"`
+	TeamID    int     `json:"team_id,omitzero"`
+	SlackID   string  `json:"slack_id,omitzero"`
+	Username  string  `json:"username,omitzero"`
+	FirstName *string `json:"first_name,omitzero"`
+	LastName  *string `json:"last_name,omitzero"`
+	Email     *string `json:"email,omitzero"`
+	Avatar    *string `json:"avatar,omitzero"`
+	Timezone  string  `json:"timezone,omitzero"`
 }

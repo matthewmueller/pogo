@@ -4,7 +4,7 @@ package pogo
 
 // Session is a row in the "sessions" table
 type Session struct {
-	ID     string `json:"id,omitempty"`
-	Data   []byte `json:"data,omitempty"`
-	Expiry int64  `json:"expiry,omitempty"`
+	ID     string `json:"id,omitzero"`
+	Data   []byte `json:"data,omitzero"`
+	Expiry int64  `json:"expiry,omitzero"`
 }

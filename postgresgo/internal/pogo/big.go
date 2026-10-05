@@ -4,6 +4,6 @@ package pogo
 
 // Big is a row in the "big" table
 type Big struct {
-	ID    int   `json:"id,omitempty"`
-	Large int64 `json:"large,omitempty"`
+	ID    int   `json:"id,omitzero"`
+	Large int64 `json:"large,omitzero"`
 }

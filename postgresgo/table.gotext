@@ -14,6 +14,6 @@ import (
 // {{ $.Table.Pascal }} is a row in the {{ $.Table.SQLName }} table
 type {{ $.Table.Pascal }} struct {
 	{{- range $column := $.Table.Columns }}
-	{{ $column.Pascal }} {{ $column.Type }} `json:"{{ $column.JSON }},omitempty"`
+	{{ $column.Pascal }} {{ $column.Type }} `json:"{{ $column.JSON }},omitzero"`
 	{{- end }}
 }

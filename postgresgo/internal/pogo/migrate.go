@@ -4,5 +4,5 @@ package pogo
 
 // Migrate is a row in the "migrate" table
 type Migrate struct {
-	Version int64 `json:"version,omitempty"`
+	Version int64 `json:"version,omitzero"`
 }
