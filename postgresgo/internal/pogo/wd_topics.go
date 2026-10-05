@@ -54,6 +54,14 @@ func (WdTopicsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *WdTopicsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // WdTopicsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "wd_topics" table
 type WdTopicsCondition = condition[WdTopicsTable]
 
@@ -274,17 +282,17 @@ func (t WdTopicsTable) CreateMany(ctx context.Context, db DB, inputs ...*WdTopic
 	if len(inputs) == 0 {
 		return []*WdTopic{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"wd_topics"`, t.columns(), values, set)
-	rows, err := query[WdTopic](ctx, db, sql, params...)
+	sql, params := insert(`"wd_topics"`, t.columns(), rows)
+	sql += ` RETURNING "id", "aliases"`
+	results, err := query[WdTopic](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create wdTopic: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "wd_topics" table that matches the conditions
@@ -312,7 +320,11 @@ func (t WdTopicsTable) UpdateMany(ctx context.Context, db DB, input *WdTopicsInp
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
 	}
-	sql, params, err := update(`"wd_topics"`, t.columns(), input.values[:], input.set[:], clauses.target(`"wd_topics"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	sql, params, err := update(`"wd_topics"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
 	}
@@ -329,7 +341,11 @@ func (t WdTopicsTable) DeleteMany(ctx context.Context, db DB, conds ...WdTopicsC
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
 	}
-	sql := `DELETE FROM "wd_topics"` + clauses.target(`"wd_topics"`) + ` RETURNING "id", "aliases"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+	}
+	sql := `DELETE FROM "wd_topics"` + where + ` RETURNING "id", "aliases"`
 	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
@@ -348,20 +364,15 @@ func (WdTopicsTable) one(rows []*WdTopic, err error) (*WdTopic, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "wd_topics" table or updates the row that
-// conflicts on the columns
-func (t WdTopicsTable) upsert(ctx context.Context, db DB, input *WdTopicsInput, conflict ...string) (*WdTopic, error) {
-	sql, params := insert(`"wd_topics"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "wd_topics" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t WdTopicsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *WdTopicsInput) (*WdTopic, error) {
+	sql, params := upsert(`"wd_topics"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[WdTopic](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert wdTopic: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "wd_topics" table or updates the row with the same "id"
-func (t WdTopicsTable) Upsert(ctx context.Context, db DB, input *WdTopicsInput) (*WdTopic, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "wd_topics" table by "id"
@@ -379,8 +390,25 @@ func (t WdTopicsTable) DeleteByID(ctx context.Context, db DB, id string) (*WdTop
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "wd_topics" table or updates the row with the same "id"
+// UpsertByID creates a row in the "wd_topics" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t WdTopicsTable) UpsertByID(ctx context.Context, db DB, id string, input *WdTopicsInput) (*WdTopic, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "wd_topics" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t WdTopicsTable) UpsertWithByID(ctx context.Context, db DB, id string, create, update *WdTopicsInput) (*WdTopic, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "wd_topics" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t WdTopicsTable) FindOrCreateByID(ctx context.Context, db DB, id string, create *WdTopicsInput) (*WdTopic, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

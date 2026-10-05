@@ -130,6 +130,14 @@ func (InputsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *InputsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // InputsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "inputs" table
 type InputsCondition = condition[InputsTable]
 
@@ -1118,17 +1126,17 @@ func (t InputsTable) CreateMany(ctx context.Context, db DB, inputs ...*InputsInp
 	if len(inputs) == 0 {
 		return []*Input{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"inputs"`, t.columns(), values, set)
-	rows, err := query[Input](ctx, db, sql, params...)
+	sql, params := insert(`"inputs"`, t.columns(), rows)
+	sql += ` RETURNING "id", "in", "columns", "values", "set", "row", "value"`
+	results, err := query[Input](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create input: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "inputs" table that matches the conditions
@@ -1156,7 +1164,11 @@ func (t InputsTable) UpdateMany(ctx context.Context, db DB, input *InputsInput, 
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
 	}
-	sql, params, err := update(`"inputs"`, t.columns(), input.values[:], input.set[:], clauses.target(`"inputs"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
+	}
+	sql, params, err := update(`"inputs"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
 	}
@@ -1173,7 +1185,11 @@ func (t InputsTable) DeleteMany(ctx context.Context, db DB, conds ...InputsCondi
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
 	}
-	sql := `DELETE FROM "inputs"` + clauses.target(`"inputs"`) + ` RETURNING "id", "in", "columns", "values", "set", "row", "value"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
+	}
+	sql := `DELETE FROM "inputs"` + where + ` RETURNING "id", "in", "columns", "values", "set", "row", "value"`
 	rows, err := query[Input](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
@@ -1192,20 +1208,15 @@ func (InputsTable) one(rows []*Input, err error) (*Input, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "inputs" table or updates the row that
-// conflicts on the columns
-func (t InputsTable) upsert(ctx context.Context, db DB, input *InputsInput, conflict ...string) (*Input, error) {
-	sql, params := insert(`"inputs"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "inputs" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t InputsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *InputsInput) (*Input, error) {
+	sql, params := upsert(`"inputs"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Input](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "inputs" table or updates the row with the same "id"
-func (t InputsTable) Upsert(ctx context.Context, db DB, input *InputsInput) (*Input, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "inputs" table by "id"
@@ -1223,8 +1234,25 @@ func (t InputsTable) DeleteByID(ctx context.Context, db DB, id int) (*Input, err
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "inputs" table or updates the row with the same "id"
+// UpsertByID creates a row in the "inputs" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t InputsTable) UpsertByID(ctx context.Context, db DB, id int, input *InputsInput) (*Input, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "inputs" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t InputsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *InputsInput) (*Input, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "inputs" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t InputsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *InputsInput) (*Input, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

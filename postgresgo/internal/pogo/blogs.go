@@ -46,6 +46,14 @@ func (BlogsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *BlogsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // BlogsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "blogs" table
 type BlogsCondition = condition[BlogsTable]
 
@@ -212,17 +220,17 @@ func (t BlogsTable) CreateMany(ctx context.Context, db DB, inputs ...*BlogsInput
 	if len(inputs) == 0 {
 		return []*Blog{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"blogs"`, t.columns(), values, set)
-	rows, err := query[Blog](ctx, db, sql, params...)
+	sql, params := insert(`"blogs"`, t.columns(), rows)
+	sql += ` RETURNING "name"`
+	results, err := query[Blog](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create blog: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "blogs" table that matches the conditions
@@ -250,7 +258,11 @@ func (t BlogsTable) UpdateMany(ctx context.Context, db DB, input *BlogsInput, co
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
 	}
-	sql, params, err := update(`"blogs"`, t.columns(), input.values[:], input.set[:], clauses.target(`"blogs"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
+	}
+	sql, params, err := update(`"blogs"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
 	}
@@ -267,7 +279,11 @@ func (t BlogsTable) DeleteMany(ctx context.Context, db DB, conds ...BlogsConditi
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
 	}
-	sql := `DELETE FROM "blogs"` + clauses.target(`"blogs"`) + ` RETURNING "name"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
+	}
+	sql := `DELETE FROM "blogs"` + where + ` RETURNING "name"`
 	rows, err := query[Blog](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
@@ -286,10 +302,10 @@ func (BlogsTable) one(rows []*Blog, err error) (*Blog, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "blogs" table or updates the row that
-// conflicts on the columns
-func (t BlogsTable) upsert(ctx context.Context, db DB, input *BlogsInput, conflict ...string) (*Blog, error) {
-	sql, params := insert(`"blogs"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "blogs" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t BlogsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *BlogsInput) (*Blog, error) {
+	sql, params := upsert(`"blogs"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Blog](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert blog: %w", err)

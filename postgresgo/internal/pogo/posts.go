@@ -69,6 +69,14 @@ func (PostsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *PostsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // PostsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "posts" table
 type PostsCondition = condition[PostsTable]
 
@@ -363,17 +371,17 @@ func (t PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput
 	if len(inputs) == 0 {
 		return []*Post{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"posts"`, t.columns(), values, set)
-	rows, err := query[Post](ctx, db, sql, params...)
+	sql, params := insert(`"posts"`, t.columns(), rows)
+	sql += ` RETURNING "id", "standup_id", "created_at"`
+	results, err := query[Post](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create post: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "posts" table that matches the conditions
@@ -401,7 +409,11 @@ func (t PostsTable) UpdateMany(ctx context.Context, db DB, input *PostsInput, co
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
 	}
-	sql, params, err := update(`"posts"`, t.columns(), input.values[:], input.set[:], clauses.target(`"posts"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	sql, params, err := update(`"posts"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
 	}
@@ -418,7 +430,11 @@ func (t PostsTable) DeleteMany(ctx context.Context, db DB, conds ...PostsConditi
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
 	}
-	sql := `DELETE FROM "posts"` + clauses.target(`"posts"`) + ` RETURNING "id", "standup_id", "created_at"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+	}
+	sql := `DELETE FROM "posts"` + where + ` RETURNING "id", "standup_id", "created_at"`
 	rows, err := query[Post](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
@@ -437,20 +453,15 @@ func (PostsTable) one(rows []*Post, err error) (*Post, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "posts" table or updates the row that
-// conflicts on the columns
-func (t PostsTable) upsert(ctx context.Context, db DB, input *PostsInput, conflict ...string) (*Post, error) {
-	sql, params := insert(`"posts"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "posts" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t PostsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *PostsInput) (*Post, error) {
+	sql, params := upsert(`"posts"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Post](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert post: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "posts" table or updates the row with the same "id"
-func (t PostsTable) Upsert(ctx context.Context, db DB, input *PostsInput) (*Post, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "posts" table by "id"
@@ -468,8 +479,25 @@ func (t PostsTable) DeleteByID(ctx context.Context, db DB, id int) (*Post, error
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "posts" table or updates the row with the same "id"
+// UpsertByID creates a row in the "posts" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t PostsTable) UpsertByID(ctx context.Context, db DB, id int, input *PostsInput) (*Post, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "posts" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t PostsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *PostsInput) (*Post, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "posts" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t PostsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *PostsInput) (*Post, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

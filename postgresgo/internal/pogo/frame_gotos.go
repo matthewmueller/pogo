@@ -46,6 +46,14 @@ func (FrameGotosTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *FrameGotosInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // FrameGotosCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "frame_gotos" table
 type FrameGotosCondition = condition[FrameGotosTable]
 
@@ -170,17 +178,17 @@ func (t FrameGotosTable) CreateMany(ctx context.Context, db DB, inputs ...*Frame
 	if len(inputs) == 0 {
 		return []*FrameGoto{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"frame_gotos"`, t.columns(), values, set)
-	rows, err := query[FrameGoto](ctx, db, sql, params...)
+	sql, params := insert(`"frame_gotos"`, t.columns(), rows)
+	sql += ` RETURNING "id"`
+	results, err := query[FrameGoto](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create frameGoto: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "frame_gotos" table that matches the conditions
@@ -208,7 +216,11 @@ func (t FrameGotosTable) UpdateMany(ctx context.Context, db DB, input *FrameGoto
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update frameGoto: %w", err)
 	}
-	sql, params, err := update(`"frame_gotos"`, t.columns(), input.values[:], input.set[:], clauses.target(`"frame_gotos"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update frameGoto: %w", err)
+	}
+	sql, params, err := update(`"frame_gotos"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update frameGoto: %w", err)
 	}
@@ -225,7 +237,11 @@ func (t FrameGotosTable) DeleteMany(ctx context.Context, db DB, conds ...FrameGo
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete frameGoto: %w", err)
 	}
-	sql := `DELETE FROM "frame_gotos"` + clauses.target(`"frame_gotos"`) + ` RETURNING "id"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete frameGoto: %w", err)
+	}
+	sql := `DELETE FROM "frame_gotos"` + where + ` RETURNING "id"`
 	rows, err := query[FrameGoto](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete frameGoto: %w", err)
@@ -244,20 +260,15 @@ func (FrameGotosTable) one(rows []*FrameGoto, err error) (*FrameGoto, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "frame_gotos" table or updates the row that
-// conflicts on the columns
-func (t FrameGotosTable) upsert(ctx context.Context, db DB, input *FrameGotosInput, conflict ...string) (*FrameGoto, error) {
-	sql, params := insert(`"frame_gotos"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "frame_gotos" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t FrameGotosTable) upsert(ctx context.Context, db DB, conflict []string, create, update *FrameGotosInput) (*FrameGoto, error) {
+	sql, params := upsert(`"frame_gotos"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[FrameGoto](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert frameGoto: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "frame_gotos" table or updates the row with the same "id"
-func (t FrameGotosTable) Upsert(ctx context.Context, db DB, input *FrameGotosInput) (*FrameGoto, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "frame_gotos" table by "id"
@@ -275,8 +286,25 @@ func (t FrameGotosTable) DeleteByID(ctx context.Context, db DB, id int) (*FrameG
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "frame_gotos" table or updates the row with the same "id"
+// UpsertByID creates a row in the "frame_gotos" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t FrameGotosTable) UpsertByID(ctx context.Context, db DB, id int, input *FrameGotosInput) (*FrameGoto, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "frame_gotos" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t FrameGotosTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *FrameGotosInput) (*FrameGoto, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "frame_gotos" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t FrameGotosTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *FrameGotosInput) (*FrameGoto, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

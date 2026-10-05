@@ -54,6 +54,14 @@ func (OrdersTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *OrdersInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // OrdersCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "orders" table
 type OrdersCondition = condition[OrdersTable]
 
@@ -246,17 +254,17 @@ func (t OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInp
 	if len(inputs) == 0 {
 		return []*Order{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"orders"`, t.columns(), values, set)
-	rows, err := query[Order](ctx, db, sql, params...)
+	sql, params := insert(`"orders"`, t.columns(), rows)
+	sql += ` RETURNING "id", "n"`
+	results, err := query[Order](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create order: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "orders" table that matches the conditions
@@ -284,7 +292,11 @@ func (t OrdersTable) UpdateMany(ctx context.Context, db DB, input *OrdersInput, 
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
 	}
-	sql, params, err := update(`"orders"`, t.columns(), input.values[:], input.set[:], clauses.target(`"orders"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	sql, params, err := update(`"orders"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
 	}
@@ -301,7 +313,11 @@ func (t OrdersTable) DeleteMany(ctx context.Context, db DB, conds ...OrdersCondi
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
 	}
-	sql := `DELETE FROM "orders"` + clauses.target(`"orders"`) + ` RETURNING "id", "n"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+	}
+	sql := `DELETE FROM "orders"` + where + ` RETURNING "id", "n"`
 	rows, err := query[Order](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
@@ -320,20 +336,15 @@ func (OrdersTable) one(rows []*Order, err error) (*Order, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "orders" table or updates the row that
-// conflicts on the columns
-func (t OrdersTable) upsert(ctx context.Context, db DB, input *OrdersInput, conflict ...string) (*Order, error) {
-	sql, params := insert(`"orders"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "orders" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t OrdersTable) upsert(ctx context.Context, db DB, conflict []string, create, update *OrdersInput) (*Order, error) {
+	sql, params := upsert(`"orders"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Order](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "orders" table or updates the row with the same "id"
-func (t OrdersTable) Upsert(ctx context.Context, db DB, input *OrdersInput) (*Order, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "orders" table by "id"
@@ -351,8 +362,25 @@ func (t OrdersTable) DeleteByID(ctx context.Context, db DB, id int) (*Order, err
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "orders" table or updates the row with the same "id"
+// UpsertByID creates a row in the "orders" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t OrdersTable) UpsertByID(ctx context.Context, db DB, id int, input *OrdersInput) (*Order, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "orders" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t OrdersTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *OrdersInput) (*Order, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "orders" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t OrdersTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *OrdersInput) (*Order, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

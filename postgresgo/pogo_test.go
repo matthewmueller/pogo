@@ -519,12 +519,12 @@ func TestUpsert(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "crons")
 	// creates
-	cron, err := pogo.Crons.Upsert(t.Context(), db, pogo.Crons.New().ID(1).Job("standup").Frequency("daily"))
+	cron, err := pogo.Crons.UpsertByID(t.Context(), db, 1, pogo.Crons.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
 	is.Equal(cron.Job, "standup")
 	is.Equal(db.queries, []string{`INSERT INTO "crons" ("id", "job", "frequency") VALUES ($1, $2, $3) ON CONFLICT ("id") DO UPDATE SET "id" = excluded."id", "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`})
 	// updates
-	cron, err = pogo.Crons.Upsert(t.Context(), db, pogo.Crons.New().ID(1).Job("report"))
+	cron, err = pogo.Crons.UpsertByID(t.Context(), db, 1, pogo.Crons.New().Job("report"))
 	is.NoErr(err)
 	is.Equal(cron.Job, "report")
 	is.Equal(*cron.Frequency, "daily")
@@ -586,32 +586,21 @@ func TestLimit(t *testing.T) {
 	is.Equal(team.TeamName, "jill")
 }
 
-func TestUpdateManyLimit(t *testing.T) {
+func TestUpdateDeleteLimit(t *testing.T) {
 	is := is.New(t)
+	ctx := t.Context()
 	db := connect(t, "teams")
 	createTeams(t, db)
-	teams, err := pogo.Teams.UpdateMany(t.Context(), db, pogo.Teams.New().CostPerUser(5),
-		pogo.Teams.Order().TokenAsc(),
-		pogo.Teams.Limit(2),
-	)
+	// UPDATE and DELETE don't support ORDER BY, LIMIT or OFFSET
+	_, err := pogo.Teams.UpdateMany(ctx, db, pogo.Teams.New().CostPerUser(5), pogo.Teams.Order().TokenAsc(), pogo.Teams.Limit(2))
+	is.Equal(err.Error(), "pogo: unable to update team: ORDER BY, LIMIT and OFFSET aren't supported")
+	_, err = pogo.Teams.DeleteMany(ctx, db, pogo.Teams.Offset(1))
+	is.Equal(err.Error(), "pogo: unable to delete team: ORDER BY, LIMIT and OFFSET aren't supported")
+	// nothing ran
+	is.Equal(len(db.queries), 0)
+	teams, err := pogo.Teams.FindMany(ctx, db, pogo.Teams.Where().CostPerUser(5))
 	is.NoErr(err)
-	is.Equal(len(teams), 2)
-	teams, err = pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Where().CostPerUser(5), pogo.Teams.Order().TokenAsc())
-	is.NoErr(err)
-	is.Equal(names(teams), []string{"jack", "jill"})
-}
-
-func TestDeleteManyLimit(t *testing.T) {
-	is := is.New(t)
-	db := connect(t, "teams")
-	createTeams(t, db)
-	teams, err := pogo.Teams.DeleteMany(t.Context(), db, pogo.Teams.Where().TokenGt(0), pogo.Teams.Order().TokenDesc(), pogo.Teams.Limit(2))
-	is.NoErr(err)
-	is.Equal(len(teams), 2)
-	is.Equal(db.queries, []string{`DELETE FROM "teams" WHERE ctid IN (SELECT ctid FROM "teams" WHERE "token" > $1 ORDER BY "token" DESC LIMIT $2 FOR UPDATE) RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
-	remaining, err := pogo.Teams.FindMany(t.Context(), db)
-	is.NoErr(err)
-	is.Equal(names(remaining), []string{"jack"})
+	is.Equal(len(teams), 0)
 }
 
 // conditions from another table don't compile
@@ -661,4 +650,65 @@ func TestOrderNulls(t *testing.T) {
 	teams, err = pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Order().EmailDescNullsLast().TokenAsc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jill", "jack", "john"})
+}
+
+func TestUpsertWith(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "hosts", "crons")
+	created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	updated := created.Add(time.Hour)
+	// creates
+	host, err := pogo.Hosts.UpsertWithByName(ctx, db, "example.com",
+		pogo.Hosts.New().CreatedAt(created).UpdatedAt(created),
+		pogo.Hosts.New().UpdatedAt(created),
+	)
+	is.NoErr(err)
+	is.True(host.CreatedAt.Equal(created))
+	// updates only updated_at
+	db.queries = nil
+	host, err = pogo.Hosts.UpsertWithByName(ctx, db, "example.com",
+		pogo.Hosts.New().CreatedAt(updated).UpdatedAt(updated),
+		pogo.Hosts.New().UpdatedAt(updated),
+	)
+	is.NoErr(err)
+	is.True(host.CreatedAt.Equal(created))
+	is.True(host.UpdatedAt.Equal(updated))
+	is.Equal(db.queries, []string{`INSERT INTO "hosts" ("name", "created_at", "updated_at") VALUES ($1, $2, $3) ON CONFLICT ("name") DO UPDATE SET "updated_at" = $4 RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`})
+	// primary key
+	_, err = pogo.Crons.Create(ctx, db, pogo.Crons.New().ID(1).Job("standup").Frequency("daily"))
+	is.NoErr(err)
+	cron, err := pogo.Crons.UpsertWithByID(ctx, db, 1, pogo.Crons.New().Job("report"), pogo.Crons.New().Frequency("weekly"))
+	is.NoErr(err)
+	is.Equal(cron.Job, "standup")
+	is.Equal(*cron.Frequency, "weekly")
+}
+
+func TestFindOrCreate(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "crons", "variables")
+	// creates
+	cron, err := pogo.Crons.FindOrCreateByJob(ctx, db, "standup", pogo.Crons.New().Frequency("daily"))
+	is.NoErr(err)
+	is.Equal(*cron.Frequency, "daily")
+	// finds the existing row without changing it
+	db.queries = nil
+	found, err := pogo.Crons.FindOrCreateByJob(ctx, db, "standup", pogo.Crons.New().Frequency("weekly"))
+	is.NoErr(err)
+	is.Equal(found.ID, cron.ID)
+	is.Equal(*found.Frequency, "daily")
+	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job" RETURNING "id", "job", "frequency"`})
+	// an empty update is the same
+	found, err = pogo.Crons.UpsertWithByJob(ctx, db, "standup", pogo.Crons.New().Frequency("weekly"), pogo.Crons.New())
+	is.NoErr(err)
+	is.Equal(*found.Frequency, "daily")
+	// composite primary key
+	variable, err := pogo.Variables.FindOrCreateByNameAndKey(ctx, db, "app", "port", pogo.Variables.New().Value("3000").Email("a@example.com").Count(1))
+	is.NoErr(err)
+	is.Equal(variable.Value, "3000")
+	variable, err = pogo.Variables.FindOrCreateByNameAndKey(ctx, db, "app", "port", pogo.Variables.New().Value("4000").Email("b@example.com").Count(2))
+	is.NoErr(err)
+	is.Equal(variable.Value, "3000")
+	is.Equal(variable.Count, 1)
 }

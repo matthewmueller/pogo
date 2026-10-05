@@ -68,6 +68,14 @@ func (CronsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *CronsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // CronsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "crons" table
 type CronsCondition = condition[CronsTable]
 
@@ -446,17 +454,17 @@ func (t CronsTable) CreateMany(ctx context.Context, db DB, inputs ...*CronsInput
 	if len(inputs) == 0 {
 		return []*Cron{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"crons"`, t.columns(), values, set)
-	rows, err := query[Cron](ctx, db, sql, params...)
+	sql, params := insert(`"crons"`, t.columns(), rows)
+	sql += ` RETURNING "id", "job", "frequency"`
+	results, err := query[Cron](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create cron: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "crons" table that matches the conditions
@@ -484,7 +492,11 @@ func (t CronsTable) UpdateMany(ctx context.Context, db DB, input *CronsInput, co
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
 	}
-	sql, params, err := update(`"crons"`, t.columns(), input.values[:], input.set[:], clauses.target(`"crons"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
+	}
+	sql, params, err := update(`"crons"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
 	}
@@ -501,7 +513,11 @@ func (t CronsTable) DeleteMany(ctx context.Context, db DB, conds ...CronsConditi
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
 	}
-	sql := `DELETE FROM "crons"` + clauses.target(`"crons"`) + ` RETURNING "id", "job", "frequency"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
+	}
+	sql := `DELETE FROM "crons"` + where + ` RETURNING "id", "job", "frequency"`
 	rows, err := query[Cron](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
@@ -520,20 +536,15 @@ func (CronsTable) one(rows []*Cron, err error) (*Cron, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "crons" table or updates the row that
-// conflicts on the columns
-func (t CronsTable) upsert(ctx context.Context, db DB, input *CronsInput, conflict ...string) (*Cron, error) {
-	sql, params := insert(`"crons"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "crons" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t CronsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *CronsInput) (*Cron, error) {
+	sql, params := upsert(`"crons"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Cron](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert cron: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "crons" table or updates the row with the same "id"
-func (t CronsTable) Upsert(ctx context.Context, db DB, input *CronsInput) (*Cron, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "crons" table by "id"
@@ -551,10 +562,27 @@ func (t CronsTable) DeleteByID(ctx context.Context, db DB, id int) (*Cron, error
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "crons" table or updates the row with the same "id"
+// UpsertByID creates a row in the "crons" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t CronsTable) UpsertByID(ctx context.Context, db DB, id int, input *CronsInput) (*Cron, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "crons" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t CronsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *CronsInput) (*Cron, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "crons" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t CronsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *CronsInput) (*Cron, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }
 
 // FindByJob finds the row in the "crons" table by "job"
@@ -572,8 +600,25 @@ func (t CronsTable) DeleteByJob(ctx context.Context, db DB, job string) (*Cron, 
 	return t.one(t.DeleteMany(ctx, db, t.Where().Job(job)))
 }
 
-// UpsertByJob creates a row in the "crons" table or updates the row with the same "job"
+// UpsertByJob creates a row in the "crons" table or, if a row with the same
+// "job" exists, updates it with the created columns
 func (t CronsTable) UpsertByJob(ctx context.Context, db DB, job string, input *CronsInput) (*Cron, error) {
 	in := *input
-	return t.upsert(ctx, db, in.Job(job), `"job"`)
+	return t.upsert(ctx, db, []string{`"job"`}, in.Job(job), nil)
+}
+
+// UpsertWithByJob creates a row in the "crons" table or, if a row with the
+// same "job" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t CronsTable) UpsertWithByJob(ctx context.Context, db DB, job string, create, update *CronsInput) (*Cron, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"job"`}, in.Job(job), update)
+}
+
+// FindOrCreateByJob returns the row in the "crons" table with the same
+// "job" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t CronsTable) FindOrCreateByJob(ctx context.Context, db DB, job string, create *CronsInput) (*Cron, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"job"`}, in.Job(job), t.New())
 }

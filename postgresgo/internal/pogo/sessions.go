@@ -62,6 +62,14 @@ func (SessionsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *SessionsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // SessionsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "sessions" table
 type SessionsCondition = condition[SessionsTable]
 
@@ -336,17 +344,17 @@ func (t SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*Session
 	if len(inputs) == 0 {
 		return []*Session{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"sessions"`, t.columns(), values, set)
-	rows, err := query[Session](ctx, db, sql, params...)
+	sql, params := insert(`"sessions"`, t.columns(), rows)
+	sql += ` RETURNING "id", "data", "expiry"`
+	results, err := query[Session](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create session: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "sessions" table that matches the conditions
@@ -374,7 +382,11 @@ func (t SessionsTable) UpdateMany(ctx context.Context, db DB, input *SessionsInp
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
 	}
-	sql, params, err := update(`"sessions"`, t.columns(), input.values[:], input.set[:], clauses.target(`"sessions"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	sql, params, err := update(`"sessions"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
 	}
@@ -391,7 +403,11 @@ func (t SessionsTable) DeleteMany(ctx context.Context, db DB, conds ...SessionsC
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
 	}
-	sql := `DELETE FROM "sessions"` + clauses.target(`"sessions"`) + ` RETURNING "id", "data", "expiry"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+	}
+	sql := `DELETE FROM "sessions"` + where + ` RETURNING "id", "data", "expiry"`
 	rows, err := query[Session](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
@@ -410,20 +426,15 @@ func (SessionsTable) one(rows []*Session, err error) (*Session, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "sessions" table or updates the row that
-// conflicts on the columns
-func (t SessionsTable) upsert(ctx context.Context, db DB, input *SessionsInput, conflict ...string) (*Session, error) {
-	sql, params := insert(`"sessions"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "sessions" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t SessionsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *SessionsInput) (*Session, error) {
+	sql, params := upsert(`"sessions"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Session](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "sessions" table or updates the row with the same "id"
-func (t SessionsTable) Upsert(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "sessions" table by "id"
@@ -441,8 +452,25 @@ func (t SessionsTable) DeleteByID(ctx context.Context, db DB, id string) (*Sessi
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "sessions" table or updates the row with the same "id"
+// UpsertByID creates a row in the "sessions" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t SessionsTable) UpsertByID(ctx context.Context, db DB, id string, input *SessionsInput) (*Session, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "sessions" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t SessionsTable) UpsertWithByID(ctx context.Context, db DB, id string, create, update *SessionsInput) (*Session, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "sessions" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t SessionsTable) FindOrCreateByID(ctx context.Context, db DB, id string, create *SessionsInput) (*Session, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

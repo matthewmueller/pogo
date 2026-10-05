@@ -269,11 +269,16 @@ func (k *Key) Where() string {
 
 // SQLNames are the quoted columns of the key (e.g. "team_id", "name")
 func (k *Key) SQLNames() string {
+	return strings.Join(k.SQLNameList(), ", ")
+}
+
+// SQLNameList is the list of quoted columns in the key
+func (k *Key) SQLNameList() []string {
 	names := make([]string, len(k.columns))
 	for i, column := range k.columns {
 		names[i] = strconv.Quote(column.Name)
 	}
-	return strings.Join(names, ", ")
+	return names
 }
 
 // param is the name of a key column's parameter, which can't shadow the other
@@ -281,7 +286,7 @@ func (k *Key) SQLNames() string {
 func param(column *pogo.Column) string {
 	name := gotext.Camel(column.Name)
 	switch name {
-	case "ctx", "db", "input", "in", "t":
+	case "ctx", "db", "input", "create", "update", "in", "t":
 		return name + "Value"
 	}
 	return name

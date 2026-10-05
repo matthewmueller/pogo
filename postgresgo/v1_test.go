@@ -149,12 +149,13 @@ func TestV1Teammates(t *testing.T) {
 	equalJSON(t, teammate, `{"id":2,"slack_id":"b","team_id":2,"timezone":"b","username":"b"}`)
 
 	db.reset(t, tables, twoTeams+twoTeammates)
-	teammate, err = pogo.Teammates.Upsert(ctx, db, pogo.Teammates.New().ID(2).TeamID(2).SlackID("b").Username("b").Timezone("b"))
+	teammate, err = pogo.Teammates.UpsertByID(ctx, db, 2, pogo.Teammates.New().TeamID(2).SlackID("b").Username("b").Timezone("b"))
 	is.NoErr(err)
 	equalJSON(t, teammate, `{"id":2,"slack_id":"b","team_id":2,"timezone":"b","username":"b"}`)
 
+	// v1's Upsert without the primary key created a row
 	db.reset(t, tables, twoTeams+twoTeammates)
-	teammate, err = pogo.Teammates.Upsert(ctx, db, pogo.Teammates.New().TeamID(2).SlackID("c").Username("c").Timezone("c"))
+	teammate, err = pogo.Teammates.UpsertBySlackID(ctx, db, "c", pogo.Teammates.New().TeamID(2).Username("c").Timezone("c"))
 	is.NoErr(err)
 	equalJSON(t, teammate, `{"id":3,"slack_id":"c","team_id":2,"timezone":"c","username":"c"}`)
 }
@@ -450,12 +451,12 @@ func TestV1Variables(t *testing.T) {
 	equalJSON(t, variable, `{"email":"d","key":"b","name":"a","value":"c"}`)
 
 	db.reset(t, tables, "")
-	variable, err = pogo.Variables.Upsert(ctx, db, pogo.Variables.New().Key("a").Name("b").Value("c").Email("d").Count(0))
+	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, "b", "a", pogo.Variables.New().Value("c").Email("d").Count(0))
 	is.NoErr(err)
 	equalJSON(t, variable, `{"email":"d","key":"a","name":"b","value":"c"}`)
 
 	db.reset(t, tables, "")
-	variable, err = pogo.Variables.Upsert(ctx, db, pogo.Variables.New().Key("a").Name("e").Value("c").Email("d").Count(0))
+	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, "e", "a", pogo.Variables.New().Value("c").Email("d").Count(0))
 	is.NoErr(err)
 	equalJSON(t, variable, `{"email":"d","key":"a","name":"e","value":"c"}`)
 

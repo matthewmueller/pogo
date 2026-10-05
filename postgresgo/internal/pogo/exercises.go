@@ -54,6 +54,14 @@ func (ExercisesTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *ExercisesInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // ExercisesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "exercises" table
 type ExercisesCondition = condition[ExercisesTable]
 
@@ -246,17 +254,17 @@ func (t ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*Exerci
 	if len(inputs) == 0 {
 		return []*Exercise{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"exercises"`, t.columns(), values, set)
-	rows, err := query[Exercise](ctx, db, sql, params...)
+	sql, params := insert(`"exercises"`, t.columns(), rows)
+	sql += ` RETURNING "id", "distance"`
+	results, err := query[Exercise](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create exercise: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "exercises" table that matches the conditions
@@ -284,7 +292,11 @@ func (t ExercisesTable) UpdateMany(ctx context.Context, db DB, input *ExercisesI
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
 	}
-	sql, params, err := update(`"exercises"`, t.columns(), input.values[:], input.set[:], clauses.target(`"exercises"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	sql, params, err := update(`"exercises"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
 	}
@@ -301,7 +313,11 @@ func (t ExercisesTable) DeleteMany(ctx context.Context, db DB, conds ...Exercise
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
 	}
-	sql := `DELETE FROM "exercises"` + clauses.target(`"exercises"`) + ` RETURNING "id", "distance"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+	}
+	sql := `DELETE FROM "exercises"` + where + ` RETURNING "id", "distance"`
 	rows, err := query[Exercise](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
@@ -320,20 +336,15 @@ func (ExercisesTable) one(rows []*Exercise, err error) (*Exercise, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "exercises" table or updates the row that
-// conflicts on the columns
-func (t ExercisesTable) upsert(ctx context.Context, db DB, input *ExercisesInput, conflict ...string) (*Exercise, error) {
-	sql, params := insert(`"exercises"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "exercises" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t ExercisesTable) upsert(ctx context.Context, db DB, conflict []string, create, update *ExercisesInput) (*Exercise, error) {
+	sql, params := upsert(`"exercises"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Exercise](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert exercise: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "exercises" table or updates the row with the same "id"
-func (t ExercisesTable) Upsert(ctx context.Context, db DB, input *ExercisesInput) (*Exercise, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "exercises" table by "id"
@@ -351,8 +362,25 @@ func (t ExercisesTable) DeleteByID(ctx context.Context, db DB, id int) (*Exercis
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "exercises" table or updates the row with the same "id"
+// UpsertByID creates a row in the "exercises" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t ExercisesTable) UpsertByID(ctx context.Context, db DB, id int, input *ExercisesInput) (*Exercise, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "exercises" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t ExercisesTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *ExercisesInput) (*Exercise, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "exercises" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t ExercisesTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *ExercisesInput) (*Exercise, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

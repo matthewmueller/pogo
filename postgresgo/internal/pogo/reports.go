@@ -92,6 +92,14 @@ func (ReportsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *ReportsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // ReportsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "reports" table
 type ReportsCondition = condition[ReportsTable]
 
@@ -562,17 +570,17 @@ func (t ReportsTable) CreateMany(ctx context.Context, db DB, inputs ...*ReportsI
 	if len(inputs) == 0 {
 		return []*Report{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"reports"`, t.columns(), values, set)
-	rows, err := query[Report](ctx, db, sql, params...)
+	sql, params := insert(`"reports"`, t.columns(), rows)
+	sql += ` RETURNING "id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`
+	results, err := query[Report](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create report: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "reports" table that matches the conditions
@@ -600,7 +608,11 @@ func (t ReportsTable) UpdateMany(ctx context.Context, db DB, input *ReportsInput
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update report: %w", err)
 	}
-	sql, params, err := update(`"reports"`, t.columns(), input.values[:], input.set[:], clauses.target(`"reports"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update report: %w", err)
+	}
+	sql, params, err := update(`"reports"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update report: %w", err)
 	}
@@ -617,7 +629,11 @@ func (t ReportsTable) DeleteMany(ctx context.Context, db DB, conds ...ReportsCon
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete report: %w", err)
 	}
-	sql := `DELETE FROM "reports"` + clauses.target(`"reports"`) + ` RETURNING "id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete report: %w", err)
+	}
+	sql := `DELETE FROM "reports"` + where + ` RETURNING "id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`
 	rows, err := query[Report](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete report: %w", err)
@@ -636,20 +652,15 @@ func (ReportsTable) one(rows []*Report, err error) (*Report, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "reports" table or updates the row that
-// conflicts on the columns
-func (t ReportsTable) upsert(ctx context.Context, db DB, input *ReportsInput, conflict ...string) (*Report, error) {
-	sql, params := insert(`"reports"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "reports" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t ReportsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *ReportsInput) (*Report, error) {
+	sql, params := upsert(`"reports"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Report](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert report: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "reports" table or updates the row with the same "id"
-func (t ReportsTable) Upsert(ctx context.Context, db DB, input *ReportsInput) (*Report, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "reports" table by "id"
@@ -667,10 +678,27 @@ func (t ReportsTable) DeleteByID(ctx context.Context, db DB, id int) (*Report, e
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "reports" table or updates the row with the same "id"
+// UpsertByID creates a row in the "reports" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t ReportsTable) UpsertByID(ctx context.Context, db DB, id int, input *ReportsInput) (*Report, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "reports" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t ReportsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *ReportsInput) (*Report, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "reports" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t ReportsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *ReportsInput) (*Report, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }
 
 // FindByTeammateIDAndPostID finds the row in the "reports" table by "teammate_id", "post_id"
@@ -688,8 +716,25 @@ func (t ReportsTable) DeleteByTeammateIDAndPostID(ctx context.Context, db DB, te
 	return t.one(t.DeleteMany(ctx, db, t.Where().TeammateID(teammateID).PostID(postID)))
 }
 
-// UpsertByTeammateIDAndPostID creates a row in the "reports" table or updates the row with the same "teammate_id", "post_id"
+// UpsertByTeammateIDAndPostID creates a row in the "reports" table or, if a row with the same
+// "teammate_id", "post_id" exists, updates it with the created columns
 func (t ReportsTable) UpsertByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, input *ReportsInput) (*Report, error) {
 	in := *input
-	return t.upsert(ctx, db, in.TeammateID(teammateID).PostID(postID), `"teammate_id", "post_id"`)
+	return t.upsert(ctx, db, []string{`"teammate_id"`, `"post_id"`}, in.TeammateID(teammateID).PostID(postID), nil)
+}
+
+// UpsertWithByTeammateIDAndPostID creates a row in the "reports" table or, if a row with the
+// same "teammate_id", "post_id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t ReportsTable) UpsertWithByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, create, update *ReportsInput) (*Report, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"teammate_id"`, `"post_id"`}, in.TeammateID(teammateID).PostID(postID), update)
+}
+
+// FindOrCreateByTeammateIDAndPostID returns the row in the "reports" table with the same
+// "teammate_id", "post_id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t ReportsTable) FindOrCreateByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, create *ReportsInput) (*Report, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"teammate_id"`, `"post_id"`}, in.TeammateID(teammateID).PostID(postID), t.New())
 }

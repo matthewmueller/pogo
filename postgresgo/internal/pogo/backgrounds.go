@@ -54,6 +54,14 @@ func (BackgroundsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *BackgroundsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // BackgroundsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "backgrounds" table
 type BackgroundsCondition = condition[BackgroundsTable]
 
@@ -288,17 +296,17 @@ func (t BackgroundsTable) CreateMany(ctx context.Context, db DB, inputs ...*Back
 	if len(inputs) == 0 {
 		return []*Background{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"backgrounds"`, t.columns(), values, set)
-	rows, err := query[Background](ctx, db, sql, params...)
+	sql, params := insert(`"backgrounds"`, t.columns(), rows)
+	sql += ` RETURNING "id", "background_id"`
+	results, err := query[Background](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create background: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "backgrounds" table that matches the conditions
@@ -326,7 +334,11 @@ func (t BackgroundsTable) UpdateMany(ctx context.Context, db DB, input *Backgrou
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
 	}
-	sql, params, err := update(`"backgrounds"`, t.columns(), input.values[:], input.set[:], clauses.target(`"backgrounds"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
+	}
+	sql, params, err := update(`"backgrounds"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
 	}
@@ -343,7 +355,11 @@ func (t BackgroundsTable) DeleteMany(ctx context.Context, db DB, conds ...Backgr
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
 	}
-	sql := `DELETE FROM "backgrounds"` + clauses.target(`"backgrounds"`) + ` RETURNING "id", "background_id"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
+	}
+	sql := `DELETE FROM "backgrounds"` + where + ` RETURNING "id", "background_id"`
 	rows, err := query[Background](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
@@ -362,20 +378,15 @@ func (BackgroundsTable) one(rows []*Background, err error) (*Background, error) 
 	return rows[0], nil
 }
 
-// upsert creates a row in the "backgrounds" table or updates the row that
-// conflicts on the columns
-func (t BackgroundsTable) upsert(ctx context.Context, db DB, input *BackgroundsInput, conflict ...string) (*Background, error) {
-	sql, params := insert(`"backgrounds"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "backgrounds" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t BackgroundsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *BackgroundsInput) (*Background, error) {
+	sql, params := upsert(`"backgrounds"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Background](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert background: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "backgrounds" table or updates the row with the same "id"
-func (t BackgroundsTable) Upsert(ctx context.Context, db DB, input *BackgroundsInput) (*Background, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "backgrounds" table by "id"
@@ -393,10 +404,27 @@ func (t BackgroundsTable) DeleteByID(ctx context.Context, db DB, id int) (*Backg
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "backgrounds" table or updates the row with the same "id"
+// UpsertByID creates a row in the "backgrounds" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t BackgroundsTable) UpsertByID(ctx context.Context, db DB, id int, input *BackgroundsInput) (*Background, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "backgrounds" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t BackgroundsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *BackgroundsInput) (*Background, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "backgrounds" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t BackgroundsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *BackgroundsInput) (*Background, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }
 
 // FindByBackgroundID finds the row in the "backgrounds" table by "background_id"
@@ -414,8 +442,25 @@ func (t BackgroundsTable) DeleteByBackgroundID(ctx context.Context, db DB, backg
 	return t.one(t.DeleteMany(ctx, db, t.Where().BackgroundID(backgroundID)))
 }
 
-// UpsertByBackgroundID creates a row in the "backgrounds" table or updates the row with the same "background_id"
+// UpsertByBackgroundID creates a row in the "backgrounds" table or, if a row with the same
+// "background_id" exists, updates it with the created columns
 func (t BackgroundsTable) UpsertByBackgroundID(ctx context.Context, db DB, backgroundID string, input *BackgroundsInput) (*Background, error) {
 	in := *input
-	return t.upsert(ctx, db, in.BackgroundID(backgroundID), `"background_id"`)
+	return t.upsert(ctx, db, []string{`"background_id"`}, in.BackgroundID(backgroundID), nil)
+}
+
+// UpsertWithByBackgroundID creates a row in the "backgrounds" table or, if a row with the
+// same "background_id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t BackgroundsTable) UpsertWithByBackgroundID(ctx context.Context, db DB, backgroundID string, create, update *BackgroundsInput) (*Background, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"background_id"`}, in.BackgroundID(backgroundID), update)
+}
+
+// FindOrCreateByBackgroundID returns the row in the "backgrounds" table with the same
+// "background_id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t BackgroundsTable) FindOrCreateByBackgroundID(ctx context.Context, db DB, backgroundID string, create *BackgroundsInput) (*Background, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"background_id"`}, in.BackgroundID(backgroundID), t.New())
 }

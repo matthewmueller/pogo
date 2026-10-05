@@ -61,6 +61,14 @@ func (EventsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *EventsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // EventsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "events" table
 type EventsCondition = condition[EventsTable]
 
@@ -287,17 +295,17 @@ func (t EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInp
 	if len(inputs) == 0 {
 		return []*Event{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"events"`, t.columns(), values, set)
-	rows, err := query[Event](ctx, db, sql, params...)
+	sql, params := insert(`"events"`, t.columns(), rows)
+	sql += ` RETURNING "id", "time"`
+	results, err := query[Event](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create event: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "events" table that matches the conditions
@@ -325,7 +333,11 @@ func (t EventsTable) UpdateMany(ctx context.Context, db DB, input *EventsInput, 
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
 	}
-	sql, params, err := update(`"events"`, t.columns(), input.values[:], input.set[:], clauses.target(`"events"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
+	}
+	sql, params, err := update(`"events"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
 	}
@@ -342,7 +354,11 @@ func (t EventsTable) DeleteMany(ctx context.Context, db DB, conds ...EventsCondi
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
 	}
-	sql := `DELETE FROM "events"` + clauses.target(`"events"`) + ` RETURNING "id", "time"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
+	}
+	sql := `DELETE FROM "events"` + where + ` RETURNING "id", "time"`
 	rows, err := query[Event](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
@@ -361,20 +377,15 @@ func (EventsTable) one(rows []*Event, err error) (*Event, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "events" table or updates the row that
-// conflicts on the columns
-func (t EventsTable) upsert(ctx context.Context, db DB, input *EventsInput, conflict ...string) (*Event, error) {
-	sql, params := insert(`"events"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "events" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t EventsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *EventsInput) (*Event, error) {
+	sql, params := upsert(`"events"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Event](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert event: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "events" table or updates the row with the same "id"
-func (t EventsTable) Upsert(ctx context.Context, db DB, input *EventsInput) (*Event, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "events" table by "id"
@@ -392,8 +403,25 @@ func (t EventsTable) DeleteByID(ctx context.Context, db DB, id int) (*Event, err
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "events" table or updates the row with the same "id"
+// UpsertByID creates a row in the "events" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t EventsTable) UpsertByID(ctx context.Context, db DB, id int, input *EventsInput) (*Event, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "events" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t EventsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *EventsInput) (*Event, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "events" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t EventsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *EventsInput) (*Event, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

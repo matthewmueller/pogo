@@ -131,6 +131,14 @@ func (RankingsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *RankingsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // RankingsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "rankings" table
 type RankingsCondition = condition[RankingsTable]
 
@@ -977,17 +985,17 @@ func (t RankingsTable) CreateMany(ctx context.Context, db DB, inputs ...*Ranking
 	if len(inputs) == 0 {
 		return []*Ranking{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"rankings"`, t.columns(), values, set)
-	rows, err := query[Ranking](ctx, db, sql, params...)
+	sql, params := insert(`"rankings"`, t.columns(), rows)
+	sql += ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
+	results, err := query[Ranking](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create ranking: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "rankings" table that matches the conditions
@@ -1015,7 +1023,11 @@ func (t RankingsTable) UpdateMany(ctx context.Context, db DB, input *RankingsInp
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
 	}
-	sql, params, err := update(`"rankings"`, t.columns(), input.values[:], input.set[:], clauses.target(`"rankings"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	sql, params, err := update(`"rankings"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
 	}
@@ -1032,7 +1044,11 @@ func (t RankingsTable) DeleteMany(ctx context.Context, db DB, conds ...RankingsC
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
 	}
-	sql := `DELETE FROM "rankings"` + clauses.target(`"rankings"`) + ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+	}
+	sql := `DELETE FROM "rankings"` + where + ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
 	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
@@ -1051,20 +1067,15 @@ func (RankingsTable) one(rows []*Ranking, err error) (*Ranking, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "rankings" table or updates the row that
-// conflicts on the columns
-func (t RankingsTable) upsert(ctx context.Context, db DB, input *RankingsInput, conflict ...string) (*Ranking, error) {
-	sql, params := insert(`"rankings"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "rankings" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t RankingsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *RankingsInput) (*Ranking, error) {
+	sql, params := upsert(`"rankings"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Ranking](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "rankings" table or updates the row with the same "id"
-func (t RankingsTable) Upsert(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "rankings" table by "id"
@@ -1082,10 +1093,27 @@ func (t RankingsTable) DeleteByID(ctx context.Context, db DB, id int64) (*Rankin
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "rankings" table or updates the row with the same "id"
+// UpsertByID creates a row in the "rankings" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t RankingsTable) UpsertByID(ctx context.Context, db DB, id int64, input *RankingsInput) (*Ranking, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "rankings" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t RankingsTable) UpsertWithByID(ctx context.Context, db DB, id int64, create, update *RankingsInput) (*Ranking, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "rankings" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t RankingsTable) FindOrCreateByID(ctx context.Context, db DB, id int64, create *RankingsInput) (*Ranking, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }
 
 // FindByCrawlKeyAndCrawledAt finds the row in the "rankings" table by "crawl_key", "crawled_at"
@@ -1103,10 +1131,27 @@ func (t RankingsTable) DeleteByCrawlKeyAndCrawledAt(ctx context.Context, db DB, 
 	return t.one(t.DeleteMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
 }
 
-// UpsertByCrawlKeyAndCrawledAt creates a row in the "rankings" table or updates the row with the same "crawl_key", "crawled_at"
+// UpsertByCrawlKeyAndCrawledAt creates a row in the "rankings" table or, if a row with the same
+// "crawl_key", "crawled_at" exists, updates it with the created columns
 func (t RankingsTable) UpsertByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *RankingsInput) (*Ranking, error) {
 	in := *input
-	return t.upsert(ctx, db, in.CrawlKey(crawlKey).CrawledAt(crawledAt), `"crawl_key", "crawled_at"`)
+	return t.upsert(ctx, db, []string{`"crawl_key"`, `"crawled_at"`}, in.CrawlKey(crawlKey).CrawledAt(crawledAt), nil)
+}
+
+// UpsertWithByCrawlKeyAndCrawledAt creates a row in the "rankings" table or, if a row with the
+// same "crawl_key", "crawled_at" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t RankingsTable) UpsertWithByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, create, update *RankingsInput) (*Ranking, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"crawl_key"`, `"crawled_at"`}, in.CrawlKey(crawlKey).CrawledAt(crawledAt), update)
+}
+
+// FindOrCreateByCrawlKeyAndCrawledAt returns the row in the "rankings" table with the same
+// "crawl_key", "crawled_at" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t RankingsTable) FindOrCreateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, create *RankingsInput) (*Ranking, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"crawl_key"`, `"crawled_at"`}, in.CrawlKey(crawlKey).CrawledAt(crawledAt), t.New())
 }
 
 // FindByCrawledAtAndHost finds the row in the "rankings" table by "crawled_at", "host"
@@ -1124,8 +1169,25 @@ func (t RankingsTable) DeleteByCrawledAtAndHost(ctx context.Context, db DB, craw
 	return t.one(t.DeleteMany(ctx, db, t.Where().CrawledAt(crawledAt).Host(host)))
 }
 
-// UpsertByCrawledAtAndHost creates a row in the "rankings" table or updates the row with the same "crawled_at", "host"
+// UpsertByCrawledAtAndHost creates a row in the "rankings" table or, if a row with the same
+// "crawled_at", "host" exists, updates it with the created columns
 func (t RankingsTable) UpsertByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64, input *RankingsInput) (*Ranking, error) {
 	in := *input
-	return t.upsert(ctx, db, in.CrawledAt(crawledAt).Host(host), `"crawled_at", "host"`)
+	return t.upsert(ctx, db, []string{`"crawled_at"`, `"host"`}, in.CrawledAt(crawledAt).Host(host), nil)
+}
+
+// UpsertWithByCrawledAtAndHost creates a row in the "rankings" table or, if a row with the
+// same "crawled_at", "host" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t RankingsTable) UpsertWithByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64, create, update *RankingsInput) (*Ranking, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"crawled_at"`, `"host"`}, in.CrawledAt(crawledAt).Host(host), update)
+}
+
+// FindOrCreateByCrawledAtAndHost returns the row in the "rankings" table with the same
+// "crawled_at", "host" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t RankingsTable) FindOrCreateByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64, create *RankingsInput) (*Ranking, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"crawled_at"`, `"host"`}, in.CrawledAt(crawledAt).Host(host), t.New())
 }

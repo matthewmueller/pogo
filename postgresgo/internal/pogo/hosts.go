@@ -99,6 +99,14 @@ func (HostsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *HostsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // HostsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "hosts" table
 type HostsCondition = condition[HostsTable]
 
@@ -715,17 +723,17 @@ func (t HostsTable) CreateMany(ctx context.Context, db DB, inputs ...*HostsInput
 	if len(inputs) == 0 {
 		return []*Host{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"hosts"`, t.columns(), values, set)
-	rows, err := query[Host](ctx, db, sql, params...)
+	sql, params := insert(`"hosts"`, t.columns(), rows)
+	sql += ` RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`
+	results, err := query[Host](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create host: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "hosts" table that matches the conditions
@@ -753,7 +761,11 @@ func (t HostsTable) UpdateMany(ctx context.Context, db DB, input *HostsInput, co
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
 	}
-	sql, params, err := update(`"hosts"`, t.columns(), input.values[:], input.set[:], clauses.target(`"hosts"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
+	}
+	sql, params, err := update(`"hosts"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
 	}
@@ -770,7 +782,11 @@ func (t HostsTable) DeleteMany(ctx context.Context, db DB, conds ...HostsConditi
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
 	}
-	sql := `DELETE FROM "hosts"` + clauses.target(`"hosts"`) + ` RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
+	}
+	sql := `DELETE FROM "hosts"` + where + ` RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`
 	rows, err := query[Host](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
@@ -789,20 +805,15 @@ func (HostsTable) one(rows []*Host, err error) (*Host, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "hosts" table or updates the row that
-// conflicts on the columns
-func (t HostsTable) upsert(ctx context.Context, db DB, input *HostsInput, conflict ...string) (*Host, error) {
-	sql, params := insert(`"hosts"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "hosts" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t HostsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *HostsInput) (*Host, error) {
+	sql, params := upsert(`"hosts"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Host](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert host: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "hosts" table or updates the row with the same "id"
-func (t HostsTable) Upsert(ctx context.Context, db DB, input *HostsInput) (*Host, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "hosts" table by "id"
@@ -820,10 +831,27 @@ func (t HostsTable) DeleteByID(ctx context.Context, db DB, id int64) (*Host, err
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "hosts" table or updates the row with the same "id"
+// UpsertByID creates a row in the "hosts" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t HostsTable) UpsertByID(ctx context.Context, db DB, id int64, input *HostsInput) (*Host, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "hosts" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t HostsTable) UpsertWithByID(ctx context.Context, db DB, id int64, create, update *HostsInput) (*Host, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "hosts" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t HostsTable) FindOrCreateByID(ctx context.Context, db DB, id int64, create *HostsInput) (*Host, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }
 
 // FindByCrawlKeyAndCrawledAt finds the row in the "hosts" table by "crawl_key", "crawled_at"
@@ -841,10 +869,27 @@ func (t HostsTable) DeleteByCrawlKeyAndCrawledAt(ctx context.Context, db DB, cra
 	return t.one(t.DeleteMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
 }
 
-// UpsertByCrawlKeyAndCrawledAt creates a row in the "hosts" table or updates the row with the same "crawl_key", "crawled_at"
+// UpsertByCrawlKeyAndCrawledAt creates a row in the "hosts" table or, if a row with the same
+// "crawl_key", "crawled_at" exists, updates it with the created columns
 func (t HostsTable) UpsertByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *HostsInput) (*Host, error) {
 	in := *input
-	return t.upsert(ctx, db, in.CrawlKey(crawlKey).CrawledAt(crawledAt), `"crawl_key", "crawled_at"`)
+	return t.upsert(ctx, db, []string{`"crawl_key"`, `"crawled_at"`}, in.CrawlKey(crawlKey).CrawledAt(crawledAt), nil)
+}
+
+// UpsertWithByCrawlKeyAndCrawledAt creates a row in the "hosts" table or, if a row with the
+// same "crawl_key", "crawled_at" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t HostsTable) UpsertWithByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, create, update *HostsInput) (*Host, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"crawl_key"`, `"crawled_at"`}, in.CrawlKey(crawlKey).CrawledAt(crawledAt), update)
+}
+
+// FindOrCreateByCrawlKeyAndCrawledAt returns the row in the "hosts" table with the same
+// "crawl_key", "crawled_at" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t HostsTable) FindOrCreateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, create *HostsInput) (*Host, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"crawl_key"`, `"crawled_at"`}, in.CrawlKey(crawlKey).CrawledAt(crawledAt), t.New())
 }
 
 // FindByName finds the row in the "hosts" table by "name"
@@ -862,8 +907,25 @@ func (t HostsTable) DeleteByName(ctx context.Context, db DB, name string) (*Host
 	return t.one(t.DeleteMany(ctx, db, t.Where().Name(name)))
 }
 
-// UpsertByName creates a row in the "hosts" table or updates the row with the same "name"
+// UpsertByName creates a row in the "hosts" table or, if a row with the same
+// "name" exists, updates it with the created columns
 func (t HostsTable) UpsertByName(ctx context.Context, db DB, name string, input *HostsInput) (*Host, error) {
 	in := *input
-	return t.upsert(ctx, db, in.Name(name), `"name"`)
+	return t.upsert(ctx, db, []string{`"name"`}, in.Name(name), nil)
+}
+
+// UpsertWithByName creates a row in the "hosts" table or, if a row with the
+// same "name" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t HostsTable) UpsertWithByName(ctx context.Context, db DB, name string, create, update *HostsInput) (*Host, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"name"`}, in.Name(name), update)
+}
+
+// FindOrCreateByName returns the row in the "hosts" table with the same
+// "name" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t HostsTable) FindOrCreateByName(ctx context.Context, db DB, name string, create *HostsInput) (*Host, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"name"`}, in.Name(name), t.New())
 }

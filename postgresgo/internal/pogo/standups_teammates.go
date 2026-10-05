@@ -86,6 +86,14 @@ func (StandupTeammatesTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *StandupTeammatesInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // StandupTeammatesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "standups_teammates" table
 type StandupTeammatesCondition = condition[StandupTeammatesTable]
 
@@ -480,17 +488,17 @@ func (t StandupTeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...
 	if len(inputs) == 0 {
 		return []*StandupTeammate{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"standups_teammates"`, t.columns(), values, set)
-	rows, err := query[StandupTeammate](ctx, db, sql, params...)
+	sql, params := insert(`"standups_teammates"`, t.columns(), rows)
+	sql += ` RETURNING "id", "standup_id", "teammate_id", "status", "time", "owner"`
+	results, err := query[StandupTeammate](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create standupTeammate: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "standups_teammates" table that matches the conditions
@@ -518,7 +526,11 @@ func (t StandupTeammatesTable) UpdateMany(ctx context.Context, db DB, input *Sta
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update standupTeammate: %w", err)
 	}
-	sql, params, err := update(`"standups_teammates"`, t.columns(), input.values[:], input.set[:], clauses.target(`"standups_teammates"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update standupTeammate: %w", err)
+	}
+	sql, params, err := update(`"standups_teammates"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update standupTeammate: %w", err)
 	}
@@ -535,7 +547,11 @@ func (t StandupTeammatesTable) DeleteMany(ctx context.Context, db DB, conds ...S
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete standupTeammate: %w", err)
 	}
-	sql := `DELETE FROM "standups_teammates"` + clauses.target(`"standups_teammates"`) + ` RETURNING "id", "standup_id", "teammate_id", "status", "time", "owner"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete standupTeammate: %w", err)
+	}
+	sql := `DELETE FROM "standups_teammates"` + where + ` RETURNING "id", "standup_id", "teammate_id", "status", "time", "owner"`
 	rows, err := query[StandupTeammate](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete standupTeammate: %w", err)
@@ -554,20 +570,15 @@ func (StandupTeammatesTable) one(rows []*StandupTeammate, err error) (*StandupTe
 	return rows[0], nil
 }
 
-// upsert creates a row in the "standups_teammates" table or updates the row that
-// conflicts on the columns
-func (t StandupTeammatesTable) upsert(ctx context.Context, db DB, input *StandupTeammatesInput, conflict ...string) (*StandupTeammate, error) {
-	sql, params := insert(`"standups_teammates"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "standups_teammates" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t StandupTeammatesTable) upsert(ctx context.Context, db DB, conflict []string, create, update *StandupTeammatesInput) (*StandupTeammate, error) {
+	sql, params := upsert(`"standups_teammates"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[StandupTeammate](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert standupTeammate: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "standups_teammates" table or updates the row with the same "id"
-func (t StandupTeammatesTable) Upsert(ctx context.Context, db DB, input *StandupTeammatesInput) (*StandupTeammate, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "standups_teammates" table by "id"
@@ -585,10 +596,27 @@ func (t StandupTeammatesTable) DeleteByID(ctx context.Context, db DB, id int) (*
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "standups_teammates" table or updates the row with the same "id"
+// UpsertByID creates a row in the "standups_teammates" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t StandupTeammatesTable) UpsertByID(ctx context.Context, db DB, id int, input *StandupTeammatesInput) (*StandupTeammate, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "standups_teammates" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t StandupTeammatesTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *StandupTeammatesInput) (*StandupTeammate, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "standups_teammates" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t StandupTeammatesTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *StandupTeammatesInput) (*StandupTeammate, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }
 
 // FindByStandupIDAndTeammateID finds the row in the "standups_teammates" table by "standup_id", "teammate_id"
@@ -606,8 +634,25 @@ func (t StandupTeammatesTable) DeleteByStandupIDAndTeammateID(ctx context.Contex
 	return t.one(t.DeleteMany(ctx, db, t.Where().StandupID(standupID).TeammateID(teammateID)))
 }
 
-// UpsertByStandupIDAndTeammateID creates a row in the "standups_teammates" table or updates the row with the same "standup_id", "teammate_id"
+// UpsertByStandupIDAndTeammateID creates a row in the "standups_teammates" table or, if a row with the same
+// "standup_id", "teammate_id" exists, updates it with the created columns
 func (t StandupTeammatesTable) UpsertByStandupIDAndTeammateID(ctx context.Context, db DB, standupID int, teammateID int, input *StandupTeammatesInput) (*StandupTeammate, error) {
 	in := *input
-	return t.upsert(ctx, db, in.StandupID(standupID).TeammateID(teammateID), `"standup_id", "teammate_id"`)
+	return t.upsert(ctx, db, []string{`"standup_id"`, `"teammate_id"`}, in.StandupID(standupID).TeammateID(teammateID), nil)
+}
+
+// UpsertWithByStandupIDAndTeammateID creates a row in the "standups_teammates" table or, if a row with the
+// same "standup_id", "teammate_id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t StandupTeammatesTable) UpsertWithByStandupIDAndTeammateID(ctx context.Context, db DB, standupID int, teammateID int, create, update *StandupTeammatesInput) (*StandupTeammate, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"standup_id"`, `"teammate_id"`}, in.StandupID(standupID).TeammateID(teammateID), update)
+}
+
+// FindOrCreateByStandupIDAndTeammateID returns the row in the "standups_teammates" table with the same
+// "standup_id", "teammate_id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t StandupTeammatesTable) FindOrCreateByStandupIDAndTeammateID(ctx context.Context, db DB, standupID int, teammateID int, create *StandupTeammatesInput) (*StandupTeammate, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"standup_id"`, `"teammate_id"`}, in.StandupID(standupID).TeammateID(teammateID), t.New())
 }

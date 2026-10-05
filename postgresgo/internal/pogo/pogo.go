@@ -41,14 +41,13 @@ type clauses struct {
 	params []any
 }
 
-// target is the WHERE clause that finds the rows to UPDATE or DELETE. Those
-// statements don't support ORDER BY, LIMIT or OFFSET, so with any of them the
-// rows are found by ctid in a subquery that locks them.
-func (c *clauses) target(table string) string {
-	if c.order == "" && c.limit == "" {
-		return c.where
+// filter is the WHERE clause for an UPDATE or DELETE, which don't support
+// ORDER BY, LIMIT or OFFSET
+func (c *clauses) filter() (string, error) {
+	if c.order != "" || c.limit != "" {
+		return "", errors.New("ORDER BY, LIMIT and OFFSET aren't supported")
 	}
-	return " WHERE ctid IN (SELECT ctid FROM " + table + c.where + c.order + c.limit + " FOR UPDATE)"
+	return c.where, nil
 }
 
 // conditions turns the table's conditions into clauses. When there's more
@@ -98,15 +97,19 @@ func conditions[T any](table T, conds ...condition[T]) (*clauses, error) {
 	return c, nil
 }
 
-// insert builds a single INSERT for one or more rows, where values[i] and
-// set[i] are the column values of the ith row. Columns that no row sets are
-// left out, and rows that don't set an included column use its DEFAULT. With
-// conflict columns, existing rows are updated with the included columns.
-func insert(table string, columns []string, values [][]any, set [][]bool, conflict ...string) (sql string, params []any) {
+// row is an input's column values, where set[i] is true if values[i] was set
+type row struct {
+	values []any
+	set    []bool
+}
+
+// insert builds a single INSERT for one or more rows. Columns that no row sets
+// are left out, and rows that don't set an included column use its DEFAULT.
+func insert(table string, columns []string, rows []*row) (sql string, params []any) {
 	var included []int
 	for i := range columns {
-		for _, row := range set {
-			if row[i] {
+		for _, row := range rows {
+			if row.set[i] {
 				included = append(included, i)
 				break
 			}
@@ -120,44 +123,68 @@ func insert(table string, columns []string, values [][]any, set [][]bool, confli
 	for j, i := range included {
 		names[j] = columns[i]
 	}
-	tuples := make([]string, len(values))
-	for r := range values {
+	tuples := make([]string, len(rows))
+	for r, row := range rows {
 		refs := make([]string, len(included))
 		for j, i := range included {
-			if !set[r][i] {
+			if !row.set[i] {
 				refs[j] = "DEFAULT"
 				continue
 			}
-			params = append(params, values[r][i])
+			params = append(params, row.values[i])
 			refs[j] = "$" + strconv.Itoa(len(params))
 		}
 		tuples[r] = "(" + strings.Join(refs, ", ") + ")"
 	}
-	sql = "INSERT INTO " + table + " (" + strings.Join(names, ", ") + ") VALUES " + strings.Join(tuples, ", ")
-	if len(conflict) > 0 {
-		updates := make([]string, len(names))
-		for i, name := range names {
-			updates[i] = name + " = excluded." + name
+	return "INSERT INTO " + table + " (" + strings.Join(names, ", ") + ") VALUES " + strings.Join(tuples, ", "), params
+}
+
+// upsert builds an INSERT of one row that updates the row that conflicts on
+// the conflict columns instead. Without an update, the created columns are
+// updated. With one, its set columns are updated to its values. When nothing
+// would be updated, the conflict columns are set to themselves, so the existing
+// row is returned unchanged.
+func upsert(table string, columns []string, create *row, conflict []string, update *row) (string, []any) {
+	sql, params := insert(table, columns, []*row{create})
+	var sets []string
+	if update == nil {
+		for i, column := range columns {
+			if create.set[i] {
+				sets = append(sets, column+" = excluded."+column)
+			}
 		}
-		sql += " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(updates, ", ")
+	} else {
+		sets, params = assign(columns, update, params)
 	}
-	return sql + " RETURNING " + strings.Join(columns, ", "), params
+	if len(sets) == 0 {
+		for _, column := range conflict {
+			sets = append(sets, column+" = excluded."+column)
+		}
+	}
+	return sql + " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(sets, ", ") +
+		" RETURNING " + strings.Join(columns, ", "), params
 }
 
 // update builds an UPDATE that sets the set columns of a row. Its params
 // follow the params of the where clause.
-func update(table string, columns []string, values []any, set []bool, where string, params []any) (string, []any, error) {
-	var updates []string
-	for i, column := range columns {
-		if set[i] {
-			params = append(params, values[i])
-			updates = append(updates, column+" = $"+strconv.Itoa(len(params)))
-		}
-	}
-	if len(updates) == 0 {
+func update(table string, columns []string, input *row, where string, params []any) (string, []any, error) {
+	sets, params := assign(columns, input, params)
+	if len(sets) == 0 {
 		return "", nil, errors.New("no columns to update")
 	}
-	return "UPDATE " + table + " SET " + strings.Join(updates, ", ") + where + " RETURNING " + strings.Join(columns, ", "), params, nil
+	return "UPDATE " + table + " SET " + strings.Join(sets, ", ") + where + " RETURNING " + strings.Join(columns, ", "), params, nil
+}
+
+// assign sets the set columns of a row to params that follow the params
+// (e.g. "name" = $3)
+func assign(columns []string, input *row, params []any) (sets []string, _ []any) {
+	for i, column := range columns {
+		if input.set[i] {
+			params = append(params, input.values[i])
+			sets = append(sets, column+" = $"+strconv.Itoa(len(params)))
+		}
+	}
+	return sets, params
 }
 
 // query runs the sql and scans the returned rows into Row's fields by position

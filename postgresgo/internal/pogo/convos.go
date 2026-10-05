@@ -97,6 +97,14 @@ func (ConvosTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *ConvosInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // ConvosCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "convos" table
 type ConvosCondition = condition[ConvosTable]
 
@@ -679,17 +687,17 @@ func (t ConvosTable) CreateMany(ctx context.Context, db DB, inputs ...*ConvosInp
 	if len(inputs) == 0 {
 		return []*Convo{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"convos"`, t.columns(), values, set)
-	rows, err := query[Convo](ctx, db, sql, params...)
+	sql, params := insert(`"convos"`, t.columns(), rows)
+	sql += ` RETURNING "user", "intent", "slot", "state", "ttl"`
+	results, err := query[Convo](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create convo: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "convos" table that matches the conditions
@@ -717,7 +725,11 @@ func (t ConvosTable) UpdateMany(ctx context.Context, db DB, input *ConvosInput, 
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
 	}
-	sql, params, err := update(`"convos"`, t.columns(), input.values[:], input.set[:], clauses.target(`"convos"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
+	}
+	sql, params, err := update(`"convos"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
 	}
@@ -734,7 +746,11 @@ func (t ConvosTable) DeleteMany(ctx context.Context, db DB, conds ...ConvosCondi
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
 	}
-	sql := `DELETE FROM "convos"` + clauses.target(`"convos"`) + ` RETURNING "user", "intent", "slot", "state", "ttl"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
+	}
+	sql := `DELETE FROM "convos"` + where + ` RETURNING "user", "intent", "slot", "state", "ttl"`
 	rows, err := query[Convo](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
@@ -753,20 +769,15 @@ func (ConvosTable) one(rows []*Convo, err error) (*Convo, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "convos" table or updates the row that
-// conflicts on the columns
-func (t ConvosTable) upsert(ctx context.Context, db DB, input *ConvosInput, conflict ...string) (*Convo, error) {
-	sql, params := insert(`"convos"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "convos" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t ConvosTable) upsert(ctx context.Context, db DB, conflict []string, create, update *ConvosInput) (*Convo, error) {
+	sql, params := upsert(`"convos"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Convo](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert convo: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "convos" table or updates the row with the same "user"
-func (t ConvosTable) Upsert(ctx context.Context, db DB, input *ConvosInput) (*Convo, error) {
-	return t.upsert(ctx, db, input, `"user"`)
 }
 
 // FindByUser finds the row in the "convos" table by "user"
@@ -784,8 +795,25 @@ func (t ConvosTable) DeleteByUser(ctx context.Context, db DB, user string) (*Con
 	return t.one(t.DeleteMany(ctx, db, t.Where().User(user)))
 }
 
-// UpsertByUser creates a row in the "convos" table or updates the row with the same "user"
+// UpsertByUser creates a row in the "convos" table or, if a row with the same
+// "user" exists, updates it with the created columns
 func (t ConvosTable) UpsertByUser(ctx context.Context, db DB, user string, input *ConvosInput) (*Convo, error) {
 	in := *input
-	return t.upsert(ctx, db, in.User(user), `"user"`)
+	return t.upsert(ctx, db, []string{`"user"`}, in.User(user), nil)
+}
+
+// UpsertWithByUser creates a row in the "convos" table or, if a row with the
+// same "user" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t ConvosTable) UpsertWithByUser(ctx context.Context, db DB, user string, create, update *ConvosInput) (*Convo, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"user"`}, in.User(user), update)
+}
+
+// FindOrCreateByUser returns the row in the "convos" table with the same
+// "user" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t ConvosTable) FindOrCreateByUser(ctx context.Context, db DB, user string, create *ConvosInput) (*Convo, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"user"`}, in.User(user), t.New())
 }

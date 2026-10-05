@@ -70,6 +70,14 @@ func (QuestionsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *QuestionsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // QuestionsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "questions" table
 type QuestionsCondition = condition[QuestionsTable]
 
@@ -440,17 +448,17 @@ func (t QuestionsTable) CreateMany(ctx context.Context, db DB, inputs ...*Questi
 	if len(inputs) == 0 {
 		return []*Question{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"questions"`, t.columns(), values, set)
-	rows, err := query[Question](ctx, db, sql, params...)
+	sql, params := insert(`"questions"`, t.columns(), rows)
+	sql += ` RETURNING "id", "standup_id", "order", "question"`
+	results, err := query[Question](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create question: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "questions" table that matches the conditions
@@ -478,7 +486,11 @@ func (t QuestionsTable) UpdateMany(ctx context.Context, db DB, input *QuestionsI
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update question: %w", err)
 	}
-	sql, params, err := update(`"questions"`, t.columns(), input.values[:], input.set[:], clauses.target(`"questions"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update question: %w", err)
+	}
+	sql, params, err := update(`"questions"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update question: %w", err)
 	}
@@ -495,7 +507,11 @@ func (t QuestionsTable) DeleteMany(ctx context.Context, db DB, conds ...Question
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete question: %w", err)
 	}
-	sql := `DELETE FROM "questions"` + clauses.target(`"questions"`) + ` RETURNING "id", "standup_id", "order", "question"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete question: %w", err)
+	}
+	sql := `DELETE FROM "questions"` + where + ` RETURNING "id", "standup_id", "order", "question"`
 	rows, err := query[Question](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete question: %w", err)
@@ -514,20 +530,15 @@ func (QuestionsTable) one(rows []*Question, err error) (*Question, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "questions" table or updates the row that
-// conflicts on the columns
-func (t QuestionsTable) upsert(ctx context.Context, db DB, input *QuestionsInput, conflict ...string) (*Question, error) {
-	sql, params := insert(`"questions"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "questions" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t QuestionsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *QuestionsInput) (*Question, error) {
+	sql, params := upsert(`"questions"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Question](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert question: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "questions" table or updates the row with the same "id"
-func (t QuestionsTable) Upsert(ctx context.Context, db DB, input *QuestionsInput) (*Question, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "questions" table by "id"
@@ -545,10 +556,27 @@ func (t QuestionsTable) DeleteByID(ctx context.Context, db DB, id int) (*Questio
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "questions" table or updates the row with the same "id"
+// UpsertByID creates a row in the "questions" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t QuestionsTable) UpsertByID(ctx context.Context, db DB, id int, input *QuestionsInput) (*Question, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "questions" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t QuestionsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *QuestionsInput) (*Question, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "questions" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t QuestionsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *QuestionsInput) (*Question, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }
 
 // FindByStandupIDAndOrder finds the row in the "questions" table by "standup_id", "order"
@@ -566,8 +594,25 @@ func (t QuestionsTable) DeleteByStandupIDAndOrder(ctx context.Context, db DB, st
 	return t.one(t.DeleteMany(ctx, db, t.Where().StandupID(standupID).Order(order)))
 }
 
-// UpsertByStandupIDAndOrder creates a row in the "questions" table or updates the row with the same "standup_id", "order"
+// UpsertByStandupIDAndOrder creates a row in the "questions" table or, if a row with the same
+// "standup_id", "order" exists, updates it with the created columns
 func (t QuestionsTable) UpsertByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int, input *QuestionsInput) (*Question, error) {
 	in := *input
-	return t.upsert(ctx, db, in.StandupID(standupID).Order(order), `"standup_id", "order"`)
+	return t.upsert(ctx, db, []string{`"standup_id"`, `"order"`}, in.StandupID(standupID).Order(order), nil)
+}
+
+// UpsertWithByStandupIDAndOrder creates a row in the "questions" table or, if a row with the
+// same "standup_id", "order" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t QuestionsTable) UpsertWithByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int, create, update *QuestionsInput) (*Question, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"standup_id"`, `"order"`}, in.StandupID(standupID).Order(order), update)
+}
+
+// FindOrCreateByStandupIDAndOrder returns the row in the "questions" table with the same
+// "standup_id", "order" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t QuestionsTable) FindOrCreateByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int, create *QuestionsInput) (*Question, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"standup_id"`, `"order"`}, in.StandupID(standupID).Order(order), t.New())
 }

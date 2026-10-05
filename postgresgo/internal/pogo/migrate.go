@@ -46,6 +46,14 @@ func (MigratesTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *MigratesInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // MigratesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "migrate" table
 type MigratesCondition = condition[MigratesTable]
 
@@ -170,17 +178,17 @@ func (t MigratesTable) CreateMany(ctx context.Context, db DB, inputs ...*Migrate
 	if len(inputs) == 0 {
 		return []*Migrate{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"migrate"`, t.columns(), values, set)
-	rows, err := query[Migrate](ctx, db, sql, params...)
+	sql, params := insert(`"migrate"`, t.columns(), rows)
+	sql += ` RETURNING "version"`
+	results, err := query[Migrate](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create migrate: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "migrate" table that matches the conditions
@@ -208,7 +216,11 @@ func (t MigratesTable) UpdateMany(ctx context.Context, db DB, input *MigratesInp
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
 	}
-	sql, params, err := update(`"migrate"`, t.columns(), input.values[:], input.set[:], clauses.target(`"migrate"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
+	}
+	sql, params, err := update(`"migrate"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
 	}
@@ -225,7 +237,11 @@ func (t MigratesTable) DeleteMany(ctx context.Context, db DB, conds ...MigratesC
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
 	}
-	sql := `DELETE FROM "migrate"` + clauses.target(`"migrate"`) + ` RETURNING "version"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
+	}
+	sql := `DELETE FROM "migrate"` + where + ` RETURNING "version"`
 	rows, err := query[Migrate](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
@@ -244,20 +260,15 @@ func (MigratesTable) one(rows []*Migrate, err error) (*Migrate, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "migrate" table or updates the row that
-// conflicts on the columns
-func (t MigratesTable) upsert(ctx context.Context, db DB, input *MigratesInput, conflict ...string) (*Migrate, error) {
-	sql, params := insert(`"migrate"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "migrate" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t MigratesTable) upsert(ctx context.Context, db DB, conflict []string, create, update *MigratesInput) (*Migrate, error) {
+	sql, params := upsert(`"migrate"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Migrate](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert migrate: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "migrate" table or updates the row with the same "version"
-func (t MigratesTable) Upsert(ctx context.Context, db DB, input *MigratesInput) (*Migrate, error) {
-	return t.upsert(ctx, db, input, `"version"`)
 }
 
 // FindByVersion finds the row in the "migrate" table by "version"
@@ -275,8 +286,25 @@ func (t MigratesTable) DeleteByVersion(ctx context.Context, db DB, version int64
 	return t.one(t.DeleteMany(ctx, db, t.Where().Version(version)))
 }
 
-// UpsertByVersion creates a row in the "migrate" table or updates the row with the same "version"
+// UpsertByVersion creates a row in the "migrate" table or, if a row with the same
+// "version" exists, updates it with the created columns
 func (t MigratesTable) UpsertByVersion(ctx context.Context, db DB, version int64, input *MigratesInput) (*Migrate, error) {
 	in := *input
-	return t.upsert(ctx, db, in.Version(version), `"version"`)
+	return t.upsert(ctx, db, []string{`"version"`}, in.Version(version), nil)
+}
+
+// UpsertWithByVersion creates a row in the "migrate" table or, if a row with the
+// same "version" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t MigratesTable) UpsertWithByVersion(ctx context.Context, db DB, version int64, create, update *MigratesInput) (*Migrate, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"version"`}, in.Version(version), update)
+}
+
+// FindOrCreateByVersion returns the row in the "migrate" table with the same
+// "version" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t MigratesTable) FindOrCreateByVersion(ctx context.Context, db DB, version int64, create *MigratesInput) (*Migrate, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"version"`}, in.Version(version), t.New())
 }

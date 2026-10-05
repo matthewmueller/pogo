@@ -54,6 +54,14 @@ func (IntabbrevsTable) columns() []string {
 	}
 }
 
+// row of the input's column values, or nil without an input
+func (in *IntabbrevsInput) row() *row {
+	if in == nil {
+		return nil
+	}
+	return &row{in.values[:], in.set[:]}
+}
+
 // IntabbrevsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "intabbrev" table
 type IntabbrevsCondition = condition[IntabbrevsTable]
 
@@ -246,17 +254,17 @@ func (t IntabbrevsTable) CreateMany(ctx context.Context, db DB, inputs ...*Intab
 	if len(inputs) == 0 {
 		return []*Intabbrev{}, nil
 	}
-	values := make([][]any, len(inputs))
-	set := make([][]bool, len(inputs))
+	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
-		values[i], set[i] = input.values[:], input.set[:]
+		rows[i] = input.row()
 	}
-	sql, params := insert(`"intabbrev"`, t.columns(), values, set)
-	rows, err := query[Intabbrev](ctx, db, sql, params...)
+	sql, params := insert(`"intabbrev"`, t.columns(), rows)
+	sql += ` RETURNING "id", "n"`
+	results, err := query[Intabbrev](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create intabbrev: %w", err)
 	}
-	return rows, nil
+	return results, nil
 }
 
 // Find the first row in the "intabbrev" table that matches the conditions
@@ -284,7 +292,11 @@ func (t IntabbrevsTable) UpdateMany(ctx context.Context, db DB, input *Intabbrev
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
 	}
-	sql, params, err := update(`"intabbrev"`, t.columns(), input.values[:], input.set[:], clauses.target(`"intabbrev"`), clauses.params)
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
+	}
+	sql, params, err := update(`"intabbrev"`, t.columns(), input.row(), where, clauses.params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
 	}
@@ -301,7 +313,11 @@ func (t IntabbrevsTable) DeleteMany(ctx context.Context, db DB, conds ...Intabbr
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
 	}
-	sql := `DELETE FROM "intabbrev"` + clauses.target(`"intabbrev"`) + ` RETURNING "id", "n"`
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
+	}
+	sql := `DELETE FROM "intabbrev"` + where + ` RETURNING "id", "n"`
 	rows, err := query[Intabbrev](ctx, db, sql, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
@@ -320,20 +336,15 @@ func (IntabbrevsTable) one(rows []*Intabbrev, err error) (*Intabbrev, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "intabbrev" table or updates the row that
-// conflicts on the columns
-func (t IntabbrevsTable) upsert(ctx context.Context, db DB, input *IntabbrevsInput, conflict ...string) (*Intabbrev, error) {
-	sql, params := insert(`"intabbrev"`, t.columns(), [][]any{input.values[:]}, [][]bool{input.set[:]}, conflict...)
+// upsert creates a row in the "intabbrev" table or updates the row that conflicts
+// on the columns. A nil update updates the created columns.
+func (t IntabbrevsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *IntabbrevsInput) (*Intabbrev, error) {
+	sql, params := upsert(`"intabbrev"`, t.columns(), create.row(), conflict, update.row())
 	rows, err := query[Intabbrev](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert intabbrev: %w", err)
 	}
 	return rows[0], nil
-}
-
-// Upsert creates a row in the "intabbrev" table or updates the row with the same "id"
-func (t IntabbrevsTable) Upsert(ctx context.Context, db DB, input *IntabbrevsInput) (*Intabbrev, error) {
-	return t.upsert(ctx, db, input, `"id"`)
 }
 
 // FindByID finds the row in the "intabbrev" table by "id"
@@ -351,8 +362,25 @@ func (t IntabbrevsTable) DeleteByID(ctx context.Context, db DB, id int) (*Intabb
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "intabbrev" table or updates the row with the same "id"
+// UpsertByID creates a row in the "intabbrev" table or, if a row with the same
+// "id" exists, updates it with the created columns
 func (t IntabbrevsTable) UpsertByID(ctx context.Context, db DB, id int, input *IntabbrevsInput) (*Intabbrev, error) {
 	in := *input
-	return t.upsert(ctx, db, in.ID(id), `"id"`)
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+}
+
+// UpsertWithByID creates a row in the "intabbrev" table or, if a row with the
+// same "id" exists, updates it with the update's columns. An update
+// without any columns leaves the existing row unchanged.
+func (t IntabbrevsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *IntabbrevsInput) (*Intabbrev, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+}
+
+// FindOrCreateByID returns the row in the "intabbrev" table with the same
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers.
+func (t IntabbrevsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *IntabbrevsInput) (*Intabbrev, error) {
+	in := *create
+	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }
