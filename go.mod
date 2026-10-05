@@ -7,9 +7,12 @@ require (
 	github.com/livebud/cli v0.0.20
 	github.com/matryer/is v1.4.1
 	github.com/matthewmueller/diff v0.0.3
+	github.com/matthewmueller/gotext v0.0.0-20210424201144-265ed61725ac
 	github.com/matthewmueller/logs v0.0.8
+	github.com/matthewmueller/text v0.1.0
 	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/xo/dburl v0.23.8
+	golang.org/x/sync v0.23.0
 )
 
 require (
@@ -29,17 +32,15 @@ require (
 	github.com/lithammer/dedent v1.1.0 // indirect
 	github.com/livebud/color v0.0.2 // indirect
 	github.com/matthewmueller/migrate v0.0.8 // indirect
-	github.com/matthewmueller/text v0.0.0-20210424201111-ec1e4af8dfe8 // indirect
 	github.com/matthewmueller/virt v0.0.14 // indirect
 	github.com/sergi/go-diff v1.3.1 // indirect
 	github.com/stretchr/testify v1.9.0 // indirect
 	github.com/xlab/treeprint v1.2.0 // indirect
 	golang.org/x/crypto v0.41.0 // indirect
-	golang.org/x/mod v0.26.0 // indirect
-	golang.org/x/sync v0.16.0 // indirect
-	golang.org/x/sys v0.35.0 // indirect
+	golang.org/x/mod v0.41.0 // indirect
+	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.28.0 // indirect
-	golang.org/x/tools v0.35.0 // indirect
+	golang.org/x/tools v0.51.0 // indirect
 	mvdan.cc/gofumpt v0.7.0 // indirect
 )
 

@@ -227,7 +227,7 @@ func (c *CLI) Generate(ctx context.Context, in *Generate) error {
 	if err != nil {
 		return err
 	}
-	files, err := generator.Generate(catalog.Schema(filepath.Base(outDir)))
+	files, err := generator.Generate(filepath.Base(outDir), catalog)
 	if err != nil {
 		return err
 	}

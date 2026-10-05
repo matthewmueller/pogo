@@ -3,15 +3,16 @@ package postgresgo
 import (
 	"embed"
 	"log/slog"
+	"strings"
 
 	"github.com/matthewmueller/pogo"
-	"github.com/matthewmueller/pogo/internal/template"
+	"github.com/matthewmueller/pogo/internal/gotext"
+	"github.com/matthewmueller/pogo/internal/imports"
+	"github.com/matthewmueller/text"
 )
 
 //go:embed *.gotext
 var fsys embed.FS
-
-var templates = template.MustParse(fsys)
 
 func New(log *slog.Logger) *Generator {
 	return &Generator{log}
@@ -23,6 +24,54 @@ type Generator struct {
 
 var _ pogo.Generator = (*Generator)(nil)
 
-func (g *Generator) Generate(schema *pogo.Schema) (files []*pogo.File, err error) {
-	return templates.Generate(schema)
+func (g *Generator) Generate(pkg string, catalog *pogo.Catalog) ([]*pogo.File, error) {
+	templates, err := gotext.Parse(fsys)
+	if err != nil {
+		return nil, err
+	}
+	enums := make([]*Enum, len(catalog.Enums))
+	for i, enum := range catalog.Enums {
+		enums[i] = &Enum{enum}
+	}
+	templates.Add(&gotext.File{
+		Path:     "pogo.go",
+		Template: "pogo.gotext",
+		Data: &File{
+			Package: pkg,
+			Enums:   enums,
+		},
+	})
+	for _, table := range catalog.Tables {
+		templates.Add(&gotext.File{
+			Path:     strings.ToLower(text.Snake(table.Name)) + ".go",
+			Template: "table.gotext",
+			Data: &File{
+				Package: pkg,
+				Table:   &Table{table},
+			},
+		})
+	}
+	return templates.Generate()
+}
+
+// File is the template data for a generated Go file
+type File struct {
+	Package string
+	Enums   []*Enum // set for pogo.go
+	Table   *Table  // set for table files
+}
+
+// Imports used by the table file
+func (f *File) Imports() ([]*imports.Import, error) {
+	set := imports.New()
+	for _, column := range f.Table.Columns() {
+		goType, err := column.goType()
+		if err != nil {
+			return nil, err
+		}
+		if goType.importPath != "" {
+			set.AddStd(goType.importPath)
+		}
+	}
+	return set.List(), nil
 }

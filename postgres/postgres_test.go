@@ -12,7 +12,6 @@ import (
 )
 
 //go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../migrate
-//go:generate go run ../cmd/pogo generate go $TEST_POSTGRES_URL --outdir ./testdata/pogo
 
 func getUrl() (string, error) {
 	url, ok := os.LookupEnv("TEST_POSTGRES_URL")

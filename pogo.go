@@ -15,5 +15,5 @@ type File struct {
 }
 
 type Generator interface {
-	Generate(schema *Schema) ([]*File, error)
+	Generate(pkg string, catalog *Catalog) ([]*File, error)
 }

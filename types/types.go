@@ -331,6 +331,14 @@ func (r *Ref) Resolve(t Type) {
 	r.t.Store(t)
 }
 
+// Type returns the resolved type or nil if the ref hasn't been resolved
+func (r *Ref) Type() Type {
+	if v := r.t.Load(); v != nil {
+		return v.(Type)
+	}
+	return nil
+}
+
 func (r *Ref) String() string {
 	if v := r.t.Load(); v != nil {
 		return v.(Type).String()

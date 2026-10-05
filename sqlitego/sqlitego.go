@@ -1,17 +1,11 @@
 package sqlitego
 
 import (
-	"embed"
+	"errors"
 	"log/slog"
 
 	"github.com/matthewmueller/pogo"
-	"github.com/matthewmueller/pogo/internal/template"
 )
-
-//go:embed *.gotext
-var fsys embed.FS
-
-var templates = template.MustParse(fsys)
 
 func New(log *slog.Logger) *Generator {
 	return &Generator{log}
@@ -23,6 +17,6 @@ type Generator struct {
 
 var _ pogo.Generator = (*Generator)(nil)
 
-func (g *Generator) Generate(schema *pogo.Schema) (files []*pogo.File, err error) {
-	return templates.Generate(schema)
+func (g *Generator) Generate(pkg string, catalog *pogo.Catalog) ([]*pogo.File, error) {
+	return nil, errors.New("sqlitego: not implemented yet")
 }
