@@ -269,7 +269,11 @@ func (k *Key) Params() (string, error) {
 func (k *Key) Where() string {
 	var where strings.Builder
 	for _, column := range k.columns {
-		where.WriteString("." + gotext.Pascal(column.Name) + "(" + param(column) + ")")
+		where.WriteString(".")
+		where.WriteString(gotext.Pascal(column.Name))
+		where.WriteString("(")
+		where.WriteString(param(column))
+		where.WriteString(")")
 	}
 	return where.String()
 }
