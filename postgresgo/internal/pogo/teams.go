@@ -34,6 +34,216 @@ func (TeamsTable) New() *TeamsInput {
 	return &TeamsInput{}
 }
 
+// Where filters rows in the "teams" table
+func (TeamsTable) Where() *TeamsWhere {
+	return &TeamsWhere{}
+}
+
+// Order sorts rows in the "teams" table
+func (TeamsTable) Order() *TeamsOrder {
+	return &TeamsOrder{}
+}
+
+// Limit the number of rows from the "teams" table
+func (TeamsTable) Limit(n int) TeamsCondition {
+	return limit[TeamsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "teams" table
+func (TeamsTable) Offset(n int) TeamsCondition {
+	return limit[TeamsTable]{"OFFSET", n}
+}
+
+// Create a row in the "teams" table
+func (t TeamsTable) Create(ctx context.Context, db DB, input *TeamsInput) (*Team, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "teams" table with a single INSERT
+func (t TeamsTable) CreateMany(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
+	if len(inputs) == 0 {
+		return []*Team{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"teams"`, t.columns(), rows)
+	results, err := query[Team](ctx, db, sql+` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create team: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "teams" table that matches the conditions
+func (t TeamsTable) Find(ctx context.Context, db DB, conds ...TeamsCondition) (*Team, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "teams" table that match the conditions
+func (t TeamsTable) FindMany(ctx context.Context, db DB, conds ...TeamsCondition) ([]*Team, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find team: %w", err)
+	}
+	sql := `SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Team](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find team: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "teams" table that match the conditions
+func (t TeamsTable) UpdateMany(ctx context.Context, db DB, input *TeamsInput, conds ...TeamsCondition) ([]*Team, error) {
+	sql, params, err := update(`"teams"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
+	}
+	sql += where + ` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`
+	rows, err := query[Team](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "teams" table that match the conditions
+func (t TeamsTable) DeleteMany(ctx context.Context, db DB, conds ...TeamsCondition) ([]*Team, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
+	}
+	sql := `DELETE FROM "teams"` + where + ` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`
+	rows, err := query[Team](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "teams" table by "id"
+func (t TeamsTable) FindByID(ctx context.Context, db DB, id int) (*Team, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "teams" table by "id"
+func (t TeamsTable) UpdateByID(ctx context.Context, db DB, id int, input *TeamsInput) (*Team, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "teams" table by "id"
+func (t TeamsTable) DeleteByID(ctx context.Context, db DB, id int) (*Team, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// FindByToken finds the row in the "teams" table by "token"
+func (t TeamsTable) FindByToken(ctx context.Context, db DB, token int) (*Team, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().Token(token)))
+}
+
+// UpdateByToken updates the row in the "teams" table by "token"
+func (t TeamsTable) UpdateByToken(ctx context.Context, db DB, token int, input *TeamsInput) (*Team, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().Token(token)))
+}
+
+// DeleteByToken deletes the row in the "teams" table by "token"
+func (t TeamsTable) DeleteByToken(ctx context.Context, db DB, token int) (*Team, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().Token(token)))
+}
+
+// UpsertByToken creates a row in the "teams" table or, if a row with the input's
+// "token" exists, updates it with the created columns. The input must set "token".
+func (t TeamsTable) UpsertByToken(ctx context.Context, db DB, input *TeamsInput) (*Team, error) {
+	return t.upsert(ctx, db, []int{1}, input, nil)
+}
+
+// UpsertManyByToken upserts each input like UpsertByToken with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t TeamsTable) UpsertManyByToken(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Team](ctx, db, `"teams"`, t.columns(), `"id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`, rows, []int{1})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithByToken creates a row in the "teams" table or, if a row with
+// create's "token" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "token".
+func (t TeamsTable) UpsertWithByToken(ctx context.Context, db DB, create, update *TeamsInput) (*Team, error) {
+	return t.upsert(ctx, db, []int{1}, create, update)
+}
+
+// FindOrCreateByToken returns the row in the "teams" table with create's
+// "token" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set "token".
+func (t TeamsTable) FindOrCreateByToken(ctx context.Context, db DB, create *TeamsInput) (*Team, error) {
+	return t.upsert(ctx, db, []int{1}, create, t.New())
+}
+
+// columns of the "teams" table in the order of the row's fields
+func (TeamsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"token"`,
+		`"team_name"`,
+		`"scope"`,
+		`"email"`,
+		`"stripe_id"`,
+		`"active"`,
+		`"free_teammates"`,
+		`"cost_per_user"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (TeamsTable) one(rows []*Team, err error) (*Team, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: team %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "teams" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t TeamsTable) upsert(ctx context.Context, db DB, key []int, create, update *TeamsInput) (*Team, error) {
+	sql, params, err := upsert(`"teams"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
+	}
+	rows, err := query[Team](ctx, db, sql+` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
+	}
+	return rows[0], nil
+}
+
 // TeamsInput sets the columns of a row in the "teams" table.
 // Unset columns are left to the database.
 type TeamsInput struct {
@@ -107,21 +317,6 @@ func (in *TeamsInput) CostPerUser(value int) *TeamsInput {
 	return in
 }
 
-// columns of the "teams" table in the order of the row's fields
-func (TeamsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"token"`,
-		`"team_name"`,
-		`"scope"`,
-		`"email"`,
-		`"stripe_id"`,
-		`"active"`,
-		`"free_teammates"`,
-		`"cost_per_user"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *TeamsInput) row() *row {
 	if in == nil {
@@ -132,11 +327,6 @@ func (in *TeamsInput) row() *row {
 
 // TeamsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "teams" table
 type TeamsCondition = condition[TeamsTable]
-
-// Where filters rows in the "teams" table
-func (TeamsTable) Where() *TeamsWhere {
-	return &TeamsWhere{}
-}
 
 // TeamsWhere filters rows in the "teams" table. Filters are combined with AND.
 type TeamsWhere struct {
@@ -766,11 +956,6 @@ func (w *TeamsWhere) CostPerUserNotIn(values ...int) *TeamsWhere {
 	return w
 }
 
-// Order sorts rows in the "teams" table
-func (TeamsTable) Order() *TeamsOrder {
-	return &TeamsOrder{}
-}
-
 // TeamsOrder sorts rows in the "teams" table
 type TeamsOrder struct {
 	formats []string
@@ -910,189 +1095,4 @@ func (o *TeamsOrder) CostPerUserAsc() *TeamsOrder {
 func (o *TeamsOrder) CostPerUserDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"cost_per_user" DESC`)
 	return o
-}
-
-// Limit the number of rows from the "teams" table
-func (TeamsTable) Limit(n int) TeamsCondition {
-	return limit[TeamsTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "teams" table
-func (TeamsTable) Offset(n int) TeamsCondition {
-	return limit[TeamsTable]{"OFFSET", n}
-}
-
-// Create a row in the "teams" table
-func (t TeamsTable) Create(ctx context.Context, db DB, input *TeamsInput) (*Team, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "teams" table with a single INSERT
-func (t TeamsTable) CreateMany(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
-	if len(inputs) == 0 {
-		return []*Team{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"teams"`, t.columns(), rows)
-	sql += ` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`
-	results, err := query[Team](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create team: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "teams" table that matches the conditions
-func (t TeamsTable) Find(ctx context.Context, db DB, conds ...TeamsCondition) (*Team, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "teams" table that match the conditions
-func (t TeamsTable) FindMany(ctx context.Context, db DB, conds ...TeamsCondition) ([]*Team, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find team: %w", err)
-	}
-	sql := `SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Team](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find team: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "teams" table that match the conditions
-func (t TeamsTable) UpdateMany(ctx context.Context, db DB, input *TeamsInput, conds ...TeamsCondition) ([]*Team, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
-	}
-	sql, params, err := update(`"teams"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
-	}
-	rows, err := query[Team](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "teams" table that match the conditions
-func (t TeamsTable) DeleteMany(ctx context.Context, db DB, conds ...TeamsCondition) ([]*Team, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
-	}
-	sql := `DELETE FROM "teams"` + where + ` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`
-	rows, err := query[Team](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (TeamsTable) one(rows []*Team, err error) (*Team, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: team %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "teams" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t TeamsTable) upsert(ctx context.Context, db DB, key []int, create, update *TeamsInput) (*Team, error) {
-	sql, params, err := upsert(`"teams"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
-	}
-	rows, err := query[Team](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "teams" table by "id"
-func (t TeamsTable) FindByID(ctx context.Context, db DB, id int) (*Team, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "teams" table by "id"
-func (t TeamsTable) UpdateByID(ctx context.Context, db DB, id int, input *TeamsInput) (*Team, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "teams" table by "id"
-func (t TeamsTable) DeleteByID(ctx context.Context, db DB, id int) (*Team, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// FindByToken finds the row in the "teams" table by "token"
-func (t TeamsTable) FindByToken(ctx context.Context, db DB, token int) (*Team, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().Token(token)))
-}
-
-// UpdateByToken updates the row in the "teams" table by "token"
-func (t TeamsTable) UpdateByToken(ctx context.Context, db DB, token int, input *TeamsInput) (*Team, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().Token(token)))
-}
-
-// DeleteByToken deletes the row in the "teams" table by "token"
-func (t TeamsTable) DeleteByToken(ctx context.Context, db DB, token int) (*Team, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().Token(token)))
-}
-
-// UpsertByToken creates a row in the "teams" table or, if a row with the input's
-// "token" exists, updates it with the created columns. The input must set "token".
-func (t TeamsTable) UpsertByToken(ctx context.Context, db DB, input *TeamsInput) (*Team, error) {
-	return t.upsert(ctx, db, []int{1}, input, nil)
-}
-
-// UpsertManyByToken upserts each input like UpsertByToken with its own statement.
-// The statements are sent in one round trip and run in one transaction, or in
-// the caller's transaction if there is one.
-func (t TeamsTable) UpsertManyByToken(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Team](ctx, db, `"teams"`, t.columns(), rows, []int{1})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByToken creates a row in the "teams" table or, if a row with
-// create's "token" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "token".
-func (t TeamsTable) UpsertWithByToken(ctx context.Context, db DB, create, update *TeamsInput) (*Team, error) {
-	return t.upsert(ctx, db, []int{1}, create, update)
-}
-
-// FindOrCreateByToken returns the row in the "teams" table with create's
-// "token" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "token".
-func (t TeamsTable) FindOrCreateByToken(ctx context.Context, db DB, create *TeamsInput) (*Team, error) {
-	return t.upsert(ctx, db, []int{1}, create, t.New())
 }

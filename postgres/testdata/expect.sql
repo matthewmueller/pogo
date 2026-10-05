@@ -2,6 +2,9 @@
 create type public.report_status as enum ('ASKED', 'SKIP', 'COMPLETE');
 create type public.standup_teammate_status as enum ('INVITED', 'ACTIVE', 'INACTIVE');
 
+-- composite types
+create type public.pair as (a int32, b text);
+
 -- functions
 create function public.citext(bool) returns text language internal;
 create function public.citext(char(1)) returns text language internal;
@@ -129,6 +132,7 @@ create table public.intabbrev (
   n int32 not null,
   constraint intabbrev_pkey primary key(id)
 );
+-- unresolved: public.measurements;
 
 create table public.migrate (
   version int64 not null,

@@ -1,7 +1,9 @@
 package postgresgo_test
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"github.com/matthewmueller/pogo/internal/golden"
 	"github.com/matthewmueller/pogo/postgres"
 	"github.com/matthewmueller/pogo/postgresgo"
+	"github.com/matthewmueller/pogo/registry"
 	"github.com/matthewmueller/pogo/types"
 )
 
@@ -77,4 +80,25 @@ func TestGenerateColumnConflict(t *testing.T) {
 	_, err := postgresgo.New(logs.Default()).Generate("pogo", catalog)
 	is.True(err != nil)
 	is.Equal(err.Error(), "pogo: TeamsWhere.IDIn is declared twice in teams.go")
+}
+
+func TestGenerateFallback(t *testing.T) {
+	is := is.New(t)
+	log := new(bytes.Buffer)
+	vector := registry.New().Get("public", "vector")
+	catalog := &pogo.Catalog{
+		Tables: []*pogo.Table{{
+			Name: "items",
+			Columns: []*pogo.Column{
+				{Name: "id", Type: &types.Int32{}},
+				{Name: "embedding", Type: vector},
+			},
+		}},
+	}
+	files, err := postgresgo.New(slog.New(slog.NewTextHandler(log, nil))).Generate("pogo", catalog)
+	is.NoErr(err)
+	is.Equal(len(files), 2)
+	is.True(strings.Contains(log.String(), `msg="postgresgo: no Go type for column, using string" table=items column=embedding type=public.vector`))
+	is.True(strings.Contains(string(files[1].Data), `Embedding string`))
+	is.True(strings.Contains(string(files[1].Data), `"embedding"::text`))
 }

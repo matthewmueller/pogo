@@ -28,6 +28,159 @@ func (EventsTable) New() *EventsInput {
 	return &EventsInput{}
 }
 
+// Where filters rows in the "events" table
+func (EventsTable) Where() *EventsWhere {
+	return &EventsWhere{}
+}
+
+// Order sorts rows in the "events" table
+func (EventsTable) Order() *EventsOrder {
+	return &EventsOrder{}
+}
+
+// Limit the number of rows from the "events" table
+func (EventsTable) Limit(n int) EventsCondition {
+	return limit[EventsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "events" table
+func (EventsTable) Offset(n int) EventsCondition {
+	return limit[EventsTable]{"OFFSET", n}
+}
+
+// Create a row in the "events" table
+func (t EventsTable) Create(ctx context.Context, db DB, input *EventsInput) (*Event, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "events" table with a single INSERT
+func (t EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInput) ([]*Event, error) {
+	if len(inputs) == 0 {
+		return []*Event{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"events"`, t.columns(), rows)
+	results, err := query[Event](ctx, db, sql+` RETURNING "id", "time"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create event: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "events" table that matches the conditions
+func (t EventsTable) Find(ctx context.Context, db DB, conds ...EventsCondition) (*Event, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "events" table that match the conditions
+func (t EventsTable) FindMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find event: %w", err)
+	}
+	sql := `SELECT "id", "time" FROM "events"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Event](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find event: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "events" table that match the conditions
+func (t EventsTable) UpdateMany(ctx context.Context, db DB, input *EventsInput, conds ...EventsCondition) ([]*Event, error) {
+	sql, params, err := update(`"events"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
+	}
+	sql += where + ` RETURNING "id", "time"`
+	rows, err := query[Event](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "events" table that match the conditions
+func (t EventsTable) DeleteMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
+	}
+	sql := `DELETE FROM "events"` + where + ` RETURNING "id", "time"`
+	rows, err := query[Event](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "events" table by "id"
+func (t EventsTable) FindByID(ctx context.Context, db DB, id int) (*Event, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "events" table by "id"
+func (t EventsTable) UpdateByID(ctx context.Context, db DB, id int, input *EventsInput) (*Event, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "events" table by "id"
+func (t EventsTable) DeleteByID(ctx context.Context, db DB, id int) (*Event, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// columns of the "events" table in the order of the row's fields
+func (EventsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"time"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (EventsTable) one(rows []*Event, err error) (*Event, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: event %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "events" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t EventsTable) upsert(ctx context.Context, db DB, key []int, create, update *EventsInput) (*Event, error) {
+	sql, params, err := upsert(`"events"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert event: %w", err)
+	}
+	rows, err := query[Event](ctx, db, sql+` RETURNING "id", "time"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert event: %w", err)
+	}
+	return rows[0], nil
+}
+
 // EventsInput sets the columns of a row in the "events" table.
 // Unset columns are left to the database.
 type EventsInput struct {
@@ -53,14 +206,6 @@ func (in *EventsInput) NullableTime(value *time.Time) *EventsInput {
 	return in
 }
 
-// columns of the "events" table in the order of the row's fields
-func (EventsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"time"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *EventsInput) row() *row {
 	if in == nil {
@@ -71,11 +216,6 @@ func (in *EventsInput) row() *row {
 
 // EventsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "events" table
 type EventsCondition = condition[EventsTable]
-
-// Where filters rows in the "events" table
-func (EventsTable) Where() *EventsWhere {
-	return &EventsWhere{}
-}
 
 // EventsWhere filters rows in the "events" table. Filters are combined with AND.
 type EventsWhere struct {
@@ -221,11 +361,6 @@ func (w *EventsWhere) NullableTimeNot(value *time.Time) *EventsWhere {
 	return w
 }
 
-// Order sorts rows in the "events" table
-func (EventsTable) Order() *EventsOrder {
-	return &EventsOrder{}
-}
-
 // EventsOrder sorts rows in the "events" table
 type EventsOrder struct {
 	formats []string
@@ -269,139 +404,4 @@ func (o *EventsOrder) TimeAscNullsFirst() *EventsOrder {
 func (o *EventsOrder) TimeDescNullsLast() *EventsOrder {
 	o.formats = append(o.formats, `"time" DESC NULLS LAST`)
 	return o
-}
-
-// Limit the number of rows from the "events" table
-func (EventsTable) Limit(n int) EventsCondition {
-	return limit[EventsTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "events" table
-func (EventsTable) Offset(n int) EventsCondition {
-	return limit[EventsTable]{"OFFSET", n}
-}
-
-// Create a row in the "events" table
-func (t EventsTable) Create(ctx context.Context, db DB, input *EventsInput) (*Event, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "events" table with a single INSERT
-func (t EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInput) ([]*Event, error) {
-	if len(inputs) == 0 {
-		return []*Event{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"events"`, t.columns(), rows)
-	sql += ` RETURNING "id", "time"`
-	results, err := query[Event](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create event: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "events" table that matches the conditions
-func (t EventsTable) Find(ctx context.Context, db DB, conds ...EventsCondition) (*Event, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "events" table that match the conditions
-func (t EventsTable) FindMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find event: %w", err)
-	}
-	sql := `SELECT "id", "time" FROM "events"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Event](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find event: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "events" table that match the conditions
-func (t EventsTable) UpdateMany(ctx context.Context, db DB, input *EventsInput, conds ...EventsCondition) ([]*Event, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
-	}
-	sql, params, err := update(`"events"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
-	}
-	rows, err := query[Event](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update event: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "events" table that match the conditions
-func (t EventsTable) DeleteMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
-	}
-	sql := `DELETE FROM "events"` + where + ` RETURNING "id", "time"`
-	rows, err := query[Event](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete event: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (EventsTable) one(rows []*Event, err error) (*Event, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: event %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "events" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t EventsTable) upsert(ctx context.Context, db DB, key []int, create, update *EventsInput) (*Event, error) {
-	sql, params, err := upsert(`"events"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert event: %w", err)
-	}
-	rows, err := query[Event](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert event: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "events" table by "id"
-func (t EventsTable) FindByID(ctx context.Context, db DB, id int) (*Event, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "events" table by "id"
-func (t EventsTable) UpdateByID(ctx context.Context, db DB, id int, input *EventsInput) (*Event, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "events" table by "id"
-func (t EventsTable) DeleteByID(ctx context.Context, db DB, id int) (*Event, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }

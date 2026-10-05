@@ -36,6 +36,267 @@ func (RankingsTable) New() *RankingsInput {
 	return &RankingsInput{}
 }
 
+// Where filters rows in the "rankings" table
+func (RankingsTable) Where() *RankingsWhere {
+	return &RankingsWhere{}
+}
+
+// Order sorts rows in the "rankings" table
+func (RankingsTable) Order() *RankingsOrder {
+	return &RankingsOrder{}
+}
+
+// Limit the number of rows from the "rankings" table
+func (RankingsTable) Limit(n int) RankingsCondition {
+	return limit[RankingsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "rankings" table
+func (RankingsTable) Offset(n int) RankingsCondition {
+	return limit[RankingsTable]{"OFFSET", n}
+}
+
+// Create a row in the "rankings" table
+func (t RankingsTable) Create(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "rankings" table with a single INSERT
+func (t RankingsTable) CreateMany(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
+	if len(inputs) == 0 {
+		return []*Ranking{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"rankings"`, t.columns(), rows)
+	results, err := query[Ranking](ctx, db, sql+` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create ranking: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "rankings" table that matches the conditions
+func (t RankingsTable) Find(ctx context.Context, db DB, conds ...RankingsCondition) (*Ranking, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "rankings" table that match the conditions
+func (t RankingsTable) FindMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find ranking: %w", err)
+	}
+	sql := `SELECT "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key" FROM "rankings"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find ranking: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "rankings" table that match the conditions
+func (t RankingsTable) UpdateMany(ctx context.Context, db DB, input *RankingsInput, conds ...RankingsCondition) ([]*Ranking, error) {
+	sql, params, err := update(`"rankings"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	sql += where + ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
+	rows, err := query[Ranking](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "rankings" table that match the conditions
+func (t RankingsTable) DeleteMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+	}
+	sql := `DELETE FROM "rankings"` + where + ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
+	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "rankings" table by "id"
+func (t RankingsTable) FindByID(ctx context.Context, db DB, id int64) (*Ranking, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "rankings" table by "id"
+func (t RankingsTable) UpdateByID(ctx context.Context, db DB, id int64, input *RankingsInput) (*Ranking, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "rankings" table by "id"
+func (t RankingsTable) DeleteByID(ctx context.Context, db DB, id int64) (*Ranking, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// FindByCrawlKeyAndCrawledAt finds the row in the "rankings" table by "crawl_key", "crawled_at"
+func (t RankingsTable) FindByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Ranking, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// UpdateByCrawlKeyAndCrawledAt updates the row in the "rankings" table by "crawl_key", "crawled_at"
+func (t RankingsTable) UpdateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *RankingsInput) (*Ranking, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// DeleteByCrawlKeyAndCrawledAt deletes the row in the "rankings" table by "crawl_key", "crawled_at"
+func (t RankingsTable) DeleteByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Ranking, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+}
+
+// FindByCrawledAtAndHost finds the row in the "rankings" table by "crawled_at", "host"
+func (t RankingsTable) FindByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64) (*Ranking, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().CrawledAt(crawledAt).Host(host)))
+}
+
+// UpdateByCrawledAtAndHost updates the row in the "rankings" table by "crawled_at", "host"
+func (t RankingsTable) UpdateByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64, input *RankingsInput) (*Ranking, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().CrawledAt(crawledAt).Host(host)))
+}
+
+// DeleteByCrawledAtAndHost deletes the row in the "rankings" table by "crawled_at", "host"
+func (t RankingsTable) DeleteByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64) (*Ranking, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().CrawledAt(crawledAt).Host(host)))
+}
+
+// UpsertByCrawlKeyAndCrawledAt creates a row in the "rankings" table or, if a row with the input's
+// "crawl_key", "crawled_at" exists, updates it with the created columns. The input must set "crawl_key", "crawled_at".
+func (t RankingsTable) UpsertByCrawlKeyAndCrawledAt(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
+	return t.upsert(ctx, db, []int{9, 6}, input, nil)
+}
+
+// UpsertManyByCrawlKeyAndCrawledAt upserts each input like UpsertByCrawlKeyAndCrawledAt with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t RankingsTable) UpsertManyByCrawlKeyAndCrawledAt(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Ranking](ctx, db, `"rankings"`, t.columns(), `"id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`, rows, []int{9, 6})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithByCrawlKeyAndCrawledAt creates a row in the "rankings" table or, if a row with
+// create's "crawl_key", "crawled_at" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "crawl_key", "crawled_at".
+func (t RankingsTable) UpsertWithByCrawlKeyAndCrawledAt(ctx context.Context, db DB, create, update *RankingsInput) (*Ranking, error) {
+	return t.upsert(ctx, db, []int{9, 6}, create, update)
+}
+
+// FindOrCreateByCrawlKeyAndCrawledAt returns the row in the "rankings" table with create's
+// "crawl_key", "crawled_at" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set "crawl_key", "crawled_at".
+func (t RankingsTable) FindOrCreateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, create *RankingsInput) (*Ranking, error) {
+	return t.upsert(ctx, db, []int{9, 6}, create, t.New())
+}
+
+// UpsertByCrawledAtAndHost creates a row in the "rankings" table or, if a row with the input's
+// "crawled_at", "host" exists, updates it with the created columns. The input must set "crawled_at", "host".
+func (t RankingsTable) UpsertByCrawledAtAndHost(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
+	return t.upsert(ctx, db, []int{6, 1}, input, nil)
+}
+
+// UpsertManyByCrawledAtAndHost upserts each input like UpsertByCrawledAtAndHost with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t RankingsTable) UpsertManyByCrawledAtAndHost(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Ranking](ctx, db, `"rankings"`, t.columns(), `"id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`, rows, []int{6, 1})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithByCrawledAtAndHost creates a row in the "rankings" table or, if a row with
+// create's "crawled_at", "host" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "crawled_at", "host".
+func (t RankingsTable) UpsertWithByCrawledAtAndHost(ctx context.Context, db DB, create, update *RankingsInput) (*Ranking, error) {
+	return t.upsert(ctx, db, []int{6, 1}, create, update)
+}
+
+// FindOrCreateByCrawledAtAndHost returns the row in the "rankings" table with create's
+// "crawled_at", "host" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set "crawled_at", "host".
+func (t RankingsTable) FindOrCreateByCrawledAtAndHost(ctx context.Context, db DB, create *RankingsInput) (*Ranking, error) {
+	return t.upsert(ctx, db, []int{6, 1}, create, t.New())
+}
+
+// columns of the "rankings" table in the order of the row's fields
+func (RankingsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"host"`,
+		`"harmonic_rank"`,
+		`"harmonic_value"`,
+		`"pagerank_rank"`,
+		`"pagerank_value"`,
+		`"crawled_at"`,
+		`"created_at"`,
+		`"updated_at"`,
+		`"crawl_key"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (RankingsTable) one(rows []*Ranking, err error) (*Ranking, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: ranking %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "rankings" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t RankingsTable) upsert(ctx context.Context, db DB, key []int, create, update *RankingsInput) (*Ranking, error) {
+	sql, params, err := upsert(`"rankings"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
+	}
+	rows, err := query[Ranking](ctx, db, sql+` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
+	}
+	return rows[0], nil
+}
+
 // RankingsInput sets the columns of a row in the "rankings" table.
 // Unset columns are left to the database.
 type RankingsInput struct {
@@ -115,22 +376,6 @@ func (in *RankingsInput) NullableCrawlKey(value *string) *RankingsInput {
 	return in
 }
 
-// columns of the "rankings" table in the order of the row's fields
-func (RankingsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"host"`,
-		`"harmonic_rank"`,
-		`"harmonic_value"`,
-		`"pagerank_rank"`,
-		`"pagerank_value"`,
-		`"crawled_at"`,
-		`"created_at"`,
-		`"updated_at"`,
-		`"crawl_key"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *RankingsInput) row() *row {
 	if in == nil {
@@ -141,11 +386,6 @@ func (in *RankingsInput) row() *row {
 
 // RankingsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "rankings" table
 type RankingsCondition = condition[RankingsTable]
-
-// Where filters rows in the "rankings" table
-func (RankingsTable) Where() *RankingsWhere {
-	return &RankingsWhere{}
-}
 
 // RankingsWhere filters rows in the "rankings" table. Filters are combined with AND.
 type RankingsWhere struct {
@@ -803,11 +1043,6 @@ func (w *RankingsWhere) NullableCrawlKeyNot(value *string) *RankingsWhere {
 	return w
 }
 
-// Order sorts rows in the "rankings" table
-func (RankingsTable) Order() *RankingsOrder {
-	return &RankingsOrder{}
-}
-
 // RankingsOrder sorts rows in the "rankings" table
 type RankingsOrder struct {
 	formats []string
@@ -959,239 +1194,4 @@ func (o *RankingsOrder) CrawlKeyAscNullsFirst() *RankingsOrder {
 func (o *RankingsOrder) CrawlKeyDescNullsLast() *RankingsOrder {
 	o.formats = append(o.formats, `"crawl_key" DESC NULLS LAST`)
 	return o
-}
-
-// Limit the number of rows from the "rankings" table
-func (RankingsTable) Limit(n int) RankingsCondition {
-	return limit[RankingsTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "rankings" table
-func (RankingsTable) Offset(n int) RankingsCondition {
-	return limit[RankingsTable]{"OFFSET", n}
-}
-
-// Create a row in the "rankings" table
-func (t RankingsTable) Create(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "rankings" table with a single INSERT
-func (t RankingsTable) CreateMany(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
-	if len(inputs) == 0 {
-		return []*Ranking{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"rankings"`, t.columns(), rows)
-	sql += ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
-	results, err := query[Ranking](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create ranking: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "rankings" table that matches the conditions
-func (t RankingsTable) Find(ctx context.Context, db DB, conds ...RankingsCondition) (*Ranking, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "rankings" table that match the conditions
-func (t RankingsTable) FindMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find ranking: %w", err)
-	}
-	sql := `SELECT "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key" FROM "rankings"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find ranking: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "rankings" table that match the conditions
-func (t RankingsTable) UpdateMany(ctx context.Context, db DB, input *RankingsInput, conds ...RankingsCondition) ([]*Ranking, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
-	}
-	sql, params, err := update(`"rankings"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
-	}
-	rows, err := query[Ranking](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "rankings" table that match the conditions
-func (t RankingsTable) DeleteMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
-	}
-	sql := `DELETE FROM "rankings"` + where + ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
-	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (RankingsTable) one(rows []*Ranking, err error) (*Ranking, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: ranking %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "rankings" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t RankingsTable) upsert(ctx context.Context, db DB, key []int, create, update *RankingsInput) (*Ranking, error) {
-	sql, params, err := upsert(`"rankings"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
-	}
-	rows, err := query[Ranking](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "rankings" table by "id"
-func (t RankingsTable) FindByID(ctx context.Context, db DB, id int64) (*Ranking, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "rankings" table by "id"
-func (t RankingsTable) UpdateByID(ctx context.Context, db DB, id int64, input *RankingsInput) (*Ranking, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "rankings" table by "id"
-func (t RankingsTable) DeleteByID(ctx context.Context, db DB, id int64) (*Ranking, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// FindByCrawlKeyAndCrawledAt finds the row in the "rankings" table by "crawl_key", "crawled_at"
-func (t RankingsTable) FindByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Ranking, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
-}
-
-// UpdateByCrawlKeyAndCrawledAt updates the row in the "rankings" table by "crawl_key", "crawled_at"
-func (t RankingsTable) UpdateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *RankingsInput) (*Ranking, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
-}
-
-// DeleteByCrawlKeyAndCrawledAt deletes the row in the "rankings" table by "crawl_key", "crawled_at"
-func (t RankingsTable) DeleteByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Ranking, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
-}
-
-// FindByCrawledAtAndHost finds the row in the "rankings" table by "crawled_at", "host"
-func (t RankingsTable) FindByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64) (*Ranking, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().CrawledAt(crawledAt).Host(host)))
-}
-
-// UpdateByCrawledAtAndHost updates the row in the "rankings" table by "crawled_at", "host"
-func (t RankingsTable) UpdateByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64, input *RankingsInput) (*Ranking, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().CrawledAt(crawledAt).Host(host)))
-}
-
-// DeleteByCrawledAtAndHost deletes the row in the "rankings" table by "crawled_at", "host"
-func (t RankingsTable) DeleteByCrawledAtAndHost(ctx context.Context, db DB, crawledAt time.Time, host int64) (*Ranking, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().CrawledAt(crawledAt).Host(host)))
-}
-
-// UpsertByCrawlKeyAndCrawledAt creates a row in the "rankings" table or, if a row with the input's
-// "crawl_key", "crawled_at" exists, updates it with the created columns. The input must set "crawl_key", "crawled_at".
-func (t RankingsTable) UpsertByCrawlKeyAndCrawledAt(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
-	return t.upsert(ctx, db, []int{9, 6}, input, nil)
-}
-
-// UpsertManyByCrawlKeyAndCrawledAt upserts each input like UpsertByCrawlKeyAndCrawledAt with its own statement.
-// The statements are sent in one round trip and run in one transaction, or in
-// the caller's transaction if there is one.
-func (t RankingsTable) UpsertManyByCrawlKeyAndCrawledAt(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Ranking](ctx, db, `"rankings"`, t.columns(), rows, []int{9, 6})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByCrawlKeyAndCrawledAt creates a row in the "rankings" table or, if a row with
-// create's "crawl_key", "crawled_at" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "crawl_key", "crawled_at".
-func (t RankingsTable) UpsertWithByCrawlKeyAndCrawledAt(ctx context.Context, db DB, create, update *RankingsInput) (*Ranking, error) {
-	return t.upsert(ctx, db, []int{9, 6}, create, update)
-}
-
-// FindOrCreateByCrawlKeyAndCrawledAt returns the row in the "rankings" table with create's
-// "crawl_key", "crawled_at" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "crawl_key", "crawled_at".
-func (t RankingsTable) FindOrCreateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, create *RankingsInput) (*Ranking, error) {
-	return t.upsert(ctx, db, []int{9, 6}, create, t.New())
-}
-
-// UpsertByCrawledAtAndHost creates a row in the "rankings" table or, if a row with the input's
-// "crawled_at", "host" exists, updates it with the created columns. The input must set "crawled_at", "host".
-func (t RankingsTable) UpsertByCrawledAtAndHost(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
-	return t.upsert(ctx, db, []int{6, 1}, input, nil)
-}
-
-// UpsertManyByCrawledAtAndHost upserts each input like UpsertByCrawledAtAndHost with its own statement.
-// The statements are sent in one round trip and run in one transaction, or in
-// the caller's transaction if there is one.
-func (t RankingsTable) UpsertManyByCrawledAtAndHost(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Ranking](ctx, db, `"rankings"`, t.columns(), rows, []int{6, 1})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert ranking: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByCrawledAtAndHost creates a row in the "rankings" table or, if a row with
-// create's "crawled_at", "host" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "crawled_at", "host".
-func (t RankingsTable) UpsertWithByCrawledAtAndHost(ctx context.Context, db DB, create, update *RankingsInput) (*Ranking, error) {
-	return t.upsert(ctx, db, []int{6, 1}, create, update)
-}
-
-// FindOrCreateByCrawledAtAndHost returns the row in the "rankings" table with create's
-// "crawled_at", "host" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "crawled_at", "host".
-func (t RankingsTable) FindOrCreateByCrawledAtAndHost(ctx context.Context, db DB, create *RankingsInput) (*Ranking, error) {
-	return t.upsert(ctx, db, []int{6, 1}, create, t.New())
 }

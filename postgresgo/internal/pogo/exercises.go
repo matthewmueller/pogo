@@ -27,6 +27,159 @@ func (ExercisesTable) New() *ExercisesInput {
 	return &ExercisesInput{}
 }
 
+// Where filters rows in the "exercises" table
+func (ExercisesTable) Where() *ExercisesWhere {
+	return &ExercisesWhere{}
+}
+
+// Order sorts rows in the "exercises" table
+func (ExercisesTable) Order() *ExercisesOrder {
+	return &ExercisesOrder{}
+}
+
+// Limit the number of rows from the "exercises" table
+func (ExercisesTable) Limit(n int) ExercisesCondition {
+	return limit[ExercisesTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "exercises" table
+func (ExercisesTable) Offset(n int) ExercisesCondition {
+	return limit[ExercisesTable]{"OFFSET", n}
+}
+
+// Create a row in the "exercises" table
+func (t ExercisesTable) Create(ctx context.Context, db DB, input *ExercisesInput) (*Exercise, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "exercises" table with a single INSERT
+func (t ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*ExercisesInput) ([]*Exercise, error) {
+	if len(inputs) == 0 {
+		return []*Exercise{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"exercises"`, t.columns(), rows)
+	results, err := query[Exercise](ctx, db, sql+` RETURNING "id", "distance"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create exercise: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "exercises" table that matches the conditions
+func (t ExercisesTable) Find(ctx context.Context, db DB, conds ...ExercisesCondition) (*Exercise, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "exercises" table that match the conditions
+func (t ExercisesTable) FindMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find exercise: %w", err)
+	}
+	sql := `SELECT "id", "distance" FROM "exercises"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Exercise](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find exercise: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "exercises" table that match the conditions
+func (t ExercisesTable) UpdateMany(ctx context.Context, db DB, input *ExercisesInput, conds ...ExercisesCondition) ([]*Exercise, error) {
+	sql, params, err := update(`"exercises"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	sql += where + ` RETURNING "id", "distance"`
+	rows, err := query[Exercise](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "exercises" table that match the conditions
+func (t ExercisesTable) DeleteMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+	}
+	sql := `DELETE FROM "exercises"` + where + ` RETURNING "id", "distance"`
+	rows, err := query[Exercise](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "exercises" table by "id"
+func (t ExercisesTable) FindByID(ctx context.Context, db DB, id int) (*Exercise, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "exercises" table by "id"
+func (t ExercisesTable) UpdateByID(ctx context.Context, db DB, id int, input *ExercisesInput) (*Exercise, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "exercises" table by "id"
+func (t ExercisesTable) DeleteByID(ctx context.Context, db DB, id int) (*Exercise, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// columns of the "exercises" table in the order of the row's fields
+func (ExercisesTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"distance"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (ExercisesTable) one(rows []*Exercise, err error) (*Exercise, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: exercise %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "exercises" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t ExercisesTable) upsert(ctx context.Context, db DB, key []int, create, update *ExercisesInput) (*Exercise, error) {
+	sql, params, err := upsert(`"exercises"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert exercise: %w", err)
+	}
+	rows, err := query[Exercise](ctx, db, sql+` RETURNING "id", "distance"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert exercise: %w", err)
+	}
+	return rows[0], nil
+}
+
 // ExercisesInput sets the columns of a row in the "exercises" table.
 // Unset columns are left to the database.
 type ExercisesInput struct {
@@ -46,14 +199,6 @@ func (in *ExercisesInput) Distance(value float64) *ExercisesInput {
 	return in
 }
 
-// columns of the "exercises" table in the order of the row's fields
-func (ExercisesTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"distance"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *ExercisesInput) row() *row {
 	if in == nil {
@@ -64,11 +209,6 @@ func (in *ExercisesInput) row() *row {
 
 // ExercisesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "exercises" table
 type ExercisesCondition = condition[ExercisesTable]
-
-// Where filters rows in the "exercises" table
-func (ExercisesTable) Where() *ExercisesWhere {
-	return &ExercisesWhere{}
-}
 
 // ExercisesWhere filters rows in the "exercises" table. Filters are combined with AND.
 type ExercisesWhere struct {
@@ -192,11 +332,6 @@ func (w *ExercisesWhere) DistanceNotIn(values ...float64) *ExercisesWhere {
 	return w
 }
 
-// Order sorts rows in the "exercises" table
-func (ExercisesTable) Order() *ExercisesOrder {
-	return &ExercisesOrder{}
-}
-
 // ExercisesOrder sorts rows in the "exercises" table
 type ExercisesOrder struct {
 	formats []string
@@ -228,139 +363,4 @@ func (o *ExercisesOrder) DistanceAsc() *ExercisesOrder {
 func (o *ExercisesOrder) DistanceDesc() *ExercisesOrder {
 	o.formats = append(o.formats, `"distance" DESC`)
 	return o
-}
-
-// Limit the number of rows from the "exercises" table
-func (ExercisesTable) Limit(n int) ExercisesCondition {
-	return limit[ExercisesTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "exercises" table
-func (ExercisesTable) Offset(n int) ExercisesCondition {
-	return limit[ExercisesTable]{"OFFSET", n}
-}
-
-// Create a row in the "exercises" table
-func (t ExercisesTable) Create(ctx context.Context, db DB, input *ExercisesInput) (*Exercise, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "exercises" table with a single INSERT
-func (t ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*ExercisesInput) ([]*Exercise, error) {
-	if len(inputs) == 0 {
-		return []*Exercise{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"exercises"`, t.columns(), rows)
-	sql += ` RETURNING "id", "distance"`
-	results, err := query[Exercise](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create exercise: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "exercises" table that matches the conditions
-func (t ExercisesTable) Find(ctx context.Context, db DB, conds ...ExercisesCondition) (*Exercise, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "exercises" table that match the conditions
-func (t ExercisesTable) FindMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find exercise: %w", err)
-	}
-	sql := `SELECT "id", "distance" FROM "exercises"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Exercise](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find exercise: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "exercises" table that match the conditions
-func (t ExercisesTable) UpdateMany(ctx context.Context, db DB, input *ExercisesInput, conds ...ExercisesCondition) ([]*Exercise, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
-	}
-	sql, params, err := update(`"exercises"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
-	}
-	rows, err := query[Exercise](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "exercises" table that match the conditions
-func (t ExercisesTable) DeleteMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
-	}
-	sql := `DELETE FROM "exercises"` + where + ` RETURNING "id", "distance"`
-	rows, err := query[Exercise](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (ExercisesTable) one(rows []*Exercise, err error) (*Exercise, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: exercise %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "exercises" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t ExercisesTable) upsert(ctx context.Context, db DB, key []int, create, update *ExercisesInput) (*Exercise, error) {
-	sql, params, err := upsert(`"exercises"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert exercise: %w", err)
-	}
-	rows, err := query[Exercise](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert exercise: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "exercises" table by "id"
-func (t ExercisesTable) FindByID(ctx context.Context, db DB, id int) (*Exercise, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "exercises" table by "id"
-func (t ExercisesTable) UpdateByID(ctx context.Context, db DB, id int, input *ExercisesInput) (*Exercise, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "exercises" table by "id"
-func (t ExercisesTable) DeleteByID(ctx context.Context, db DB, id int) (*Exercise, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }

@@ -27,6 +27,159 @@ func (OrdersTable) New() *OrdersInput {
 	return &OrdersInput{}
 }
 
+// Where filters rows in the "orders" table
+func (OrdersTable) Where() *OrdersWhere {
+	return &OrdersWhere{}
+}
+
+// Order sorts rows in the "orders" table
+func (OrdersTable) Order() *OrdersOrder {
+	return &OrdersOrder{}
+}
+
+// Limit the number of rows from the "orders" table
+func (OrdersTable) Limit(n int) OrdersCondition {
+	return limit[OrdersTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "orders" table
+func (OrdersTable) Offset(n int) OrdersCondition {
+	return limit[OrdersTable]{"OFFSET", n}
+}
+
+// Create a row in the "orders" table
+func (t OrdersTable) Create(ctx context.Context, db DB, input *OrdersInput) (*Order, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "orders" table with a single INSERT
+func (t OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInput) ([]*Order, error) {
+	if len(inputs) == 0 {
+		return []*Order{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"orders"`, t.columns(), rows)
+	results, err := query[Order](ctx, db, sql+` RETURNING "id", "n"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create order: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "orders" table that matches the conditions
+func (t OrdersTable) Find(ctx context.Context, db DB, conds ...OrdersCondition) (*Order, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "orders" table that match the conditions
+func (t OrdersTable) FindMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find order: %w", err)
+	}
+	sql := `SELECT "id", "n" FROM "orders"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Order](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find order: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "orders" table that match the conditions
+func (t OrdersTable) UpdateMany(ctx context.Context, db DB, input *OrdersInput, conds ...OrdersCondition) ([]*Order, error) {
+	sql, params, err := update(`"orders"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	sql += where + ` RETURNING "id", "n"`
+	rows, err := query[Order](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "orders" table that match the conditions
+func (t OrdersTable) DeleteMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+	}
+	sql := `DELETE FROM "orders"` + where + ` RETURNING "id", "n"`
+	rows, err := query[Order](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "orders" table by "id"
+func (t OrdersTable) FindByID(ctx context.Context, db DB, id int) (*Order, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "orders" table by "id"
+func (t OrdersTable) UpdateByID(ctx context.Context, db DB, id int, input *OrdersInput) (*Order, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "orders" table by "id"
+func (t OrdersTable) DeleteByID(ctx context.Context, db DB, id int) (*Order, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// columns of the "orders" table in the order of the row's fields
+func (OrdersTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"n"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (OrdersTable) one(rows []*Order, err error) (*Order, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: order %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "orders" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t OrdersTable) upsert(ctx context.Context, db DB, key []int, create, update *OrdersInput) (*Order, error) {
+	sql, params, err := upsert(`"orders"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
+	}
+	rows, err := query[Order](ctx, db, sql+` RETURNING "id", "n"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
+	}
+	return rows[0], nil
+}
+
 // OrdersInput sets the columns of a row in the "orders" table.
 // Unset columns are left to the database.
 type OrdersInput struct {
@@ -46,14 +199,6 @@ func (in *OrdersInput) N(value int) *OrdersInput {
 	return in
 }
 
-// columns of the "orders" table in the order of the row's fields
-func (OrdersTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"n"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *OrdersInput) row() *row {
 	if in == nil {
@@ -64,11 +209,6 @@ func (in *OrdersInput) row() *row {
 
 // OrdersCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "orders" table
 type OrdersCondition = condition[OrdersTable]
-
-// Where filters rows in the "orders" table
-func (OrdersTable) Where() *OrdersWhere {
-	return &OrdersWhere{}
-}
 
 // OrdersWhere filters rows in the "orders" table. Filters are combined with AND.
 type OrdersWhere struct {
@@ -192,11 +332,6 @@ func (w *OrdersWhere) NNotIn(values ...int) *OrdersWhere {
 	return w
 }
 
-// Order sorts rows in the "orders" table
-func (OrdersTable) Order() *OrdersOrder {
-	return &OrdersOrder{}
-}
-
 // OrdersOrder sorts rows in the "orders" table
 type OrdersOrder struct {
 	formats []string
@@ -228,139 +363,4 @@ func (o *OrdersOrder) NAsc() *OrdersOrder {
 func (o *OrdersOrder) NDesc() *OrdersOrder {
 	o.formats = append(o.formats, `"n" DESC`)
 	return o
-}
-
-// Limit the number of rows from the "orders" table
-func (OrdersTable) Limit(n int) OrdersCondition {
-	return limit[OrdersTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "orders" table
-func (OrdersTable) Offset(n int) OrdersCondition {
-	return limit[OrdersTable]{"OFFSET", n}
-}
-
-// Create a row in the "orders" table
-func (t OrdersTable) Create(ctx context.Context, db DB, input *OrdersInput) (*Order, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "orders" table with a single INSERT
-func (t OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInput) ([]*Order, error) {
-	if len(inputs) == 0 {
-		return []*Order{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"orders"`, t.columns(), rows)
-	sql += ` RETURNING "id", "n"`
-	results, err := query[Order](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create order: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "orders" table that matches the conditions
-func (t OrdersTable) Find(ctx context.Context, db DB, conds ...OrdersCondition) (*Order, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "orders" table that match the conditions
-func (t OrdersTable) FindMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find order: %w", err)
-	}
-	sql := `SELECT "id", "n" FROM "orders"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Order](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find order: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "orders" table that match the conditions
-func (t OrdersTable) UpdateMany(ctx context.Context, db DB, input *OrdersInput, conds ...OrdersCondition) ([]*Order, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
-	}
-	sql, params, err := update(`"orders"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
-	}
-	rows, err := query[Order](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "orders" table that match the conditions
-func (t OrdersTable) DeleteMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
-	}
-	sql := `DELETE FROM "orders"` + where + ` RETURNING "id", "n"`
-	rows, err := query[Order](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (OrdersTable) one(rows []*Order, err error) (*Order, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: order %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "orders" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t OrdersTable) upsert(ctx context.Context, db DB, key []int, create, update *OrdersInput) (*Order, error) {
-	sql, params, err := upsert(`"orders"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
-	}
-	rows, err := query[Order](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "orders" table by "id"
-func (t OrdersTable) FindByID(ctx context.Context, db DB, id int) (*Order, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "orders" table by "id"
-func (t OrdersTable) UpdateByID(ctx context.Context, db DB, id int, input *OrdersInput) (*Order, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "orders" table by "id"
-func (t OrdersTable) DeleteByID(ctx context.Context, db DB, id int) (*Order, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }

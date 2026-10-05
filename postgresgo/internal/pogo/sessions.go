@@ -28,6 +28,195 @@ func (SessionsTable) New() *SessionsInput {
 	return &SessionsInput{}
 }
 
+// Where filters rows in the "sessions" table
+func (SessionsTable) Where() *SessionsWhere {
+	return &SessionsWhere{}
+}
+
+// Order sorts rows in the "sessions" table
+func (SessionsTable) Order() *SessionsOrder {
+	return &SessionsOrder{}
+}
+
+// Limit the number of rows from the "sessions" table
+func (SessionsTable) Limit(n int) SessionsCondition {
+	return limit[SessionsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "sessions" table
+func (SessionsTable) Offset(n int) SessionsCondition {
+	return limit[SessionsTable]{"OFFSET", n}
+}
+
+// Create a row in the "sessions" table
+func (t SessionsTable) Create(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "sessions" table with a single INSERT
+func (t SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
+	if len(inputs) == 0 {
+		return []*Session{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"sessions"`, t.columns(), rows)
+	results, err := query[Session](ctx, db, sql+` RETURNING "id", "data", "expiry"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create session: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "sessions" table that matches the conditions
+func (t SessionsTable) Find(ctx context.Context, db DB, conds ...SessionsCondition) (*Session, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "sessions" table that match the conditions
+func (t SessionsTable) FindMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find session: %w", err)
+	}
+	sql := `SELECT "id", "data", "expiry" FROM "sessions"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Session](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find session: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "sessions" table that match the conditions
+func (t SessionsTable) UpdateMany(ctx context.Context, db DB, input *SessionsInput, conds ...SessionsCondition) ([]*Session, error) {
+	sql, params, err := update(`"sessions"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	sql += where + ` RETURNING "id", "data", "expiry"`
+	rows, err := query[Session](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "sessions" table that match the conditions
+func (t SessionsTable) DeleteMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+	}
+	sql := `DELETE FROM "sessions"` + where + ` RETURNING "id", "data", "expiry"`
+	rows, err := query[Session](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "sessions" table by "id"
+func (t SessionsTable) FindByID(ctx context.Context, db DB, id string) (*Session, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "sessions" table by "id"
+func (t SessionsTable) UpdateByID(ctx context.Context, db DB, id string, input *SessionsInput) (*Session, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "sessions" table by "id"
+func (t SessionsTable) DeleteByID(ctx context.Context, db DB, id string) (*Session, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "sessions" table or, if a row with the input's
+// "id" exists, updates it with the created columns. The input must set "id".
+func (t SessionsTable) UpsertByID(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
+	return t.upsert(ctx, db, []int{0}, input, nil)
+}
+
+// UpsertManyByID upserts each input like UpsertByID with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t SessionsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Session](ctx, db, `"sessions"`, t.columns(), `"id", "data", "expiry"`, rows, []int{0})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithByID creates a row in the "sessions" table or, if a row with
+// create's "id" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "id".
+func (t SessionsTable) UpsertWithByID(ctx context.Context, db DB, create, update *SessionsInput) (*Session, error) {
+	return t.upsert(ctx, db, []int{0}, create, update)
+}
+
+// FindOrCreateByID returns the row in the "sessions" table with create's
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set "id".
+func (t SessionsTable) FindOrCreateByID(ctx context.Context, db DB, create *SessionsInput) (*Session, error) {
+	return t.upsert(ctx, db, []int{0}, create, t.New())
+}
+
+// columns of the "sessions" table in the order of the row's fields
+func (SessionsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"data"`,
+		`"expiry"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (SessionsTable) one(rows []*Session, err error) (*Session, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: session %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "sessions" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t SessionsTable) upsert(ctx context.Context, db DB, key []int, create, update *SessionsInput) (*Session, error) {
+	sql, params, err := upsert(`"sessions"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
+	}
+	rows, err := query[Session](ctx, db, sql+` RETURNING "id", "data", "expiry"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
+	}
+	return rows[0], nil
+}
+
 // SessionsInput sets the columns of a row in the "sessions" table.
 // Unset columns are left to the database.
 type SessionsInput struct {
@@ -53,15 +242,6 @@ func (in *SessionsInput) Expiry(value int64) *SessionsInput {
 	return in
 }
 
-// columns of the "sessions" table in the order of the row's fields
-func (SessionsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"data"`,
-		`"expiry"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *SessionsInput) row() *row {
 	if in == nil {
@@ -72,11 +252,6 @@ func (in *SessionsInput) row() *row {
 
 // SessionsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "sessions" table
 type SessionsCondition = condition[SessionsTable]
-
-// Where filters rows in the "sessions" table
-func (SessionsTable) Where() *SessionsWhere {
-	return &SessionsWhere{}
-}
 
 // SessionsWhere filters rows in the "sessions" table. Filters are combined with AND.
 type SessionsWhere struct {
@@ -270,11 +445,6 @@ func (w *SessionsWhere) ExpiryNotIn(values ...int64) *SessionsWhere {
 	return w
 }
 
-// Order sorts rows in the "sessions" table
-func (SessionsTable) Order() *SessionsOrder {
-	return &SessionsOrder{}
-}
-
 // SessionsOrder sorts rows in the "sessions" table
 type SessionsOrder struct {
 	formats []string
@@ -318,174 +488,4 @@ func (o *SessionsOrder) ExpiryAsc() *SessionsOrder {
 func (o *SessionsOrder) ExpiryDesc() *SessionsOrder {
 	o.formats = append(o.formats, `"expiry" DESC`)
 	return o
-}
-
-// Limit the number of rows from the "sessions" table
-func (SessionsTable) Limit(n int) SessionsCondition {
-	return limit[SessionsTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "sessions" table
-func (SessionsTable) Offset(n int) SessionsCondition {
-	return limit[SessionsTable]{"OFFSET", n}
-}
-
-// Create a row in the "sessions" table
-func (t SessionsTable) Create(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "sessions" table with a single INSERT
-func (t SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
-	if len(inputs) == 0 {
-		return []*Session{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"sessions"`, t.columns(), rows)
-	sql += ` RETURNING "id", "data", "expiry"`
-	results, err := query[Session](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create session: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "sessions" table that matches the conditions
-func (t SessionsTable) Find(ctx context.Context, db DB, conds ...SessionsCondition) (*Session, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "sessions" table that match the conditions
-func (t SessionsTable) FindMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find session: %w", err)
-	}
-	sql := `SELECT "id", "data", "expiry" FROM "sessions"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Session](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find session: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "sessions" table that match the conditions
-func (t SessionsTable) UpdateMany(ctx context.Context, db DB, input *SessionsInput, conds ...SessionsCondition) ([]*Session, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
-	}
-	sql, params, err := update(`"sessions"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
-	}
-	rows, err := query[Session](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "sessions" table that match the conditions
-func (t SessionsTable) DeleteMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
-	}
-	sql := `DELETE FROM "sessions"` + where + ` RETURNING "id", "data", "expiry"`
-	rows, err := query[Session](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (SessionsTable) one(rows []*Session, err error) (*Session, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: session %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "sessions" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t SessionsTable) upsert(ctx context.Context, db DB, key []int, create, update *SessionsInput) (*Session, error) {
-	sql, params, err := upsert(`"sessions"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
-	}
-	rows, err := query[Session](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "sessions" table by "id"
-func (t SessionsTable) FindByID(ctx context.Context, db DB, id string) (*Session, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "sessions" table by "id"
-func (t SessionsTable) UpdateByID(ctx context.Context, db DB, id string, input *SessionsInput) (*Session, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "sessions" table by "id"
-func (t SessionsTable) DeleteByID(ctx context.Context, db DB, id string) (*Session, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpsertByID creates a row in the "sessions" table or, if a row with the input's
-// "id" exists, updates it with the created columns. The input must set "id".
-func (t SessionsTable) UpsertByID(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
-	return t.upsert(ctx, db, []int{0}, input, nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID with its own statement.
-// The statements are sent in one round trip and run in one transaction, or in
-// the caller's transaction if there is one.
-func (t SessionsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Session](ctx, db, `"sessions"`, t.columns(), rows, []int{0})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "sessions" table or, if a row with
-// create's "id" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "id".
-func (t SessionsTable) UpsertWithByID(ctx context.Context, db DB, create, update *SessionsInput) (*Session, error) {
-	return t.upsert(ctx, db, []int{0}, create, update)
-}
-
-// FindOrCreateByID returns the row in the "sessions" table with create's
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "id".
-func (t SessionsTable) FindOrCreateByID(ctx context.Context, db DB, create *SessionsInput) (*Session, error) {
-	return t.upsert(ctx, db, []int{0}, create, t.New())
 }

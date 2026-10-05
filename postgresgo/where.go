@@ -94,28 +94,21 @@ func concat(operators ...[]*operator) (all []*operator) {
 }
 
 // Wheres are the methods for filtering rows by the column
-func (c *Column) Wheres() ([]*Where, error) {
-	t, err := resolve(c.column.Type)
-	if err != nil {
-		return nil, fmt.Errorf("postgresgo: unable to generate column %s.%s: %w", c.table.Name, c.column.Name, err)
-	}
-	goType, err := c.GoType()
-	if err != nil {
-		return nil, err
-	}
+func (c *Column) Wheres() []*Where {
+	inputType, goType := c.InputType(), c.GoType()
 	name, pascal := c.SQLName(), c.Pascal()
 	var wheres []*Where
-	for _, op := range operators(t) {
+	for _, op := range operators(resolve(c.column.Type)) {
 		where := &Where{
 			Method:      pascal + op.suffix,
-			Param:       "value " + goType,
+			Param:       "value " + inputType,
 			Arg:         "value",
 			Format:      fmt.Sprintf(op.format, name),
 			Description: name + " " + op.description + " value",
 		}
 		// copy the values so they're never nil (NULL) and can't change after
 		if op.variadic {
-			where.Param, where.Arg = "values ..."+goType, "append([]"+goType+"{}, values...)"
+			where.Param, where.Arg = "values ..."+inputType, "append([]"+inputType+"{}, values...)"
 			where.Description = name + " " + op.description + " values"
 		}
 		wheres = append(wheres, where)
@@ -138,5 +131,5 @@ func (c *Column) Wheres() ([]*Where, error) {
 			Description: name + " doesn't equal value or isn't NULL if value is nil",
 		})
 	}
-	return wheres, nil
+	return wheres
 }

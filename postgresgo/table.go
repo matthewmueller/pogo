@@ -1,7 +1,6 @@
 package postgresgo
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,13 +48,18 @@ func (t *Table) Columns() []*Column {
 	return columns
 }
 
-// Select is the list of quoted columns (e.g. "id", "name")
+// Select is the list of columns to read into the row (e.g. "id", "name").
+// Columns without a Go type are read as text.
 func (t *Table) Select() string {
-	columns := make([]string, len(t.table.Columns))
-	for i, column := range t.table.Columns {
-		columns[i] = strconv.Quote(column.Name)
+	columns := t.Columns()
+	selects := make([]string, len(columns))
+	for i, column := range columns {
+		selects[i] = column.SQLName()
+		if column.Fallback() {
+			selects[i] += "::text"
+		}
 	}
-	return strings.Join(columns, ", ")
+	return strings.Join(selects, ", ")
 }
 
 // PrimaryKey of the table or nil if there isn't one
@@ -139,6 +143,10 @@ type Sort struct {
 // Sorts are the ways to order rows by the column. NULLs sort last with ASC and
 // first with DESC, so nullable columns can also flip that.
 func (c *Column) Sorts() []*Sort {
+	// the database may not be able to order types without a Go type
+	if c.Fallback() {
+		return nil
+	}
 	if !c.column.Nullable {
 		return []*Sort{{"Asc", "ASC", "ASC"}, {"Desc", "DESC", "DESC"}}
 	}
@@ -156,24 +164,41 @@ func (c *Column) JSON() string {
 }
 
 // Type is the Go type of the column, which is a pointer if nullable
-func (c *Column) Type() (string, error) {
-	goType, err := c.GoType()
-	if err != nil {
-		return "", err
-	}
+func (c *Column) Type() string {
 	if c.column.Nullable {
-		return "*" + goType, nil
+		return "*" + c.GoType()
 	}
-	return goType, nil
+	return c.GoType()
 }
 
 // GoType is the Go type of the column's values, ignoring nullability
-func (c *Column) GoType() (string, error) {
-	goType, err := c.goType()
-	if err != nil {
-		return "", err
+func (c *Column) GoType() string {
+	return c.goType().name
+}
+
+// InputType is the type that inputs and filters take for the column. JSON
+// columns take any value, which is marshaled to JSON.
+func (c *Column) InputType() string {
+	if _, ok := resolve(c.column.Type).(*types.JSON); ok {
+		return "any"
 	}
-	return goType.name, nil
+	return c.GoType()
+}
+
+// TypeName is the name of the column's database type (e.g. public.point)
+func (c *Column) TypeName() string {
+	// composite types print as their definition
+	if t, ok := resolve(c.column.Type).(*types.Struct); ok {
+		return t.Identifier()
+	}
+	return c.column.Type.String()
+}
+
+// Fallback is true if the column's type doesn't map to a Go type, so it's read
+// and written as text
+func (c *Column) Fallback() bool {
+	_, ok := toGoType(c.column.Type)
+	return !ok
 }
 
 // goType is a Go type along with the import path it needs
@@ -182,58 +207,52 @@ type goType struct {
 	importPath string
 }
 
-func (c *Column) goType() (*goType, error) {
-	goType, err := toGoType(c.column.Type)
-	if err != nil {
-		return nil, fmt.Errorf("postgresgo: unable to generate column %s.%s: %w", c.table.Name, c.column.Name, err)
-	}
-	return goType, nil
+func (c *Column) goType() *goType {
+	goType, _ := toGoType(c.column.Type)
+	return goType
 }
 
-// resolve unwraps references to their underlying type
-func resolve(t types.Type) (types.Type, error) {
-	ref, ok := t.(*types.Ref)
-	if !ok {
-		return t, nil
+// resolve unwraps resolved references to their type. Unresolved references
+// are returned as is.
+func resolve(t types.Type) types.Type {
+	if ref, ok := t.(*types.Ref); ok && ref.Type() != nil {
+		return resolve(ref.Type())
 	}
-	if ref.Type() == nil {
-		return nil, fmt.Errorf("unresolved type %s", t)
-	}
-	return resolve(ref.Type())
+	return t
 }
 
-func toGoType(t types.Type) (*goType, error) {
-	t, err := resolve(t)
-	if err != nil {
-		return nil, err
-	}
-	switch t := t.(type) {
+// toGoType maps the type to a Go type. Types without one fall back to string,
+// which pgx can write as text, and they're read as text too (see Table.Select).
+func toGoType(t types.Type) (*goType, bool) {
+	switch t := resolve(t).(type) {
 	case *types.Bool:
-		return &goType{name: "bool"}, nil
+		return &goType{name: "bool"}, true
 	case *types.Int16, *types.Int32:
-		return &goType{name: "int"}, nil
+		return &goType{name: "int"}, true
 	case *types.Int64:
-		return &goType{name: "int64"}, nil
-	case *types.Float32, *types.Float64, *types.Decimal:
-		return &goType{name: "float64"}, nil
+		return &goType{name: "int64"}, true
+	case *types.Float32:
+		return &goType{name: "float32"}, true
+	case *types.Float64, *types.Decimal:
+		return &goType{name: "float64"}, true
 	case *types.String, *types.UUID, *types.XML, *types.Time:
-		return &goType{name: "string"}, nil
+		return &goType{name: "string"}, true
 	case *types.Date, *types.Timestamp:
-		return &goType{name: "time.Time", importPath: "time"}, nil
+		return &goType{name: "time.Time", importPath: "time"}, true
 	case *types.JSON:
-		return &goType{name: "json.RawMessage", importPath: "encoding/json"}, nil
+		return &goType{name: "json.RawMessage", importPath: "encoding/json"}, true
 	case *types.Bytes:
-		return &goType{name: "[]byte"}, nil
+		return &goType{name: "[]byte"}, true
 	case *types.Array:
-		inner, err := toGoType(t.Inner)
-		if err != nil {
-			return nil, err
+		inner, ok := toGoType(t.Inner)
+		if !ok {
+			return &goType{name: "string"}, false
 		}
-		return &goType{name: "[]" + inner.name, importPath: inner.importPath}, nil
+		return &goType{name: "[]" + inner.name, importPath: inner.importPath}, true
 	case *types.Enum:
-		return &goType{name: gotext.Pascal(t.Name)}, nil
+		return &goType{name: gotext.Pascal(t.Name)}, true
 	default:
-		return nil, fmt.Errorf("unsupported type %s", t)
+		return &goType{name: "string"}, false
 	}
 }
 
@@ -253,16 +272,12 @@ func (k *Key) Method() string {
 }
 
 // Params of the key's methods (e.g. teamID int, name string)
-func (k *Key) Params() (string, error) {
+func (k *Key) Params() string {
 	params := make([]string, len(k.columns))
 	for i, column := range k.columns {
-		goType, err := (&Column{k.table, column}).GoType()
-		if err != nil {
-			return "", err
-		}
-		params[i] = param(column) + " " + goType
+		params[i] = param(column) + " " + (&Column{k.table, column}).InputType()
 	}
-	return strings.Join(params, ", "), nil
+	return strings.Join(params, ", ")
 }
 
 // Where filters by the key's params (e.g. .TeamID(teamID).Name(name))

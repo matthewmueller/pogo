@@ -55,9 +55,9 @@ func (c *clauses) filter() (string, error) {
 	return c.where, nil
 }
 
-// conditions turns the table's conditions into clauses. When there's more
-// than one LIMIT or OFFSET, the last one is used.
-func conditions[T any](table T, conds ...condition[T]) (*clauses, error) {
+// conditions turns the table's conditions into clauses, numbering their params
+// after start. When there's more than one LIMIT or OFFSET, the last one is used.
+func conditions[T any](table T, start int, conds ...condition[T]) (*clauses, error) {
 	c := new(clauses)
 	var wheres, orders []string
 	var limit, offset *clause
@@ -71,7 +71,7 @@ func conditions[T any](table T, conds ...condition[T]) (*clauses, error) {
 			refs := make([]any, len(part.params))
 			for i, param := range part.params {
 				c.params = append(c.params, param)
-				refs[i] = "$" + strconv.Itoa(len(c.params))
+				refs[i] = "$" + strconv.Itoa(start+len(c.params))
 			}
 			if part.kind == "WHERE" {
 				wheres = append(wheres, fmt.Sprintf(part.format, refs...))
@@ -96,7 +96,7 @@ func conditions[T any](table T, conds ...condition[T]) (*clauses, error) {
 	for _, part := range []*clause{limit, offset} {
 		if part != nil {
 			c.params = append(c.params, part.params...)
-			c.limit += " " + part.kind + " $" + strconv.Itoa(len(c.params))
+			c.limit += " " + part.kind + " $" + strconv.Itoa(start+len(c.params))
 		}
 	}
 	return c, nil
@@ -109,7 +109,8 @@ type row struct {
 }
 
 // insert builds a single INSERT for one or more rows. Columns that no row sets
-// are left out, and rows that don't set an included column use its DEFAULT.
+// are left out, and rows that don't set an included column use its DEFAULT. The
+// caller adds the RETURNING.
 func insert(table string, columns []string, rows []*row) (sql string, params []any) {
 	var included []int
 	for i := range columns {
@@ -173,14 +174,13 @@ func upsert(table string, columns []string, create *row, key []int, update *row)
 			sets = append(sets, column+" = excluded."+column)
 		}
 	}
-	return sql + " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(sets, ", ") +
-		" RETURNING " + strings.Join(columns, ", "), params, nil
+	return sql + " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(sets, ", "), params, nil
 }
 
 // upsertMany upserts each row with its own statement, sent together in one
 // batch. The batch is one round trip and runs in one transaction, or in the
 // caller's transaction if there is one.
-func upsertMany[Row any](ctx context.Context, db DB, table string, columns []string, rows []*row, key []int) ([]*Row, error) {
+func upsertMany[Row any](ctx context.Context, db DB, table string, columns []string, returning string, rows []*row, key []int) ([]*Row, error) {
 	if len(rows) == 0 {
 		return []*Row{}, nil
 	}
@@ -190,7 +190,7 @@ func upsertMany[Row any](ctx context.Context, db DB, table string, columns []str
 		if err != nil {
 			return nil, fmt.Errorf("input %d: %w", i+1, err)
 		}
-		batch.Queue(sql, params...)
+		batch.Queue(sql+" RETURNING "+returning, params...)
 	}
 	results := db.SendBatch(ctx, batch)
 	defer results.Close()
@@ -207,14 +207,14 @@ func upsertMany[Row any](ctx context.Context, db DB, table string, columns []str
 	return upserted, results.Close()
 }
 
-// update builds an UPDATE that sets the set columns of a row. Its params
-// follow the params of the where clause.
-func update(table string, columns []string, input *row, where string, params []any) (string, []any, error) {
-	sets, params := assign(columns, input, params)
+// update builds an UPDATE that sets the set columns of a row. The caller adds
+// the WHERE, whose params follow these.
+func update(table string, columns []string, input *row) (string, []any, error) {
+	sets, params := assign(columns, input, nil)
 	if len(sets) == 0 {
 		return "", nil, errors.New("no columns to update")
 	}
-	return "UPDATE " + table + " SET " + strings.Join(sets, ", ") + where + " RETURNING " + strings.Join(columns, ", "), params, nil
+	return "UPDATE " + table + " SET " + strings.Join(sets, ", "), params, nil
 }
 
 // assign sets the set columns of a row to params that follow the params

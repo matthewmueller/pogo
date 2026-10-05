@@ -27,6 +27,159 @@ func (IntabbrevsTable) New() *IntabbrevsInput {
 	return &IntabbrevsInput{}
 }
 
+// Where filters rows in the "intabbrev" table
+func (IntabbrevsTable) Where() *IntabbrevsWhere {
+	return &IntabbrevsWhere{}
+}
+
+// Order sorts rows in the "intabbrev" table
+func (IntabbrevsTable) Order() *IntabbrevsOrder {
+	return &IntabbrevsOrder{}
+}
+
+// Limit the number of rows from the "intabbrev" table
+func (IntabbrevsTable) Limit(n int) IntabbrevsCondition {
+	return limit[IntabbrevsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "intabbrev" table
+func (IntabbrevsTable) Offset(n int) IntabbrevsCondition {
+	return limit[IntabbrevsTable]{"OFFSET", n}
+}
+
+// Create a row in the "intabbrev" table
+func (t IntabbrevsTable) Create(ctx context.Context, db DB, input *IntabbrevsInput) (*Intabbrev, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "intabbrev" table with a single INSERT
+func (t IntabbrevsTable) CreateMany(ctx context.Context, db DB, inputs ...*IntabbrevsInput) ([]*Intabbrev, error) {
+	if len(inputs) == 0 {
+		return []*Intabbrev{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"intabbrev"`, t.columns(), rows)
+	results, err := query[Intabbrev](ctx, db, sql+` RETURNING "id", "n"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create intabbrev: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "intabbrev" table that matches the conditions
+func (t IntabbrevsTable) Find(ctx context.Context, db DB, conds ...IntabbrevsCondition) (*Intabbrev, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "intabbrev" table that match the conditions
+func (t IntabbrevsTable) FindMany(ctx context.Context, db DB, conds ...IntabbrevsCondition) ([]*Intabbrev, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find intabbrev: %w", err)
+	}
+	sql := `SELECT "id", "n" FROM "intabbrev"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Intabbrev](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find intabbrev: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "intabbrev" table that match the conditions
+func (t IntabbrevsTable) UpdateMany(ctx context.Context, db DB, input *IntabbrevsInput, conds ...IntabbrevsCondition) ([]*Intabbrev, error) {
+	sql, params, err := update(`"intabbrev"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
+	}
+	sql += where + ` RETURNING "id", "n"`
+	rows, err := query[Intabbrev](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "intabbrev" table that match the conditions
+func (t IntabbrevsTable) DeleteMany(ctx context.Context, db DB, conds ...IntabbrevsCondition) ([]*Intabbrev, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
+	}
+	sql := `DELETE FROM "intabbrev"` + where + ` RETURNING "id", "n"`
+	rows, err := query[Intabbrev](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "intabbrev" table by "id"
+func (t IntabbrevsTable) FindByID(ctx context.Context, db DB, id int) (*Intabbrev, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "intabbrev" table by "id"
+func (t IntabbrevsTable) UpdateByID(ctx context.Context, db DB, id int, input *IntabbrevsInput) (*Intabbrev, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "intabbrev" table by "id"
+func (t IntabbrevsTable) DeleteByID(ctx context.Context, db DB, id int) (*Intabbrev, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// columns of the "intabbrev" table in the order of the row's fields
+func (IntabbrevsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"n"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (IntabbrevsTable) one(rows []*Intabbrev, err error) (*Intabbrev, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: intabbrev %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "intabbrev" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t IntabbrevsTable) upsert(ctx context.Context, db DB, key []int, create, update *IntabbrevsInput) (*Intabbrev, error) {
+	sql, params, err := upsert(`"intabbrev"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert intabbrev: %w", err)
+	}
+	rows, err := query[Intabbrev](ctx, db, sql+` RETURNING "id", "n"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert intabbrev: %w", err)
+	}
+	return rows[0], nil
+}
+
 // IntabbrevsInput sets the columns of a row in the "intabbrev" table.
 // Unset columns are left to the database.
 type IntabbrevsInput struct {
@@ -46,14 +199,6 @@ func (in *IntabbrevsInput) N(value int) *IntabbrevsInput {
 	return in
 }
 
-// columns of the "intabbrev" table in the order of the row's fields
-func (IntabbrevsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"n"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *IntabbrevsInput) row() *row {
 	if in == nil {
@@ -64,11 +209,6 @@ func (in *IntabbrevsInput) row() *row {
 
 // IntabbrevsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "intabbrev" table
 type IntabbrevsCondition = condition[IntabbrevsTable]
-
-// Where filters rows in the "intabbrev" table
-func (IntabbrevsTable) Where() *IntabbrevsWhere {
-	return &IntabbrevsWhere{}
-}
 
 // IntabbrevsWhere filters rows in the "intabbrev" table. Filters are combined with AND.
 type IntabbrevsWhere struct {
@@ -192,11 +332,6 @@ func (w *IntabbrevsWhere) NNotIn(values ...int) *IntabbrevsWhere {
 	return w
 }
 
-// Order sorts rows in the "intabbrev" table
-func (IntabbrevsTable) Order() *IntabbrevsOrder {
-	return &IntabbrevsOrder{}
-}
-
 // IntabbrevsOrder sorts rows in the "intabbrev" table
 type IntabbrevsOrder struct {
 	formats []string
@@ -228,139 +363,4 @@ func (o *IntabbrevsOrder) NAsc() *IntabbrevsOrder {
 func (o *IntabbrevsOrder) NDesc() *IntabbrevsOrder {
 	o.formats = append(o.formats, `"n" DESC`)
 	return o
-}
-
-// Limit the number of rows from the "intabbrev" table
-func (IntabbrevsTable) Limit(n int) IntabbrevsCondition {
-	return limit[IntabbrevsTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "intabbrev" table
-func (IntabbrevsTable) Offset(n int) IntabbrevsCondition {
-	return limit[IntabbrevsTable]{"OFFSET", n}
-}
-
-// Create a row in the "intabbrev" table
-func (t IntabbrevsTable) Create(ctx context.Context, db DB, input *IntabbrevsInput) (*Intabbrev, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "intabbrev" table with a single INSERT
-func (t IntabbrevsTable) CreateMany(ctx context.Context, db DB, inputs ...*IntabbrevsInput) ([]*Intabbrev, error) {
-	if len(inputs) == 0 {
-		return []*Intabbrev{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"intabbrev"`, t.columns(), rows)
-	sql += ` RETURNING "id", "n"`
-	results, err := query[Intabbrev](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create intabbrev: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "intabbrev" table that matches the conditions
-func (t IntabbrevsTable) Find(ctx context.Context, db DB, conds ...IntabbrevsCondition) (*Intabbrev, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "intabbrev" table that match the conditions
-func (t IntabbrevsTable) FindMany(ctx context.Context, db DB, conds ...IntabbrevsCondition) ([]*Intabbrev, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find intabbrev: %w", err)
-	}
-	sql := `SELECT "id", "n" FROM "intabbrev"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Intabbrev](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find intabbrev: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "intabbrev" table that match the conditions
-func (t IntabbrevsTable) UpdateMany(ctx context.Context, db DB, input *IntabbrevsInput, conds ...IntabbrevsCondition) ([]*Intabbrev, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
-	}
-	sql, params, err := update(`"intabbrev"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
-	}
-	rows, err := query[Intabbrev](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update intabbrev: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "intabbrev" table that match the conditions
-func (t IntabbrevsTable) DeleteMany(ctx context.Context, db DB, conds ...IntabbrevsCondition) ([]*Intabbrev, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
-	}
-	sql := `DELETE FROM "intabbrev"` + where + ` RETURNING "id", "n"`
-	rows, err := query[Intabbrev](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete intabbrev: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (IntabbrevsTable) one(rows []*Intabbrev, err error) (*Intabbrev, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: intabbrev %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "intabbrev" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t IntabbrevsTable) upsert(ctx context.Context, db DB, key []int, create, update *IntabbrevsInput) (*Intabbrev, error) {
-	sql, params, err := upsert(`"intabbrev"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert intabbrev: %w", err)
-	}
-	rows, err := query[Intabbrev](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert intabbrev: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "intabbrev" table by "id"
-func (t IntabbrevsTable) FindByID(ctx context.Context, db DB, id int) (*Intabbrev, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "intabbrev" table by "id"
-func (t IntabbrevsTable) UpdateByID(ctx context.Context, db DB, id int, input *IntabbrevsInput) (*Intabbrev, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "intabbrev" table by "id"
-func (t IntabbrevsTable) DeleteByID(ctx context.Context, db DB, id int) (*Intabbrev, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }

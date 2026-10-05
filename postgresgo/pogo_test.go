@@ -466,8 +466,8 @@ func TestUpdate(t *testing.T) {
 	is.Equal(teams[0].TeamName, "jane")
 	is.Equal(teams[0].Email, nil)
 	is.Equal(teams[0].Token, 2)
-	// set params follow the where params
-	is.Equal(db.queries, []string{`UPDATE "teams" SET "team_name" = $2, "email" = $3 WHERE "team_name" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
+	// set params come before the where params
+	is.Equal(db.queries, []string{`UPDATE "teams" SET "team_name" = $1, "email" = $2 WHERE "team_name" = $3 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
 	// nothing to update
 	_, err = pogo.Teams.UpdateMany(t.Context(), db, pogo.Teams.New(), pogo.Teams.Where().TeamName("jane"))
 	is.Equal(err.Error(), "pogo: unable to update team: no columns to update")
@@ -812,4 +812,51 @@ func TestUpsertManyTransaction(t *testing.T) {
 	variables, err = pogo.Variables.FindMany(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(variables), 0)
+}
+
+// types without a Go type are written and read as text
+func TestFallbackTypes(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "measurements")
+	measurement, err := pogo.Measurements.Create(ctx, db, pogo.Measurements.New().
+		Ratio(0.5).
+		Duration("1 day").
+		Location("(1,2)").
+		Pair("(1,hi)"),
+	)
+	is.NoErr(err)
+	is.Equal(measurement.Ratio, float32(0.5))
+	is.Equal(*measurement.Duration, "1 day")
+	is.Equal(*measurement.Location, "(1,2)")
+	is.Equal(*measurement.Pair, "(1,hi)")
+	is.Equal(db.queries, []string{`INSERT INTO "measurements" ("ratio", "duration", "location", "pair") VALUES ($1, $2, $3, $4) RETURNING "id", "ratio", "duration"::text, "location"::text, "pair"::text`})
+	measurement, err = pogo.Measurements.FindByID(ctx, db, measurement.ID)
+	is.NoErr(err)
+	is.Equal(*measurement.Location, "(1,2)")
+	// no filters or sorts, since the database may not support them
+	_, ok := reflect.TypeOf(pogo.Measurements.Where()).MethodByName("Location")
+	is.True(!ok)
+	_, ok = reflect.TypeOf(pogo.Measurements.Order()).MethodByName("LocationAsc")
+	is.True(!ok)
+}
+
+// JSON inputs take any value and marshal it
+func TestJSONInput(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "convos")
+	type state struct {
+		Step int `json:"step"`
+	}
+	convo, err := pogo.Convos.Create(ctx, db, pogo.Convos.New().User("alice").State(state{Step: 1}))
+	is.NoErr(err)
+	is.Equal(string(convo.State), `{"step": 1}`)
+	convo, err = pogo.Convos.Find(ctx, db, pogo.Convos.Where().State(map[string]int{"step": 1}))
+	is.NoErr(err)
+	is.Equal(convo.User, "alice")
+	// raw JSON still works
+	convo, err = pogo.Convos.UpdateByUser(ctx, db, "alice", pogo.Convos.New().State(json.RawMessage(`{"step":2}`)))
+	is.NoErr(err)
+	is.Equal(string(convo.State), `{"step": 2}`)
 }

@@ -27,6 +27,194 @@ func (WdTopicsTable) New() *WdTopicsInput {
 	return &WdTopicsInput{}
 }
 
+// Where filters rows in the "wd_topics" table
+func (WdTopicsTable) Where() *WdTopicsWhere {
+	return &WdTopicsWhere{}
+}
+
+// Order sorts rows in the "wd_topics" table
+func (WdTopicsTable) Order() *WdTopicsOrder {
+	return &WdTopicsOrder{}
+}
+
+// Limit the number of rows from the "wd_topics" table
+func (WdTopicsTable) Limit(n int) WdTopicsCondition {
+	return limit[WdTopicsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "wd_topics" table
+func (WdTopicsTable) Offset(n int) WdTopicsCondition {
+	return limit[WdTopicsTable]{"OFFSET", n}
+}
+
+// Create a row in the "wd_topics" table
+func (t WdTopicsTable) Create(ctx context.Context, db DB, input *WdTopicsInput) (*WdTopic, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "wd_topics" table with a single INSERT
+func (t WdTopicsTable) CreateMany(ctx context.Context, db DB, inputs ...*WdTopicsInput) ([]*WdTopic, error) {
+	if len(inputs) == 0 {
+		return []*WdTopic{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"wd_topics"`, t.columns(), rows)
+	results, err := query[WdTopic](ctx, db, sql+` RETURNING "id", "aliases"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create wdTopic: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "wd_topics" table that matches the conditions
+func (t WdTopicsTable) Find(ctx context.Context, db DB, conds ...WdTopicsCondition) (*WdTopic, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "wd_topics" table that match the conditions
+func (t WdTopicsTable) FindMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find wdTopic: %w", err)
+	}
+	sql := `SELECT "id", "aliases" FROM "wd_topics"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find wdTopic: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "wd_topics" table that match the conditions
+func (t WdTopicsTable) UpdateMany(ctx context.Context, db DB, input *WdTopicsInput, conds ...WdTopicsCondition) ([]*WdTopic, error) {
+	sql, params, err := update(`"wd_topics"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	sql += where + ` RETURNING "id", "aliases"`
+	rows, err := query[WdTopic](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "wd_topics" table that match the conditions
+func (t WdTopicsTable) DeleteMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+	}
+	sql := `DELETE FROM "wd_topics"` + where + ` RETURNING "id", "aliases"`
+	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "wd_topics" table by "id"
+func (t WdTopicsTable) FindByID(ctx context.Context, db DB, id string) (*WdTopic, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "wd_topics" table by "id"
+func (t WdTopicsTable) UpdateByID(ctx context.Context, db DB, id string, input *WdTopicsInput) (*WdTopic, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "wd_topics" table by "id"
+func (t WdTopicsTable) DeleteByID(ctx context.Context, db DB, id string) (*WdTopic, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpsertByID creates a row in the "wd_topics" table or, if a row with the input's
+// "id" exists, updates it with the created columns. The input must set "id".
+func (t WdTopicsTable) UpsertByID(ctx context.Context, db DB, input *WdTopicsInput) (*WdTopic, error) {
+	return t.upsert(ctx, db, []int{0}, input, nil)
+}
+
+// UpsertManyByID upserts each input like UpsertByID with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t WdTopicsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*WdTopicsInput) ([]*WdTopic, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[WdTopic](ctx, db, `"wd_topics"`, t.columns(), `"id", "aliases"`, rows, []int{0})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert wdTopic: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithByID creates a row in the "wd_topics" table or, if a row with
+// create's "id" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "id".
+func (t WdTopicsTable) UpsertWithByID(ctx context.Context, db DB, create, update *WdTopicsInput) (*WdTopic, error) {
+	return t.upsert(ctx, db, []int{0}, create, update)
+}
+
+// FindOrCreateByID returns the row in the "wd_topics" table with create's
+// "id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set "id".
+func (t WdTopicsTable) FindOrCreateByID(ctx context.Context, db DB, create *WdTopicsInput) (*WdTopic, error) {
+	return t.upsert(ctx, db, []int{0}, create, t.New())
+}
+
+// columns of the "wd_topics" table in the order of the row's fields
+func (WdTopicsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"aliases"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (WdTopicsTable) one(rows []*WdTopic, err error) (*WdTopic, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: wdTopic %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "wd_topics" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t WdTopicsTable) upsert(ctx context.Context, db DB, key []int, create, update *WdTopicsInput) (*WdTopic, error) {
+	sql, params, err := upsert(`"wd_topics"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert wdTopic: %w", err)
+	}
+	rows, err := query[WdTopic](ctx, db, sql+` RETURNING "id", "aliases"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert wdTopic: %w", err)
+	}
+	return rows[0], nil
+}
+
 // WdTopicsInput sets the columns of a row in the "wd_topics" table.
 // Unset columns are left to the database.
 type WdTopicsInput struct {
@@ -46,14 +234,6 @@ func (in *WdTopicsInput) Aliases(value []string) *WdTopicsInput {
 	return in
 }
 
-// columns of the "wd_topics" table in the order of the row's fields
-func (WdTopicsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"aliases"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *WdTopicsInput) row() *row {
 	if in == nil {
@@ -64,11 +244,6 @@ func (in *WdTopicsInput) row() *row {
 
 // WdTopicsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "wd_topics" table
 type WdTopicsCondition = condition[WdTopicsTable]
-
-// Where filters rows in the "wd_topics" table
-func (WdTopicsTable) Where() *WdTopicsWhere {
-	return &WdTopicsWhere{}
-}
 
 // WdTopicsWhere filters rows in the "wd_topics" table. Filters are combined with AND.
 type WdTopicsWhere struct {
@@ -220,11 +395,6 @@ func (w *WdTopicsWhere) AliasesNotAny(value []string) *WdTopicsWhere {
 	return w
 }
 
-// Order sorts rows in the "wd_topics" table
-func (WdTopicsTable) Order() *WdTopicsOrder {
-	return &WdTopicsOrder{}
-}
-
 // WdTopicsOrder sorts rows in the "wd_topics" table
 type WdTopicsOrder struct {
 	formats []string
@@ -256,174 +426,4 @@ func (o *WdTopicsOrder) AliasesAsc() *WdTopicsOrder {
 func (o *WdTopicsOrder) AliasesDesc() *WdTopicsOrder {
 	o.formats = append(o.formats, `"aliases" DESC`)
 	return o
-}
-
-// Limit the number of rows from the "wd_topics" table
-func (WdTopicsTable) Limit(n int) WdTopicsCondition {
-	return limit[WdTopicsTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "wd_topics" table
-func (WdTopicsTable) Offset(n int) WdTopicsCondition {
-	return limit[WdTopicsTable]{"OFFSET", n}
-}
-
-// Create a row in the "wd_topics" table
-func (t WdTopicsTable) Create(ctx context.Context, db DB, input *WdTopicsInput) (*WdTopic, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "wd_topics" table with a single INSERT
-func (t WdTopicsTable) CreateMany(ctx context.Context, db DB, inputs ...*WdTopicsInput) ([]*WdTopic, error) {
-	if len(inputs) == 0 {
-		return []*WdTopic{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"wd_topics"`, t.columns(), rows)
-	sql += ` RETURNING "id", "aliases"`
-	results, err := query[WdTopic](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create wdTopic: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "wd_topics" table that matches the conditions
-func (t WdTopicsTable) Find(ctx context.Context, db DB, conds ...WdTopicsCondition) (*WdTopic, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "wd_topics" table that match the conditions
-func (t WdTopicsTable) FindMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find wdTopic: %w", err)
-	}
-	sql := `SELECT "id", "aliases" FROM "wd_topics"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find wdTopic: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "wd_topics" table that match the conditions
-func (t WdTopicsTable) UpdateMany(ctx context.Context, db DB, input *WdTopicsInput, conds ...WdTopicsCondition) ([]*WdTopic, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
-	}
-	sql, params, err := update(`"wd_topics"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
-	}
-	rows, err := query[WdTopic](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "wd_topics" table that match the conditions
-func (t WdTopicsTable) DeleteMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
-	}
-	sql := `DELETE FROM "wd_topics"` + where + ` RETURNING "id", "aliases"`
-	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (WdTopicsTable) one(rows []*WdTopic, err error) (*WdTopic, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: wdTopic %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "wd_topics" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t WdTopicsTable) upsert(ctx context.Context, db DB, key []int, create, update *WdTopicsInput) (*WdTopic, error) {
-	sql, params, err := upsert(`"wd_topics"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert wdTopic: %w", err)
-	}
-	rows, err := query[WdTopic](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert wdTopic: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "wd_topics" table by "id"
-func (t WdTopicsTable) FindByID(ctx context.Context, db DB, id string) (*WdTopic, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "wd_topics" table by "id"
-func (t WdTopicsTable) UpdateByID(ctx context.Context, db DB, id string, input *WdTopicsInput) (*WdTopic, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "wd_topics" table by "id"
-func (t WdTopicsTable) DeleteByID(ctx context.Context, db DB, id string) (*WdTopic, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpsertByID creates a row in the "wd_topics" table or, if a row with the input's
-// "id" exists, updates it with the created columns. The input must set "id".
-func (t WdTopicsTable) UpsertByID(ctx context.Context, db DB, input *WdTopicsInput) (*WdTopic, error) {
-	return t.upsert(ctx, db, []int{0}, input, nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID with its own statement.
-// The statements are sent in one round trip and run in one transaction, or in
-// the caller's transaction if there is one.
-func (t WdTopicsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*WdTopicsInput) ([]*WdTopic, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[WdTopic](ctx, db, `"wd_topics"`, t.columns(), rows, []int{0})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert wdTopic: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "wd_topics" table or, if a row with
-// create's "id" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "id".
-func (t WdTopicsTable) UpsertWithByID(ctx context.Context, db DB, create, update *WdTopicsInput) (*WdTopic, error) {
-	return t.upsert(ctx, db, []int{0}, create, update)
-}
-
-// FindOrCreateByID returns the row in the "wd_topics" table with create's
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "id".
-func (t WdTopicsTable) FindOrCreateByID(ctx context.Context, db DB, create *WdTopicsInput) (*WdTopic, error) {
-	return t.upsert(ctx, db, []int{0}, create, t.New())
 }

@@ -29,6 +29,160 @@ func (PostsTable) New() *PostsInput {
 	return &PostsInput{}
 }
 
+// Where filters rows in the "posts" table
+func (PostsTable) Where() *PostsWhere {
+	return &PostsWhere{}
+}
+
+// Order sorts rows in the "posts" table
+func (PostsTable) Order() *PostsOrder {
+	return &PostsOrder{}
+}
+
+// Limit the number of rows from the "posts" table
+func (PostsTable) Limit(n int) PostsCondition {
+	return limit[PostsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "posts" table
+func (PostsTable) Offset(n int) PostsCondition {
+	return limit[PostsTable]{"OFFSET", n}
+}
+
+// Create a row in the "posts" table
+func (t PostsTable) Create(ctx context.Context, db DB, input *PostsInput) (*Post, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "posts" table with a single INSERT
+func (t PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput) ([]*Post, error) {
+	if len(inputs) == 0 {
+		return []*Post{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"posts"`, t.columns(), rows)
+	results, err := query[Post](ctx, db, sql+` RETURNING "id", "standup_id", "created_at"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create post: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "posts" table that matches the conditions
+func (t PostsTable) Find(ctx context.Context, db DB, conds ...PostsCondition) (*Post, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "posts" table that match the conditions
+func (t PostsTable) FindMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find post: %w", err)
+	}
+	sql := `SELECT "id", "standup_id", "created_at" FROM "posts"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Post](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find post: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "posts" table that match the conditions
+func (t PostsTable) UpdateMany(ctx context.Context, db DB, input *PostsInput, conds ...PostsCondition) ([]*Post, error) {
+	sql, params, err := update(`"posts"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	sql += where + ` RETURNING "id", "standup_id", "created_at"`
+	rows, err := query[Post](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "posts" table that match the conditions
+func (t PostsTable) DeleteMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+	}
+	sql := `DELETE FROM "posts"` + where + ` RETURNING "id", "standup_id", "created_at"`
+	rows, err := query[Post](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "posts" table by "id"
+func (t PostsTable) FindByID(ctx context.Context, db DB, id int) (*Post, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "posts" table by "id"
+func (t PostsTable) UpdateByID(ctx context.Context, db DB, id int, input *PostsInput) (*Post, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "posts" table by "id"
+func (t PostsTable) DeleteByID(ctx context.Context, db DB, id int) (*Post, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// columns of the "posts" table in the order of the row's fields
+func (PostsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"standup_id"`,
+		`"created_at"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (PostsTable) one(rows []*Post, err error) (*Post, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: post %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "posts" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t PostsTable) upsert(ctx context.Context, db DB, key []int, create, update *PostsInput) (*Post, error) {
+	sql, params, err := upsert(`"posts"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert post: %w", err)
+	}
+	rows, err := query[Post](ctx, db, sql+` RETURNING "id", "standup_id", "created_at"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert post: %w", err)
+	}
+	return rows[0], nil
+}
+
 // PostsInput sets the columns of a row in the "posts" table.
 // Unset columns are left to the database.
 type PostsInput struct {
@@ -60,15 +214,6 @@ func (in *PostsInput) NullableCreatedAt(value *time.Time) *PostsInput {
 	return in
 }
 
-// columns of the "posts" table in the order of the row's fields
-func (PostsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"standup_id"`,
-		`"created_at"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *PostsInput) row() *row {
 	if in == nil {
@@ -79,11 +224,6 @@ func (in *PostsInput) row() *row {
 
 // PostsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "posts" table
 type PostsCondition = condition[PostsTable]
-
-// Where filters rows in the "posts" table
-func (PostsTable) Where() *PostsWhere {
-	return &PostsWhere{}
-}
 
 // PostsWhere filters rows in the "posts" table. Filters are combined with AND.
 type PostsWhere struct {
@@ -285,11 +425,6 @@ func (w *PostsWhere) NullableCreatedAtNot(value *time.Time) *PostsWhere {
 	return w
 }
 
-// Order sorts rows in the "posts" table
-func (PostsTable) Order() *PostsOrder {
-	return &PostsOrder{}
-}
-
 // PostsOrder sorts rows in the "posts" table
 type PostsOrder struct {
 	formats []string
@@ -345,139 +480,4 @@ func (o *PostsOrder) CreatedAtAscNullsFirst() *PostsOrder {
 func (o *PostsOrder) CreatedAtDescNullsLast() *PostsOrder {
 	o.formats = append(o.formats, `"created_at" DESC NULLS LAST`)
 	return o
-}
-
-// Limit the number of rows from the "posts" table
-func (PostsTable) Limit(n int) PostsCondition {
-	return limit[PostsTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "posts" table
-func (PostsTable) Offset(n int) PostsCondition {
-	return limit[PostsTable]{"OFFSET", n}
-}
-
-// Create a row in the "posts" table
-func (t PostsTable) Create(ctx context.Context, db DB, input *PostsInput) (*Post, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "posts" table with a single INSERT
-func (t PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput) ([]*Post, error) {
-	if len(inputs) == 0 {
-		return []*Post{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"posts"`, t.columns(), rows)
-	sql += ` RETURNING "id", "standup_id", "created_at"`
-	results, err := query[Post](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create post: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "posts" table that matches the conditions
-func (t PostsTable) Find(ctx context.Context, db DB, conds ...PostsCondition) (*Post, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "posts" table that match the conditions
-func (t PostsTable) FindMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find post: %w", err)
-	}
-	sql := `SELECT "id", "standup_id", "created_at" FROM "posts"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Post](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find post: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "posts" table that match the conditions
-func (t PostsTable) UpdateMany(ctx context.Context, db DB, input *PostsInput, conds ...PostsCondition) ([]*Post, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
-	}
-	sql, params, err := update(`"posts"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
-	}
-	rows, err := query[Post](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "posts" table that match the conditions
-func (t PostsTable) DeleteMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
-	}
-	sql := `DELETE FROM "posts"` + where + ` RETURNING "id", "standup_id", "created_at"`
-	rows, err := query[Post](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (PostsTable) one(rows []*Post, err error) (*Post, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: post %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "posts" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t PostsTable) upsert(ctx context.Context, db DB, key []int, create, update *PostsInput) (*Post, error) {
-	sql, params, err := upsert(`"posts"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert post: %w", err)
-	}
-	rows, err := query[Post](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert post: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "posts" table by "id"
-func (t PostsTable) FindByID(ctx context.Context, db DB, id int) (*Post, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "posts" table by "id"
-func (t PostsTable) UpdateByID(ctx context.Context, db DB, id int, input *PostsInput) (*Post, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "posts" table by "id"
-func (t PostsTable) DeleteByID(ctx context.Context, db DB, id int) (*Post, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }

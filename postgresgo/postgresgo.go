@@ -42,6 +42,11 @@ func (g *Generator) Generate(pkg string, catalog *pogo.Catalog) ([]*pogo.File, e
 		},
 	})
 	for _, table := range catalog.Tables {
+		for _, column := range (&Table{table}).Columns() {
+			if column.Fallback() {
+				g.log.Warn("postgresgo: no Go type for column, using string", "table", table.Name, "column", column.Name(), "type", column.TypeName())
+			}
+		}
 		templates.Add(&gotext.File{
 			Path:     strings.ToLower(text.Snake(table.Name)) + ".go",
 			Template: "table.gotext",
@@ -62,18 +67,14 @@ type File struct {
 }
 
 // Imports used by the table file
-func (f *File) Imports() ([]*imports.Import, error) {
+func (f *File) Imports() []*imports.Import {
 	set := imports.New()
 	// always used by table.gotext
 	set.AddStd("context", "fmt", "slices", "strings")
 	for _, column := range f.Table.Columns() {
-		goType, err := column.goType()
-		if err != nil {
-			return nil, err
-		}
-		if goType.importPath != "" {
-			set.AddStd(goType.importPath)
+		if path := column.goType().importPath; path != "" {
+			set.AddStd(path)
 		}
 	}
-	return set.List(), nil
+	return set.List()
 }

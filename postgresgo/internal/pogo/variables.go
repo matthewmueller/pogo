@@ -30,6 +30,247 @@ func (VariablesTable) New() *VariablesInput {
 	return &VariablesInput{}
 }
 
+// Where filters rows in the "variables" table
+func (VariablesTable) Where() *VariablesWhere {
+	return &VariablesWhere{}
+}
+
+// Order sorts rows in the "variables" table
+func (VariablesTable) Order() *VariablesOrder {
+	return &VariablesOrder{}
+}
+
+// Limit the number of rows from the "variables" table
+func (VariablesTable) Limit(n int) VariablesCondition {
+	return limit[VariablesTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "variables" table
+func (VariablesTable) Offset(n int) VariablesCondition {
+	return limit[VariablesTable]{"OFFSET", n}
+}
+
+// Create a row in the "variables" table
+func (t VariablesTable) Create(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "variables" table with a single INSERT
+func (t VariablesTable) CreateMany(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
+	if len(inputs) == 0 {
+		return []*Variable{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"variables"`, t.columns(), rows)
+	results, err := query[Variable](ctx, db, sql+` RETURNING "name", "key", "value", "email", "count"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create variable: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "variables" table that matches the conditions
+func (t VariablesTable) Find(ctx context.Context, db DB, conds ...VariablesCondition) (*Variable, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "variables" table that match the conditions
+func (t VariablesTable) FindMany(ctx context.Context, db DB, conds ...VariablesCondition) ([]*Variable, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find variable: %w", err)
+	}
+	sql := `SELECT "name", "key", "value", "email", "count" FROM "variables"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Variable](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find variable: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "variables" table that match the conditions
+func (t VariablesTable) UpdateMany(ctx context.Context, db DB, input *VariablesInput, conds ...VariablesCondition) ([]*Variable, error) {
+	sql, params, err := update(`"variables"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
+	}
+	sql += where + ` RETURNING "name", "key", "value", "email", "count"`
+	rows, err := query[Variable](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "variables" table that match the conditions
+func (t VariablesTable) DeleteMany(ctx context.Context, db DB, conds ...VariablesCondition) ([]*Variable, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
+	}
+	sql := `DELETE FROM "variables"` + where + ` RETURNING "name", "key", "value", "email", "count"`
+	rows, err := query[Variable](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByNameAndKey finds the row in the "variables" table by "name", "key"
+func (t VariablesTable) FindByNameAndKey(ctx context.Context, db DB, name string, key string) (*Variable, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().Name(name).Key(key)))
+}
+
+// UpdateByNameAndKey updates the row in the "variables" table by "name", "key"
+func (t VariablesTable) UpdateByNameAndKey(ctx context.Context, db DB, name string, key string, input *VariablesInput) (*Variable, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().Name(name).Key(key)))
+}
+
+// DeleteByNameAndKey deletes the row in the "variables" table by "name", "key"
+func (t VariablesTable) DeleteByNameAndKey(ctx context.Context, db DB, name string, key string) (*Variable, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().Name(name).Key(key)))
+}
+
+// FindByValueAndEmail finds the row in the "variables" table by "value", "email"
+func (t VariablesTable) FindByValueAndEmail(ctx context.Context, db DB, value string, email string) (*Variable, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().Value(value).Email(email)))
+}
+
+// UpdateByValueAndEmail updates the row in the "variables" table by "value", "email"
+func (t VariablesTable) UpdateByValueAndEmail(ctx context.Context, db DB, value string, email string, input *VariablesInput) (*Variable, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().Value(value).Email(email)))
+}
+
+// DeleteByValueAndEmail deletes the row in the "variables" table by "value", "email"
+func (t VariablesTable) DeleteByValueAndEmail(ctx context.Context, db DB, value string, email string) (*Variable, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().Value(value).Email(email)))
+}
+
+// UpsertByNameAndKey creates a row in the "variables" table or, if a row with the input's
+// "name", "key" exists, updates it with the created columns. The input must set "name", "key".
+func (t VariablesTable) UpsertByNameAndKey(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
+	return t.upsert(ctx, db, []int{0, 1}, input, nil)
+}
+
+// UpsertManyByNameAndKey upserts each input like UpsertByNameAndKey with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t VariablesTable) UpsertManyByNameAndKey(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Variable](ctx, db, `"variables"`, t.columns(), `"name", "key", "value", "email", "count"`, rows, []int{0, 1})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithByNameAndKey creates a row in the "variables" table or, if a row with
+// create's "name", "key" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "name", "key".
+func (t VariablesTable) UpsertWithByNameAndKey(ctx context.Context, db DB, create, update *VariablesInput) (*Variable, error) {
+	return t.upsert(ctx, db, []int{0, 1}, create, update)
+}
+
+// FindOrCreateByNameAndKey returns the row in the "variables" table with create's
+// "name", "key" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set "name", "key".
+func (t VariablesTable) FindOrCreateByNameAndKey(ctx context.Context, db DB, create *VariablesInput) (*Variable, error) {
+	return t.upsert(ctx, db, []int{0, 1}, create, t.New())
+}
+
+// UpsertByValueAndEmail creates a row in the "variables" table or, if a row with the input's
+// "value", "email" exists, updates it with the created columns. The input must set "value", "email".
+func (t VariablesTable) UpsertByValueAndEmail(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
+	return t.upsert(ctx, db, []int{2, 3}, input, nil)
+}
+
+// UpsertManyByValueAndEmail upserts each input like UpsertByValueAndEmail with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t VariablesTable) UpsertManyByValueAndEmail(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Variable](ctx, db, `"variables"`, t.columns(), `"name", "key", "value", "email", "count"`, rows, []int{2, 3})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithByValueAndEmail creates a row in the "variables" table or, if a row with
+// create's "value", "email" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "value", "email".
+func (t VariablesTable) UpsertWithByValueAndEmail(ctx context.Context, db DB, create, update *VariablesInput) (*Variable, error) {
+	return t.upsert(ctx, db, []int{2, 3}, create, update)
+}
+
+// FindOrCreateByValueAndEmail returns the row in the "variables" table with create's
+// "value", "email" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set "value", "email".
+func (t VariablesTable) FindOrCreateByValueAndEmail(ctx context.Context, db DB, create *VariablesInput) (*Variable, error) {
+	return t.upsert(ctx, db, []int{2, 3}, create, t.New())
+}
+
+// columns of the "variables" table in the order of the row's fields
+func (VariablesTable) columns() []string {
+	return []string{
+		`"name"`,
+		`"key"`,
+		`"value"`,
+		`"email"`,
+		`"count"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (VariablesTable) one(rows []*Variable, err error) (*Variable, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: variable %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "variables" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t VariablesTable) upsert(ctx context.Context, db DB, key []int, create, update *VariablesInput) (*Variable, error) {
+	sql, params, err := upsert(`"variables"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
+	}
+	rows, err := query[Variable](ctx, db, sql+` RETURNING "name", "key", "value", "email", "count"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
+	}
+	return rows[0], nil
+}
+
 // VariablesInput sets the columns of a row in the "variables" table.
 // Unset columns are left to the database.
 type VariablesInput struct {
@@ -67,17 +308,6 @@ func (in *VariablesInput) Count(value int) *VariablesInput {
 	return in
 }
 
-// columns of the "variables" table in the order of the row's fields
-func (VariablesTable) columns() []string {
-	return []string{
-		`"name"`,
-		`"key"`,
-		`"value"`,
-		`"email"`,
-		`"count"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *VariablesInput) row() *row {
 	if in == nil {
@@ -88,11 +318,6 @@ func (in *VariablesInput) row() *row {
 
 // VariablesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "variables" table
 type VariablesCondition = condition[VariablesTable]
-
-// Where filters rows in the "variables" table
-func (VariablesTable) Where() *VariablesWhere {
-	return &VariablesWhere{}
-}
 
 // VariablesWhere filters rows in the "variables" table. Filters are combined with AND.
 type VariablesWhere struct {
@@ -552,11 +777,6 @@ func (w *VariablesWhere) CountNotIn(values ...int) *VariablesWhere {
 	return w
 }
 
-// Order sorts rows in the "variables" table
-func (VariablesTable) Order() *VariablesOrder {
-	return &VariablesOrder{}
-}
-
 // VariablesOrder sorts rows in the "variables" table
 type VariablesOrder struct {
 	formats []string
@@ -624,224 +844,4 @@ func (o *VariablesOrder) CountAsc() *VariablesOrder {
 func (o *VariablesOrder) CountDesc() *VariablesOrder {
 	o.formats = append(o.formats, `"count" DESC`)
 	return o
-}
-
-// Limit the number of rows from the "variables" table
-func (VariablesTable) Limit(n int) VariablesCondition {
-	return limit[VariablesTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "variables" table
-func (VariablesTable) Offset(n int) VariablesCondition {
-	return limit[VariablesTable]{"OFFSET", n}
-}
-
-// Create a row in the "variables" table
-func (t VariablesTable) Create(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "variables" table with a single INSERT
-func (t VariablesTable) CreateMany(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
-	if len(inputs) == 0 {
-		return []*Variable{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"variables"`, t.columns(), rows)
-	sql += ` RETURNING "name", "key", "value", "email", "count"`
-	results, err := query[Variable](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create variable: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "variables" table that matches the conditions
-func (t VariablesTable) Find(ctx context.Context, db DB, conds ...VariablesCondition) (*Variable, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "variables" table that match the conditions
-func (t VariablesTable) FindMany(ctx context.Context, db DB, conds ...VariablesCondition) ([]*Variable, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find variable: %w", err)
-	}
-	sql := `SELECT "name", "key", "value", "email", "count" FROM "variables"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Variable](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find variable: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "variables" table that match the conditions
-func (t VariablesTable) UpdateMany(ctx context.Context, db DB, input *VariablesInput, conds ...VariablesCondition) ([]*Variable, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
-	}
-	sql, params, err := update(`"variables"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
-	}
-	rows, err := query[Variable](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "variables" table that match the conditions
-func (t VariablesTable) DeleteMany(ctx context.Context, db DB, conds ...VariablesCondition) ([]*Variable, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
-	}
-	sql := `DELETE FROM "variables"` + where + ` RETURNING "name", "key", "value", "email", "count"`
-	rows, err := query[Variable](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (VariablesTable) one(rows []*Variable, err error) (*Variable, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: variable %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "variables" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t VariablesTable) upsert(ctx context.Context, db DB, key []int, create, update *VariablesInput) (*Variable, error) {
-	sql, params, err := upsert(`"variables"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
-	}
-	rows, err := query[Variable](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByNameAndKey finds the row in the "variables" table by "name", "key"
-func (t VariablesTable) FindByNameAndKey(ctx context.Context, db DB, name string, key string) (*Variable, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().Name(name).Key(key)))
-}
-
-// UpdateByNameAndKey updates the row in the "variables" table by "name", "key"
-func (t VariablesTable) UpdateByNameAndKey(ctx context.Context, db DB, name string, key string, input *VariablesInput) (*Variable, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().Name(name).Key(key)))
-}
-
-// DeleteByNameAndKey deletes the row in the "variables" table by "name", "key"
-func (t VariablesTable) DeleteByNameAndKey(ctx context.Context, db DB, name string, key string) (*Variable, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().Name(name).Key(key)))
-}
-
-// FindByValueAndEmail finds the row in the "variables" table by "value", "email"
-func (t VariablesTable) FindByValueAndEmail(ctx context.Context, db DB, value string, email string) (*Variable, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().Value(value).Email(email)))
-}
-
-// UpdateByValueAndEmail updates the row in the "variables" table by "value", "email"
-func (t VariablesTable) UpdateByValueAndEmail(ctx context.Context, db DB, value string, email string, input *VariablesInput) (*Variable, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().Value(value).Email(email)))
-}
-
-// DeleteByValueAndEmail deletes the row in the "variables" table by "value", "email"
-func (t VariablesTable) DeleteByValueAndEmail(ctx context.Context, db DB, value string, email string) (*Variable, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().Value(value).Email(email)))
-}
-
-// UpsertByNameAndKey creates a row in the "variables" table or, if a row with the input's
-// "name", "key" exists, updates it with the created columns. The input must set "name", "key".
-func (t VariablesTable) UpsertByNameAndKey(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
-	return t.upsert(ctx, db, []int{0, 1}, input, nil)
-}
-
-// UpsertManyByNameAndKey upserts each input like UpsertByNameAndKey with its own statement.
-// The statements are sent in one round trip and run in one transaction, or in
-// the caller's transaction if there is one.
-func (t VariablesTable) UpsertManyByNameAndKey(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Variable](ctx, db, `"variables"`, t.columns(), rows, []int{0, 1})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByNameAndKey creates a row in the "variables" table or, if a row with
-// create's "name", "key" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "name", "key".
-func (t VariablesTable) UpsertWithByNameAndKey(ctx context.Context, db DB, create, update *VariablesInput) (*Variable, error) {
-	return t.upsert(ctx, db, []int{0, 1}, create, update)
-}
-
-// FindOrCreateByNameAndKey returns the row in the "variables" table with create's
-// "name", "key" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "name", "key".
-func (t VariablesTable) FindOrCreateByNameAndKey(ctx context.Context, db DB, create *VariablesInput) (*Variable, error) {
-	return t.upsert(ctx, db, []int{0, 1}, create, t.New())
-}
-
-// UpsertByValueAndEmail creates a row in the "variables" table or, if a row with the input's
-// "value", "email" exists, updates it with the created columns. The input must set "value", "email".
-func (t VariablesTable) UpsertByValueAndEmail(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
-	return t.upsert(ctx, db, []int{2, 3}, input, nil)
-}
-
-// UpsertManyByValueAndEmail upserts each input like UpsertByValueAndEmail with its own statement.
-// The statements are sent in one round trip and run in one transaction, or in
-// the caller's transaction if there is one.
-func (t VariablesTable) UpsertManyByValueAndEmail(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Variable](ctx, db, `"variables"`, t.columns(), rows, []int{2, 3})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert variable: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByValueAndEmail creates a row in the "variables" table or, if a row with
-// create's "value", "email" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "value", "email".
-func (t VariablesTable) UpsertWithByValueAndEmail(ctx context.Context, db DB, create, update *VariablesInput) (*Variable, error) {
-	return t.upsert(ctx, db, []int{2, 3}, create, update)
-}
-
-// FindOrCreateByValueAndEmail returns the row in the "variables" table with create's
-// "value", "email" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "value", "email".
-func (t VariablesTable) FindOrCreateByValueAndEmail(ctx context.Context, db DB, create *VariablesInput) (*Variable, error) {
-	return t.upsert(ctx, db, []int{2, 3}, create, t.New())
 }

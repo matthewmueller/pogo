@@ -34,6 +34,216 @@ func (TeammatesTable) New() *TeammatesInput {
 	return &TeammatesInput{}
 }
 
+// Where filters rows in the "teammates" table
+func (TeammatesTable) Where() *TeammatesWhere {
+	return &TeammatesWhere{}
+}
+
+// Order sorts rows in the "teammates" table
+func (TeammatesTable) Order() *TeammatesOrder {
+	return &TeammatesOrder{}
+}
+
+// Limit the number of rows from the "teammates" table
+func (TeammatesTable) Limit(n int) TeammatesCondition {
+	return limit[TeammatesTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "teammates" table
+func (TeammatesTable) Offset(n int) TeammatesCondition {
+	return limit[TeammatesTable]{"OFFSET", n}
+}
+
+// Create a row in the "teammates" table
+func (t TeammatesTable) Create(ctx context.Context, db DB, input *TeammatesInput) (*Teammate, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "teammates" table with a single INSERT
+func (t TeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
+	if len(inputs) == 0 {
+		return []*Teammate{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"teammates"`, t.columns(), rows)
+	results, err := query[Teammate](ctx, db, sql+` RETURNING "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create teammate: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "teammates" table that matches the conditions
+func (t TeammatesTable) Find(ctx context.Context, db DB, conds ...TeammatesCondition) (*Teammate, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "teammates" table that match the conditions
+func (t TeammatesTable) FindMany(ctx context.Context, db DB, conds ...TeammatesCondition) ([]*Teammate, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find teammate: %w", err)
+	}
+	sql := `SELECT "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone" FROM "teammates"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Teammate](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find teammate: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "teammates" table that match the conditions
+func (t TeammatesTable) UpdateMany(ctx context.Context, db DB, input *TeammatesInput, conds ...TeammatesCondition) ([]*Teammate, error) {
+	sql, params, err := update(`"teammates"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
+	}
+	sql += where + ` RETURNING "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`
+	rows, err := query[Teammate](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "teammates" table that match the conditions
+func (t TeammatesTable) DeleteMany(ctx context.Context, db DB, conds ...TeammatesCondition) ([]*Teammate, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete teammate: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete teammate: %w", err)
+	}
+	sql := `DELETE FROM "teammates"` + where + ` RETURNING "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`
+	rows, err := query[Teammate](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete teammate: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "teammates" table by "id"
+func (t TeammatesTable) FindByID(ctx context.Context, db DB, id int) (*Teammate, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "teammates" table by "id"
+func (t TeammatesTable) UpdateByID(ctx context.Context, db DB, id int, input *TeammatesInput) (*Teammate, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "teammates" table by "id"
+func (t TeammatesTable) DeleteByID(ctx context.Context, db DB, id int) (*Teammate, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// FindBySlackID finds the row in the "teammates" table by "slack_id"
+func (t TeammatesTable) FindBySlackID(ctx context.Context, db DB, slackID string) (*Teammate, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().SlackID(slackID)))
+}
+
+// UpdateBySlackID updates the row in the "teammates" table by "slack_id"
+func (t TeammatesTable) UpdateBySlackID(ctx context.Context, db DB, slackID string, input *TeammatesInput) (*Teammate, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().SlackID(slackID)))
+}
+
+// DeleteBySlackID deletes the row in the "teammates" table by "slack_id"
+func (t TeammatesTable) DeleteBySlackID(ctx context.Context, db DB, slackID string) (*Teammate, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().SlackID(slackID)))
+}
+
+// UpsertBySlackID creates a row in the "teammates" table or, if a row with the input's
+// "slack_id" exists, updates it with the created columns. The input must set "slack_id".
+func (t TeammatesTable) UpsertBySlackID(ctx context.Context, db DB, input *TeammatesInput) (*Teammate, error) {
+	return t.upsert(ctx, db, []int{2}, input, nil)
+}
+
+// UpsertManyBySlackID upserts each input like UpsertBySlackID with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t TeammatesTable) UpsertManyBySlackID(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Teammate](ctx, db, `"teammates"`, t.columns(), `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`, rows, []int{2})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithBySlackID creates a row in the "teammates" table or, if a row with
+// create's "slack_id" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "slack_id".
+func (t TeammatesTable) UpsertWithBySlackID(ctx context.Context, db DB, create, update *TeammatesInput) (*Teammate, error) {
+	return t.upsert(ctx, db, []int{2}, create, update)
+}
+
+// FindOrCreateBySlackID returns the row in the "teammates" table with create's
+// "slack_id" or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set "slack_id".
+func (t TeammatesTable) FindOrCreateBySlackID(ctx context.Context, db DB, create *TeammatesInput) (*Teammate, error) {
+	return t.upsert(ctx, db, []int{2}, create, t.New())
+}
+
+// columns of the "teammates" table in the order of the row's fields
+func (TeammatesTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"team_id"`,
+		`"slack_id"`,
+		`"username"`,
+		`"first_name"`,
+		`"last_name"`,
+		`"email"`,
+		`"avatar"`,
+		`"timezone"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (TeammatesTable) one(rows []*Teammate, err error) (*Teammate, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: teammate %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "teammates" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t TeammatesTable) upsert(ctx context.Context, db DB, key []int, create, update *TeammatesInput) (*Teammate, error) {
+	sql, params, err := upsert(`"teammates"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
+	}
+	rows, err := query[Teammate](ctx, db, sql+` RETURNING "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
+	}
+	return rows[0], nil
+}
+
 // TeammatesInput sets the columns of a row in the "teammates" table.
 // Unset columns are left to the database.
 type TeammatesInput struct {
@@ -119,21 +329,6 @@ func (in *TeammatesInput) Timezone(value string) *TeammatesInput {
 	return in
 }
 
-// columns of the "teammates" table in the order of the row's fields
-func (TeammatesTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"team_id"`,
-		`"slack_id"`,
-		`"username"`,
-		`"first_name"`,
-		`"last_name"`,
-		`"email"`,
-		`"avatar"`,
-		`"timezone"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *TeammatesInput) row() *row {
 	if in == nil {
@@ -144,11 +339,6 @@ func (in *TeammatesInput) row() *row {
 
 // TeammatesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "teammates" table
 type TeammatesCondition = condition[TeammatesTable]
-
-// Where filters rows in the "teammates" table
-func (TeammatesTable) Where() *TeammatesWhere {
-	return &TeammatesWhere{}
-}
 
 // TeammatesWhere filters rows in the "teammates" table. Filters are combined with AND.
 type TeammatesWhere struct {
@@ -1046,11 +1236,6 @@ func (w *TeammatesWhere) TimezoneNotIn(values ...string) *TeammatesWhere {
 	return w
 }
 
-// Order sorts rows in the "teammates" table
-func (TeammatesTable) Order() *TeammatesOrder {
-	return &TeammatesOrder{}
-}
-
 // TeammatesOrder sorts rows in the "teammates" table
 type TeammatesOrder struct {
 	formats []string
@@ -1214,189 +1399,4 @@ func (o *TeammatesOrder) TimezoneAsc() *TeammatesOrder {
 func (o *TeammatesOrder) TimezoneDesc() *TeammatesOrder {
 	o.formats = append(o.formats, `"timezone" DESC`)
 	return o
-}
-
-// Limit the number of rows from the "teammates" table
-func (TeammatesTable) Limit(n int) TeammatesCondition {
-	return limit[TeammatesTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "teammates" table
-func (TeammatesTable) Offset(n int) TeammatesCondition {
-	return limit[TeammatesTable]{"OFFSET", n}
-}
-
-// Create a row in the "teammates" table
-func (t TeammatesTable) Create(ctx context.Context, db DB, input *TeammatesInput) (*Teammate, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "teammates" table with a single INSERT
-func (t TeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
-	if len(inputs) == 0 {
-		return []*Teammate{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"teammates"`, t.columns(), rows)
-	sql += ` RETURNING "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`
-	results, err := query[Teammate](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create teammate: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "teammates" table that matches the conditions
-func (t TeammatesTable) Find(ctx context.Context, db DB, conds ...TeammatesCondition) (*Teammate, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "teammates" table that match the conditions
-func (t TeammatesTable) FindMany(ctx context.Context, db DB, conds ...TeammatesCondition) ([]*Teammate, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find teammate: %w", err)
-	}
-	sql := `SELECT "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone" FROM "teammates"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Teammate](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find teammate: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "teammates" table that match the conditions
-func (t TeammatesTable) UpdateMany(ctx context.Context, db DB, input *TeammatesInput, conds ...TeammatesCondition) ([]*Teammate, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
-	}
-	sql, params, err := update(`"teammates"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
-	}
-	rows, err := query[Teammate](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update teammate: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "teammates" table that match the conditions
-func (t TeammatesTable) DeleteMany(ctx context.Context, db DB, conds ...TeammatesCondition) ([]*Teammate, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete teammate: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete teammate: %w", err)
-	}
-	sql := `DELETE FROM "teammates"` + where + ` RETURNING "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`
-	rows, err := query[Teammate](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete teammate: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (TeammatesTable) one(rows []*Teammate, err error) (*Teammate, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: teammate %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "teammates" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t TeammatesTable) upsert(ctx context.Context, db DB, key []int, create, update *TeammatesInput) (*Teammate, error) {
-	sql, params, err := upsert(`"teammates"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
-	}
-	rows, err := query[Teammate](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "teammates" table by "id"
-func (t TeammatesTable) FindByID(ctx context.Context, db DB, id int) (*Teammate, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "teammates" table by "id"
-func (t TeammatesTable) UpdateByID(ctx context.Context, db DB, id int, input *TeammatesInput) (*Teammate, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "teammates" table by "id"
-func (t TeammatesTable) DeleteByID(ctx context.Context, db DB, id int) (*Teammate, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// FindBySlackID finds the row in the "teammates" table by "slack_id"
-func (t TeammatesTable) FindBySlackID(ctx context.Context, db DB, slackID string) (*Teammate, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().SlackID(slackID)))
-}
-
-// UpdateBySlackID updates the row in the "teammates" table by "slack_id"
-func (t TeammatesTable) UpdateBySlackID(ctx context.Context, db DB, slackID string, input *TeammatesInput) (*Teammate, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().SlackID(slackID)))
-}
-
-// DeleteBySlackID deletes the row in the "teammates" table by "slack_id"
-func (t TeammatesTable) DeleteBySlackID(ctx context.Context, db DB, slackID string) (*Teammate, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().SlackID(slackID)))
-}
-
-// UpsertBySlackID creates a row in the "teammates" table or, if a row with the input's
-// "slack_id" exists, updates it with the created columns. The input must set "slack_id".
-func (t TeammatesTable) UpsertBySlackID(ctx context.Context, db DB, input *TeammatesInput) (*Teammate, error) {
-	return t.upsert(ctx, db, []int{2}, input, nil)
-}
-
-// UpsertManyBySlackID upserts each input like UpsertBySlackID with its own statement.
-// The statements are sent in one round trip and run in one transaction, or in
-// the caller's transaction if there is one.
-func (t TeammatesTable) UpsertManyBySlackID(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Teammate](ctx, db, `"teammates"`, t.columns(), rows, []int{2})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert teammate: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithBySlackID creates a row in the "teammates" table or, if a row with
-// create's "slack_id" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "slack_id".
-func (t TeammatesTable) UpsertWithBySlackID(ctx context.Context, db DB, create, update *TeammatesInput) (*Teammate, error) {
-	return t.upsert(ctx, db, []int{2}, create, update)
-}
-
-// FindOrCreateBySlackID returns the row in the "teammates" table with create's
-// "slack_id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "slack_id".
-func (t TeammatesTable) FindOrCreateBySlackID(ctx context.Context, db DB, create *TeammatesInput) (*Teammate, error) {
-	return t.upsert(ctx, db, []int{2}, create, t.New())
 }

@@ -32,6 +32,164 @@ func (InputsTable) New() *InputsInput {
 	return &InputsInput{}
 }
 
+// Where filters rows in the "inputs" table
+func (InputsTable) Where() *InputsWhere {
+	return &InputsWhere{}
+}
+
+// Order sorts rows in the "inputs" table
+func (InputsTable) Order() *InputsOrder {
+	return &InputsOrder{}
+}
+
+// Limit the number of rows from the "inputs" table
+func (InputsTable) Limit(n int) InputsCondition {
+	return limit[InputsTable]{"LIMIT", n}
+}
+
+// Offset skips the first n rows from the "inputs" table
+func (InputsTable) Offset(n int) InputsCondition {
+	return limit[InputsTable]{"OFFSET", n}
+}
+
+// Create a row in the "inputs" table
+func (t InputsTable) Create(ctx context.Context, db DB, input *InputsInput) (*Input, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "inputs" table with a single INSERT
+func (t InputsTable) CreateMany(ctx context.Context, db DB, inputs ...*InputsInput) ([]*Input, error) {
+	if len(inputs) == 0 {
+		return []*Input{}, nil
+	}
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	sql, params := insert(`"inputs"`, t.columns(), rows)
+	results, err := query[Input](ctx, db, sql+` RETURNING "id", "in", "columns", "values", "set", "row", "value"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create input: %w", err)
+	}
+	return results, nil
+}
+
+// Find the first row in the "inputs" table that matches the conditions
+func (t InputsTable) Find(ctx context.Context, db DB, conds ...InputsCondition) (*Input, error) {
+	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
+}
+
+// FindMany rows in the "inputs" table that match the conditions
+func (t InputsTable) FindMany(ctx context.Context, db DB, conds ...InputsCondition) ([]*Input, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find input: %w", err)
+	}
+	sql := `SELECT "id", "in", "columns", "values", "set", "row", "value" FROM "inputs"` + clauses.where + clauses.order + clauses.limit
+	rows, err := query[Input](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to find input: %w", err)
+	}
+	return rows, nil
+}
+
+// UpdateMany rows in the "inputs" table that match the conditions
+func (t InputsTable) UpdateMany(ctx context.Context, db DB, input *InputsInput, conds ...InputsCondition) ([]*Input, error) {
+	sql, params, err := update(`"inputs"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
+	}
+	clauses, err := conditions(t, len(params), conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
+	}
+	sql += where + ` RETURNING "id", "in", "columns", "values", "set", "row", "value"`
+	rows, err := query[Input](ctx, db, sql, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
+	}
+	return rows, nil
+}
+
+// DeleteMany rows in the "inputs" table that match the conditions
+func (t InputsTable) DeleteMany(ctx context.Context, db DB, conds ...InputsCondition) ([]*Input, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
+	}
+	where, err := clauses.filter()
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
+	}
+	sql := `DELETE FROM "inputs"` + where + ` RETURNING "id", "in", "columns", "values", "set", "row", "value"`
+	rows, err := query[Input](ctx, db, sql, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
+	}
+	return rows, nil
+}
+
+// FindByID finds the row in the "inputs" table by "id"
+func (t InputsTable) FindByID(ctx context.Context, db DB, id int) (*Input, error) {
+	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+}
+
+// UpdateByID updates the row in the "inputs" table by "id"
+func (t InputsTable) UpdateByID(ctx context.Context, db DB, id int, input *InputsInput) (*Input, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
+}
+
+// DeleteByID deletes the row in the "inputs" table by "id"
+func (t InputsTable) DeleteByID(ctx context.Context, db DB, id int) (*Input, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// columns of the "inputs" table in the order of the row's fields
+func (InputsTable) columns() []string {
+	return []string{
+		`"id"`,
+		`"in"`,
+		`"columns"`,
+		`"values"`,
+		`"set"`,
+		`"row"`,
+		`"value"`,
+	}
+}
+
+// one returns the first row or a not found error if there aren't any
+func (InputsTable) one(rows []*Input, err error) (*Input, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("pogo: input %w", errNotFound)
+	}
+	return rows[0], nil
+}
+
+// upsert creates a row in the "inputs" table or updates the row that conflicts
+// on the key. A nil update updates the created columns.
+func (t InputsTable) upsert(ctx context.Context, db DB, key []int, create, update *InputsInput) (*Input, error) {
+	sql, params, err := upsert(`"inputs"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
+	}
+	rows, err := query[Input](ctx, db, sql+` RETURNING "id", "in", "columns", "values", "set", "row", "value"`, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
+	}
+	return rows[0], nil
+}
+
 // InputsInput sets the columns of a row in the "inputs" table.
 // Unset columns are left to the database.
 type InputsInput struct {
@@ -117,19 +275,6 @@ func (in *InputsInput) NullableValue(value *string) *InputsInput {
 	return in
 }
 
-// columns of the "inputs" table in the order of the row's fields
-func (InputsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"in"`,
-		`"columns"`,
-		`"values"`,
-		`"set"`,
-		`"row"`,
-		`"value"`,
-	}
-}
-
 // row of the input's column values, or nil without an input
 func (in *InputsInput) row() *row {
 	if in == nil {
@@ -140,11 +285,6 @@ func (in *InputsInput) row() *row {
 
 // InputsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "inputs" table
 type InputsCondition = condition[InputsTable]
-
-// Where filters rows in the "inputs" table
-func (InputsTable) Where() *InputsWhere {
-	return &InputsWhere{}
-}
 
 // InputsWhere filters rows in the "inputs" table. Filters are combined with AND.
 type InputsWhere struct {
@@ -932,11 +1072,6 @@ func (w *InputsWhere) NullableValueNot(value *string) *InputsWhere {
 	return w
 }
 
-// Order sorts rows in the "inputs" table
-func (InputsTable) Order() *InputsOrder {
-	return &InputsOrder{}
-}
-
 // InputsOrder sorts rows in the "inputs" table
 type InputsOrder struct {
 	formats []string
@@ -1100,139 +1235,4 @@ func (o *InputsOrder) ValueAscNullsFirst() *InputsOrder {
 func (o *InputsOrder) ValueDescNullsLast() *InputsOrder {
 	o.formats = append(o.formats, `"value" DESC NULLS LAST`)
 	return o
-}
-
-// Limit the number of rows from the "inputs" table
-func (InputsTable) Limit(n int) InputsCondition {
-	return limit[InputsTable]{"LIMIT", n}
-}
-
-// Offset skips the first n rows from the "inputs" table
-func (InputsTable) Offset(n int) InputsCondition {
-	return limit[InputsTable]{"OFFSET", n}
-}
-
-// Create a row in the "inputs" table
-func (t InputsTable) Create(ctx context.Context, db DB, input *InputsInput) (*Input, error) {
-	rows, err := t.CreateMany(ctx, db, input)
-	if err != nil {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// CreateMany rows in the "inputs" table with a single INSERT
-func (t InputsTable) CreateMany(ctx context.Context, db DB, inputs ...*InputsInput) ([]*Input, error) {
-	if len(inputs) == 0 {
-		return []*Input{}, nil
-	}
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	sql, params := insert(`"inputs"`, t.columns(), rows)
-	sql += ` RETURNING "id", "in", "columns", "values", "set", "row", "value"`
-	results, err := query[Input](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to create input: %w", err)
-	}
-	return results, nil
-}
-
-// Find the first row in the "inputs" table that matches the conditions
-func (t InputsTable) Find(ctx context.Context, db DB, conds ...InputsCondition) (*Input, error) {
-	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
-}
-
-// FindMany rows in the "inputs" table that match the conditions
-func (t InputsTable) FindMany(ctx context.Context, db DB, conds ...InputsCondition) ([]*Input, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find input: %w", err)
-	}
-	sql := `SELECT "id", "in", "columns", "values", "set", "row", "value" FROM "inputs"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Input](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find input: %w", err)
-	}
-	return rows, nil
-}
-
-// UpdateMany rows in the "inputs" table that match the conditions
-func (t InputsTable) UpdateMany(ctx context.Context, db DB, input *InputsInput, conds ...InputsCondition) ([]*Input, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
-	}
-	sql, params, err := update(`"inputs"`, t.columns(), input.row(), where, clauses.params)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
-	}
-	rows, err := query[Input](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update input: %w", err)
-	}
-	return rows, nil
-}
-
-// DeleteMany rows in the "inputs" table that match the conditions
-func (t InputsTable) DeleteMany(ctx context.Context, db DB, conds ...InputsCondition) ([]*Input, error) {
-	clauses, err := conditions(t, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
-	}
-	sql := `DELETE FROM "inputs"` + where + ` RETURNING "id", "in", "columns", "values", "set", "row", "value"`
-	rows, err := query[Input](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete input: %w", err)
-	}
-	return rows, nil
-}
-
-// one returns the first row or a not found error if there aren't any
-func (InputsTable) one(rows []*Input, err error) (*Input, error) {
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("pogo: input %w", errNotFound)
-	}
-	return rows[0], nil
-}
-
-// upsert creates a row in the "inputs" table or updates the row that conflicts
-// on the key. A nil update updates the created columns.
-func (t InputsTable) upsert(ctx context.Context, db DB, key []int, create, update *InputsInput) (*Input, error) {
-	sql, params, err := upsert(`"inputs"`, t.columns(), create.row(), key, update.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
-	}
-	rows, err := query[Input](ctx, db, sql, params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
-	}
-	return rows[0], nil
-}
-
-// FindByID finds the row in the "inputs" table by "id"
-func (t InputsTable) FindByID(ctx context.Context, db DB, id int) (*Input, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpdateByID updates the row in the "inputs" table by "id"
-func (t InputsTable) UpdateByID(ctx context.Context, db DB, id int, input *InputsInput) (*Input, error) {
-	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
-}
-
-// DeleteByID deletes the row in the "inputs" table by "id"
-func (t InputsTable) DeleteByID(ctx context.Context, db DB, id int) (*Input, error) {
-	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
