@@ -3,6 +3,8 @@
 package pogo
 
 import (
+	"context"
+	"fmt"
 	"time"
 )
 
@@ -10,4 +12,84 @@ import (
 type Event struct {
 	ID   int        `json:"id,omitzero"`
 	Time *time.Time `json:"time,omitzero"`
+}
+
+// Events is the "events" table
+var Events = EventsTable{}
+
+// EventsTable has the methods for querying the "events" table.
+// Embed it to add these methods to your own types.
+type EventsTable struct{}
+
+// New input for creating a row in the "events" table
+func (EventsTable) New() *EventsInput {
+	return &EventsInput{}
+}
+
+// EventsInput sets the columns of a row in the "events" table.
+// Unset columns are left to the database.
+type EventsInput struct {
+	values [2]any
+	set    [2]bool
+}
+
+// ID sets the "id" column
+func (in *EventsInput) ID(value int) *EventsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Time sets the "time" column
+func (in *EventsInput) Time(value time.Time) *EventsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// NullableTime sets the "time" column, which is NULL if value is nil
+func (in *EventsInput) NullableTime(value *time.Time) *EventsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Create a row in the "events" table
+func (t EventsTable) Create(ctx context.Context, db DB, input *EventsInput) (*Event, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "events" table with a single INSERT
+func (EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInput) ([]*Event, error) {
+	if len(inputs) == 0 {
+		return []*Event{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"time"`,
+	}
+	sql, params := insert(`"events"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create event: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Event, 0, len(inputs))
+	for rows.Next() {
+		row := new(Event)
+		if err := rows.Scan(&row.ID, &row.Time); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan event: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create event: %w", err)
+	}
+	return results, nil
 }

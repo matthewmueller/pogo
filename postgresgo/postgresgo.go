@@ -64,6 +64,8 @@ type File struct {
 // Imports used by the table file
 func (f *File) Imports() ([]*imports.Import, error) {
 	set := imports.New()
+	// always used by table.gotext
+	set.AddStd("context", "fmt")
 	for _, column := range f.Table.Columns() {
 		goType, err := column.goType()
 		if err != nil {

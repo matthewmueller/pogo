@@ -2,8 +2,87 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // WdTopic is a row in the "wd_topics" table
 type WdTopic struct {
 	ID      string   `json:"id,omitzero"`
 	Aliases []string `json:"aliases,omitzero"`
+}
+
+// WdTopics is the "wd_topics" table
+var WdTopics = WdTopicsTable{}
+
+// WdTopicsTable has the methods for querying the "wd_topics" table.
+// Embed it to add these methods to your own types.
+type WdTopicsTable struct{}
+
+// New input for creating a row in the "wd_topics" table
+func (WdTopicsTable) New() *WdTopicsInput {
+	return &WdTopicsInput{}
+}
+
+// WdTopicsInput sets the columns of a row in the "wd_topics" table.
+// Unset columns are left to the database.
+type WdTopicsInput struct {
+	values [2]any
+	set    [2]bool
+}
+
+// ID sets the "id" column
+func (in *WdTopicsInput) ID(value string) *WdTopicsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Aliases sets the "aliases" column
+func (in *WdTopicsInput) Aliases(value []string) *WdTopicsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Create a row in the "wd_topics" table
+func (t WdTopicsTable) Create(ctx context.Context, db DB, input *WdTopicsInput) (*WdTopic, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "wd_topics" table with a single INSERT
+func (WdTopicsTable) CreateMany(ctx context.Context, db DB, inputs ...*WdTopicsInput) ([]*WdTopic, error) {
+	if len(inputs) == 0 {
+		return []*WdTopic{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"aliases"`,
+	}
+	sql, params := insert(`"wd_topics"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create wdTopic: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*WdTopic, 0, len(inputs))
+	for rows.Next() {
+		row := new(WdTopic)
+		if err := rows.Scan(&row.ID, &row.Aliases); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan wdTopic: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create wdTopic: %w", err)
+	}
+	return results, nil
 }

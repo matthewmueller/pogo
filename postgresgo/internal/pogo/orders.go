@@ -2,8 +2,87 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Order is a row in the "orders" table
 type Order struct {
 	ID int `json:"id,omitzero"`
 	N  int `json:"n,omitzero"`
+}
+
+// Orders is the "orders" table
+var Orders = OrdersTable{}
+
+// OrdersTable has the methods for querying the "orders" table.
+// Embed it to add these methods to your own types.
+type OrdersTable struct{}
+
+// New input for creating a row in the "orders" table
+func (OrdersTable) New() *OrdersInput {
+	return &OrdersInput{}
+}
+
+// OrdersInput sets the columns of a row in the "orders" table.
+// Unset columns are left to the database.
+type OrdersInput struct {
+	values [2]any
+	set    [2]bool
+}
+
+// ID sets the "id" column
+func (in *OrdersInput) ID(value int) *OrdersInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// N sets the "n" column
+func (in *OrdersInput) N(value int) *OrdersInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Create a row in the "orders" table
+func (t OrdersTable) Create(ctx context.Context, db DB, input *OrdersInput) (*Order, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "orders" table with a single INSERT
+func (OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInput) ([]*Order, error) {
+	if len(inputs) == 0 {
+		return []*Order{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"n"`,
+	}
+	sql, params := insert(`"orders"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create order: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Order, 0, len(inputs))
+	for rows.Next() {
+		row := new(Order)
+		if err := rows.Scan(&row.ID, &row.N); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan order: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create order: %w", err)
+	}
+	return results, nil
 }

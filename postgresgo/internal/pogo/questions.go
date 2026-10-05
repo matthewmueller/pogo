@@ -2,10 +2,103 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Question is a row in the "questions" table
 type Question struct {
 	ID        int    `json:"id,omitzero"`
 	StandupID int    `json:"standup_id,omitzero"`
 	Order     int    `json:"order,omitzero"`
 	Question  string `json:"question,omitzero"`
+}
+
+// Questions is the "questions" table
+var Questions = QuestionsTable{}
+
+// QuestionsTable has the methods for querying the "questions" table.
+// Embed it to add these methods to your own types.
+type QuestionsTable struct{}
+
+// New input for creating a row in the "questions" table
+func (QuestionsTable) New() *QuestionsInput {
+	return &QuestionsInput{}
+}
+
+// QuestionsInput sets the columns of a row in the "questions" table.
+// Unset columns are left to the database.
+type QuestionsInput struct {
+	values [4]any
+	set    [4]bool
+}
+
+// ID sets the "id" column
+func (in *QuestionsInput) ID(value int) *QuestionsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// StandupID sets the "standup_id" column
+func (in *QuestionsInput) StandupID(value int) *QuestionsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Order sets the "order" column
+func (in *QuestionsInput) Order(value int) *QuestionsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Question sets the "question" column
+func (in *QuestionsInput) Question(value string) *QuestionsInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// Create a row in the "questions" table
+func (t QuestionsTable) Create(ctx context.Context, db DB, input *QuestionsInput) (*Question, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "questions" table with a single INSERT
+func (QuestionsTable) CreateMany(ctx context.Context, db DB, inputs ...*QuestionsInput) ([]*Question, error) {
+	if len(inputs) == 0 {
+		return []*Question{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"standup_id"`,
+		`"order"`,
+		`"question"`,
+	}
+	sql, params := insert(`"questions"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create question: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Question, 0, len(inputs))
+	for rows.Next() {
+		row := new(Question)
+		if err := rows.Scan(&row.ID, &row.StandupID, &row.Order, &row.Question); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan question: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create question: %w", err)
+	}
+	return results, nil
 }

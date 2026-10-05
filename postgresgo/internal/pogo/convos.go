@@ -3,7 +3,9 @@
 package pogo
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 )
 
 // Convo is a row in the "convos" table
@@ -13,4 +15,117 @@ type Convo struct {
 	Slot   *string         `json:"slot,omitzero"`
 	State  json.RawMessage `json:"state,omitzero"`
 	TTL    *int            `json:"ttl,omitzero"`
+}
+
+// Convos is the "convos" table
+var Convos = ConvosTable{}
+
+// ConvosTable has the methods for querying the "convos" table.
+// Embed it to add these methods to your own types.
+type ConvosTable struct{}
+
+// New input for creating a row in the "convos" table
+func (ConvosTable) New() *ConvosInput {
+	return &ConvosInput{}
+}
+
+// ConvosInput sets the columns of a row in the "convos" table.
+// Unset columns are left to the database.
+type ConvosInput struct {
+	values [5]any
+	set    [5]bool
+}
+
+// User sets the "user" column
+func (in *ConvosInput) User(value string) *ConvosInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Intent sets the "intent" column
+func (in *ConvosInput) Intent(value string) *ConvosInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// NullableIntent sets the "intent" column, which is NULL if value is nil
+func (in *ConvosInput) NullableIntent(value *string) *ConvosInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Slot sets the "slot" column
+func (in *ConvosInput) Slot(value string) *ConvosInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// NullableSlot sets the "slot" column, which is NULL if value is nil
+func (in *ConvosInput) NullableSlot(value *string) *ConvosInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// State sets the "state" column
+func (in *ConvosInput) State(value json.RawMessage) *ConvosInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// TTL sets the "ttl" column
+func (in *ConvosInput) TTL(value int) *ConvosInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// NullableTTL sets the "ttl" column, which is NULL if value is nil
+func (in *ConvosInput) NullableTTL(value *int) *ConvosInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// Create a row in the "convos" table
+func (t ConvosTable) Create(ctx context.Context, db DB, input *ConvosInput) (*Convo, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "convos" table with a single INSERT
+func (ConvosTable) CreateMany(ctx context.Context, db DB, inputs ...*ConvosInput) ([]*Convo, error) {
+	if len(inputs) == 0 {
+		return []*Convo{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"user"`,
+		`"intent"`,
+		`"slot"`,
+		`"state"`,
+		`"ttl"`,
+	}
+	sql, params := insert(`"convos"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create convo: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Convo, 0, len(inputs))
+	for rows.Next() {
+		row := new(Convo)
+		if err := rows.Scan(&row.User, &row.Intent, &row.Slot, &row.State, &row.TTL); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan convo: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create convo: %w", err)
+	}
+	return results, nil
 }

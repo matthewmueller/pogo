@@ -3,6 +3,8 @@
 package pogo
 
 import (
+	"context"
+	"fmt"
 	"time"
 )
 
@@ -18,4 +20,146 @@ type Ranking struct {
 	CreatedAt     time.Time `json:"created_at,omitzero"`
 	UpdatedAt     time.Time `json:"updated_at,omitzero"`
 	CrawlKey      *string   `json:"crawl_key,omitzero"`
+}
+
+// Rankings is the "rankings" table
+var Rankings = RankingsTable{}
+
+// RankingsTable has the methods for querying the "rankings" table.
+// Embed it to add these methods to your own types.
+type RankingsTable struct{}
+
+// New input for creating a row in the "rankings" table
+func (RankingsTable) New() *RankingsInput {
+	return &RankingsInput{}
+}
+
+// RankingsInput sets the columns of a row in the "rankings" table.
+// Unset columns are left to the database.
+type RankingsInput struct {
+	values [10]any
+	set    [10]bool
+}
+
+// ID sets the "id" column
+func (in *RankingsInput) ID(value int64) *RankingsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Host sets the "host" column
+func (in *RankingsInput) Host(value int64) *RankingsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// NullableHost sets the "host" column, which is NULL if value is nil
+func (in *RankingsInput) NullableHost(value *int64) *RankingsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// HarmonicRank sets the "harmonic_rank" column
+func (in *RankingsInput) HarmonicRank(value int64) *RankingsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// HarmonicValue sets the "harmonic_value" column
+func (in *RankingsInput) HarmonicValue(value float64) *RankingsInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// PagerankRank sets the "pagerank_rank" column
+func (in *RankingsInput) PagerankRank(value int64) *RankingsInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// PagerankValue sets the "pagerank_value" column
+func (in *RankingsInput) PagerankValue(value float64) *RankingsInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// CrawledAt sets the "crawled_at" column
+func (in *RankingsInput) CrawledAt(value time.Time) *RankingsInput {
+	in.values[6], in.set[6] = value, true
+	return in
+}
+
+// CreatedAt sets the "created_at" column
+func (in *RankingsInput) CreatedAt(value time.Time) *RankingsInput {
+	in.values[7], in.set[7] = value, true
+	return in
+}
+
+// UpdatedAt sets the "updated_at" column
+func (in *RankingsInput) UpdatedAt(value time.Time) *RankingsInput {
+	in.values[8], in.set[8] = value, true
+	return in
+}
+
+// CrawlKey sets the "crawl_key" column
+func (in *RankingsInput) CrawlKey(value string) *RankingsInput {
+	in.values[9], in.set[9] = value, true
+	return in
+}
+
+// NullableCrawlKey sets the "crawl_key" column, which is NULL if value is nil
+func (in *RankingsInput) NullableCrawlKey(value *string) *RankingsInput {
+	in.values[9], in.set[9] = value, true
+	return in
+}
+
+// Create a row in the "rankings" table
+func (t RankingsTable) Create(ctx context.Context, db DB, input *RankingsInput) (*Ranking, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "rankings" table with a single INSERT
+func (RankingsTable) CreateMany(ctx context.Context, db DB, inputs ...*RankingsInput) ([]*Ranking, error) {
+	if len(inputs) == 0 {
+		return []*Ranking{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"host"`,
+		`"harmonic_rank"`,
+		`"harmonic_value"`,
+		`"pagerank_rank"`,
+		`"pagerank_value"`,
+		`"crawled_at"`,
+		`"created_at"`,
+		`"updated_at"`,
+		`"crawl_key"`,
+	}
+	sql, params := insert(`"rankings"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create ranking: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Ranking, 0, len(inputs))
+	for rows.Next() {
+		row := new(Ranking)
+		if err := rows.Scan(&row.ID, &row.Host, &row.HarmonicRank, &row.HarmonicValue, &row.PagerankRank, &row.PagerankValue, &row.CrawledAt, &row.CreatedAt, &row.UpdatedAt, &row.CrawlKey); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan ranking: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create ranking: %w", err)
+	}
+	return results, nil
 }

@@ -2,7 +2,79 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Blog is a row in the "blogs" table
 type Blog struct {
 	Name string `json:"name,omitzero"`
+}
+
+// Blogs is the "blogs" table
+var Blogs = BlogsTable{}
+
+// BlogsTable has the methods for querying the "blogs" table.
+// Embed it to add these methods to your own types.
+type BlogsTable struct{}
+
+// New input for creating a row in the "blogs" table
+func (BlogsTable) New() *BlogsInput {
+	return &BlogsInput{}
+}
+
+// BlogsInput sets the columns of a row in the "blogs" table.
+// Unset columns are left to the database.
+type BlogsInput struct {
+	values [1]any
+	set    [1]bool
+}
+
+// Name sets the "name" column
+func (in *BlogsInput) Name(value string) *BlogsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Create a row in the "blogs" table
+func (t BlogsTable) Create(ctx context.Context, db DB, input *BlogsInput) (*Blog, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "blogs" table with a single INSERT
+func (BlogsTable) CreateMany(ctx context.Context, db DB, inputs ...*BlogsInput) ([]*Blog, error) {
+	if len(inputs) == 0 {
+		return []*Blog{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"name"`,
+	}
+	sql, params := insert(`"blogs"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create blog: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Blog, 0, len(inputs))
+	for rows.Next() {
+		row := new(Blog)
+		if err := rows.Scan(&row.Name); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan blog: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create blog: %w", err)
+	}
+	return results, nil
 }

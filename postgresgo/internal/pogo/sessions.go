@@ -2,9 +2,95 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Session is a row in the "sessions" table
 type Session struct {
 	ID     string `json:"id,omitzero"`
 	Data   []byte `json:"data,omitzero"`
 	Expiry int64  `json:"expiry,omitzero"`
+}
+
+// Sessions is the "sessions" table
+var Sessions = SessionsTable{}
+
+// SessionsTable has the methods for querying the "sessions" table.
+// Embed it to add these methods to your own types.
+type SessionsTable struct{}
+
+// New input for creating a row in the "sessions" table
+func (SessionsTable) New() *SessionsInput {
+	return &SessionsInput{}
+}
+
+// SessionsInput sets the columns of a row in the "sessions" table.
+// Unset columns are left to the database.
+type SessionsInput struct {
+	values [3]any
+	set    [3]bool
+}
+
+// ID sets the "id" column
+func (in *SessionsInput) ID(value string) *SessionsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Data sets the "data" column
+func (in *SessionsInput) Data(value []byte) *SessionsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Expiry sets the "expiry" column
+func (in *SessionsInput) Expiry(value int64) *SessionsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Create a row in the "sessions" table
+func (t SessionsTable) Create(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "sessions" table with a single INSERT
+func (SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
+	if len(inputs) == 0 {
+		return []*Session{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"data"`,
+		`"expiry"`,
+	}
+	sql, params := insert(`"sessions"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create session: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Session, 0, len(inputs))
+	for rows.Next() {
+		row := new(Session)
+		if err := rows.Scan(&row.ID, &row.Data, &row.Expiry); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan session: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create session: %w", err)
+	}
+	return results, nil
 }

@@ -2,6 +2,11 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Teammate is a row in the "teammates" table
 type Teammate struct {
 	ID        int     `json:"id,omitzero"`
@@ -13,4 +18,151 @@ type Teammate struct {
 	Email     *string `json:"email,omitzero"`
 	Avatar    *string `json:"avatar,omitzero"`
 	Timezone  string  `json:"timezone,omitzero"`
+}
+
+// Teammates is the "teammates" table
+var Teammates = TeammatesTable{}
+
+// TeammatesTable has the methods for querying the "teammates" table.
+// Embed it to add these methods to your own types.
+type TeammatesTable struct{}
+
+// New input for creating a row in the "teammates" table
+func (TeammatesTable) New() *TeammatesInput {
+	return &TeammatesInput{}
+}
+
+// TeammatesInput sets the columns of a row in the "teammates" table.
+// Unset columns are left to the database.
+type TeammatesInput struct {
+	values [9]any
+	set    [9]bool
+}
+
+// ID sets the "id" column
+func (in *TeammatesInput) ID(value int) *TeammatesInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// TeamID sets the "team_id" column
+func (in *TeammatesInput) TeamID(value int) *TeammatesInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// SlackID sets the "slack_id" column
+func (in *TeammatesInput) SlackID(value string) *TeammatesInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Username sets the "username" column
+func (in *TeammatesInput) Username(value string) *TeammatesInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// FirstName sets the "first_name" column
+func (in *TeammatesInput) FirstName(value string) *TeammatesInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// NullableFirstName sets the "first_name" column, which is NULL if value is nil
+func (in *TeammatesInput) NullableFirstName(value *string) *TeammatesInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// LastName sets the "last_name" column
+func (in *TeammatesInput) LastName(value string) *TeammatesInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// NullableLastName sets the "last_name" column, which is NULL if value is nil
+func (in *TeammatesInput) NullableLastName(value *string) *TeammatesInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// Email sets the "email" column
+func (in *TeammatesInput) Email(value string) *TeammatesInput {
+	in.values[6], in.set[6] = value, true
+	return in
+}
+
+// NullableEmail sets the "email" column, which is NULL if value is nil
+func (in *TeammatesInput) NullableEmail(value *string) *TeammatesInput {
+	in.values[6], in.set[6] = value, true
+	return in
+}
+
+// Avatar sets the "avatar" column
+func (in *TeammatesInput) Avatar(value string) *TeammatesInput {
+	in.values[7], in.set[7] = value, true
+	return in
+}
+
+// NullableAvatar sets the "avatar" column, which is NULL if value is nil
+func (in *TeammatesInput) NullableAvatar(value *string) *TeammatesInput {
+	in.values[7], in.set[7] = value, true
+	return in
+}
+
+// Timezone sets the "timezone" column
+func (in *TeammatesInput) Timezone(value string) *TeammatesInput {
+	in.values[8], in.set[8] = value, true
+	return in
+}
+
+// Create a row in the "teammates" table
+func (t TeammatesTable) Create(ctx context.Context, db DB, input *TeammatesInput) (*Teammate, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "teammates" table with a single INSERT
+func (TeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*TeammatesInput) ([]*Teammate, error) {
+	if len(inputs) == 0 {
+		return []*Teammate{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"team_id"`,
+		`"slack_id"`,
+		`"username"`,
+		`"first_name"`,
+		`"last_name"`,
+		`"email"`,
+		`"avatar"`,
+		`"timezone"`,
+	}
+	sql, params := insert(`"teammates"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create teammate: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Teammate, 0, len(inputs))
+	for rows.Next() {
+		row := new(Teammate)
+		if err := rows.Scan(&row.ID, &row.TeamID, &row.SlackID, &row.Username, &row.FirstName, &row.LastName, &row.Email, &row.Avatar, &row.Timezone); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan teammate: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create teammate: %w", err)
+	}
+	return results, nil
 }

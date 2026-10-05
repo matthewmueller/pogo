@@ -3,6 +3,8 @@
 package pogo
 
 import (
+	"context"
+	"fmt"
 	"time"
 )
 
@@ -14,4 +16,118 @@ type Host struct {
 	UpdatedAt time.Time  `json:"updated_at,omitzero"`
 	CrawlKey  *string    `json:"crawl_key,omitzero"`
 	CrawledAt *time.Time `json:"crawled_at,omitzero"`
+}
+
+// Hosts is the "hosts" table
+var Hosts = HostsTable{}
+
+// HostsTable has the methods for querying the "hosts" table.
+// Embed it to add these methods to your own types.
+type HostsTable struct{}
+
+// New input for creating a row in the "hosts" table
+func (HostsTable) New() *HostsInput {
+	return &HostsInput{}
+}
+
+// HostsInput sets the columns of a row in the "hosts" table.
+// Unset columns are left to the database.
+type HostsInput struct {
+	values [6]any
+	set    [6]bool
+}
+
+// ID sets the "id" column
+func (in *HostsInput) ID(value int64) *HostsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Name sets the "name" column
+func (in *HostsInput) Name(value string) *HostsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// CreatedAt sets the "created_at" column
+func (in *HostsInput) CreatedAt(value time.Time) *HostsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// UpdatedAt sets the "updated_at" column
+func (in *HostsInput) UpdatedAt(value time.Time) *HostsInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// CrawlKey sets the "crawl_key" column
+func (in *HostsInput) CrawlKey(value string) *HostsInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// NullableCrawlKey sets the "crawl_key" column, which is NULL if value is nil
+func (in *HostsInput) NullableCrawlKey(value *string) *HostsInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// CrawledAt sets the "crawled_at" column
+func (in *HostsInput) CrawledAt(value time.Time) *HostsInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// NullableCrawledAt sets the "crawled_at" column, which is NULL if value is nil
+func (in *HostsInput) NullableCrawledAt(value *time.Time) *HostsInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// Create a row in the "hosts" table
+func (t HostsTable) Create(ctx context.Context, db DB, input *HostsInput) (*Host, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "hosts" table with a single INSERT
+func (HostsTable) CreateMany(ctx context.Context, db DB, inputs ...*HostsInput) ([]*Host, error) {
+	if len(inputs) == 0 {
+		return []*Host{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"name"`,
+		`"created_at"`,
+		`"updated_at"`,
+		`"crawl_key"`,
+		`"crawled_at"`,
+	}
+	sql, params := insert(`"hosts"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create host: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Host, 0, len(inputs))
+	for rows.Next() {
+		row := new(Host)
+		if err := rows.Scan(&row.ID, &row.Name, &row.CreatedAt, &row.UpdatedAt, &row.CrawlKey, &row.CrawledAt); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan host: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create host: %w", err)
+	}
+	return results, nil
 }

@@ -3,9 +3,9 @@ create type public.report_status as enum ('ASKED', 'SKIP', 'COMPLETE');
 create type public.standup_teammate_status as enum ('INVITED', 'ACTIVE', 'INACTIVE');
 
 -- functions
+create function public.citext(bool) returns text language internal;
 create function public.citext(char(1)) returns text language internal;
 -- unresolved: public.citext;
-create function public.citext(bool) returns text language internal;
 create function public.citext_cmp(text, text) returns int32 language c;
 create function public.citext_eq(text, text) returns bool language c;
 create function public.citext_ge(text, text) returns bool language c;
@@ -30,12 +30,12 @@ create function public.regexp_match(string text, pattern text) returns text[] la
 create function public.regexp_match(string text, pattern text, flags text) returns text[] language sql;
 create function public.regexp_matches(string text, pattern text) returns text[] setof language sql;
 create function public.regexp_matches(string text, pattern text, flags text) returns text[] setof language sql;
-create function public.regexp_replace(string text, pattern text, replacement text, flags text) returns text language sql;
 create function public.regexp_replace(string text, pattern text, replacement text) returns text language sql;
+create function public.regexp_replace(string text, pattern text, replacement text, flags text) returns text language sql;
 create function public.regexp_split_to_array(string text, pattern text) returns text[] language sql;
 create function public.regexp_split_to_array(string text, pattern text, flags text) returns text[] language sql;
-create function public.regexp_split_to_table(string text, pattern text, flags text) returns text setof language sql;
 create function public.regexp_split_to_table(string text, pattern text) returns text setof language sql;
+create function public.regexp_split_to_table(string text, pattern text, flags text) returns text setof language sql;
 create function public.replace(text, text, text) returns text language sql;
 create function public.split_part(text, text, int32) returns text language sql;
 create function public.strpos(text, text) returns int32 language sql;
@@ -111,6 +111,17 @@ create table public.hosts (
   constraint hosts_pkey primary key(id),
   constraint hosts_crawl_key_crawled_at_key unique(crawl_key, crawled_at),
   constraint hosts_name_key unique(name)
+);
+
+create table public.inputs (
+  id int32 not null default nextval('inputs_id_seq'::regclass),
+  in text,
+  columns text,
+  values text,
+  set text,
+  row text,
+  value text,
+  constraint inputs_pkey primary key(id)
 );
 
 create table public.intabbrev (

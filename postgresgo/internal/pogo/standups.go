@@ -2,6 +2,11 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Standup is a row in the "standups" table
 type Standup struct {
 	ID       int    `json:"id,omitzero"`
@@ -10,4 +15,106 @@ type Standup struct {
 	Channel  string `json:"channel,omitzero"`
 	Time     string `json:"time,omitzero"`
 	Timezone string `json:"timezone,omitzero"`
+}
+
+// Standups is the "standups" table
+var Standups = StandupsTable{}
+
+// StandupsTable has the methods for querying the "standups" table.
+// Embed it to add these methods to your own types.
+type StandupsTable struct{}
+
+// New input for creating a row in the "standups" table
+func (StandupsTable) New() *StandupsInput {
+	return &StandupsInput{}
+}
+
+// StandupsInput sets the columns of a row in the "standups" table.
+// Unset columns are left to the database.
+type StandupsInput struct {
+	values [6]any
+	set    [6]bool
+}
+
+// ID sets the "id" column
+func (in *StandupsInput) ID(value int) *StandupsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// TeamID sets the "team_id" column
+func (in *StandupsInput) TeamID(value int) *StandupsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Name sets the "name" column
+func (in *StandupsInput) Name(value string) *StandupsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Channel sets the "channel" column
+func (in *StandupsInput) Channel(value string) *StandupsInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// Time sets the "time" column
+func (in *StandupsInput) Time(value string) *StandupsInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// Timezone sets the "timezone" column
+func (in *StandupsInput) Timezone(value string) *StandupsInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// Create a row in the "standups" table
+func (t StandupsTable) Create(ctx context.Context, db DB, input *StandupsInput) (*Standup, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "standups" table with a single INSERT
+func (StandupsTable) CreateMany(ctx context.Context, db DB, inputs ...*StandupsInput) ([]*Standup, error) {
+	if len(inputs) == 0 {
+		return []*Standup{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"team_id"`,
+		`"name"`,
+		`"channel"`,
+		`"time"`,
+		`"timezone"`,
+	}
+	sql, params := insert(`"standups"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create standup: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Standup, 0, len(inputs))
+	for rows.Next() {
+		row := new(Standup)
+		if err := rows.Scan(&row.ID, &row.TeamID, &row.Name, &row.Channel, &row.Time, &row.Timezone); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan standup: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create standup: %w", err)
+	}
+	return results, nil
 }

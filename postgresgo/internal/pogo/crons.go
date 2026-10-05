@@ -2,9 +2,101 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Cron is a row in the "crons" table
 type Cron struct {
 	ID        int     `json:"id,omitzero"`
 	Job       string  `json:"job,omitzero"`
 	Frequency *string `json:"frequency,omitzero"`
+}
+
+// Crons is the "crons" table
+var Crons = CronsTable{}
+
+// CronsTable has the methods for querying the "crons" table.
+// Embed it to add these methods to your own types.
+type CronsTable struct{}
+
+// New input for creating a row in the "crons" table
+func (CronsTable) New() *CronsInput {
+	return &CronsInput{}
+}
+
+// CronsInput sets the columns of a row in the "crons" table.
+// Unset columns are left to the database.
+type CronsInput struct {
+	values [3]any
+	set    [3]bool
+}
+
+// ID sets the "id" column
+func (in *CronsInput) ID(value int) *CronsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Job sets the "job" column
+func (in *CronsInput) Job(value string) *CronsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Frequency sets the "frequency" column
+func (in *CronsInput) Frequency(value string) *CronsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// NullableFrequency sets the "frequency" column, which is NULL if value is nil
+func (in *CronsInput) NullableFrequency(value *string) *CronsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Create a row in the "crons" table
+func (t CronsTable) Create(ctx context.Context, db DB, input *CronsInput) (*Cron, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "crons" table with a single INSERT
+func (CronsTable) CreateMany(ctx context.Context, db DB, inputs ...*CronsInput) ([]*Cron, error) {
+	if len(inputs) == 0 {
+		return []*Cron{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"job"`,
+		`"frequency"`,
+	}
+	sql, params := insert(`"crons"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create cron: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Cron, 0, len(inputs))
+	for rows.Next() {
+		row := new(Cron)
+		if err := rows.Scan(&row.ID, &row.Job, &row.Frequency); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan cron: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create cron: %w", err)
+	}
+	return results, nil
 }

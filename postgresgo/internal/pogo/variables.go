@@ -2,6 +2,11 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Variable is a row in the "variables" table
 type Variable struct {
 	Name  string `json:"name,omitzero"`
@@ -9,4 +14,99 @@ type Variable struct {
 	Value string `json:"value,omitzero"`
 	Email string `json:"email,omitzero"`
 	Count int    `json:"count,omitzero"`
+}
+
+// Variables is the "variables" table
+var Variables = VariablesTable{}
+
+// VariablesTable has the methods for querying the "variables" table.
+// Embed it to add these methods to your own types.
+type VariablesTable struct{}
+
+// New input for creating a row in the "variables" table
+func (VariablesTable) New() *VariablesInput {
+	return &VariablesInput{}
+}
+
+// VariablesInput sets the columns of a row in the "variables" table.
+// Unset columns are left to the database.
+type VariablesInput struct {
+	values [5]any
+	set    [5]bool
+}
+
+// Name sets the "name" column
+func (in *VariablesInput) Name(value string) *VariablesInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Key sets the "key" column
+func (in *VariablesInput) Key(value string) *VariablesInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Value sets the "value" column
+func (in *VariablesInput) Value(value string) *VariablesInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Email sets the "email" column
+func (in *VariablesInput) Email(value string) *VariablesInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// Count sets the "count" column
+func (in *VariablesInput) Count(value int) *VariablesInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// Create a row in the "variables" table
+func (t VariablesTable) Create(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "variables" table with a single INSERT
+func (VariablesTable) CreateMany(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
+	if len(inputs) == 0 {
+		return []*Variable{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"name"`,
+		`"key"`,
+		`"value"`,
+		`"email"`,
+		`"count"`,
+	}
+	sql, params := insert(`"variables"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create variable: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Variable, 0, len(inputs))
+	for rows.Next() {
+		row := new(Variable)
+		if err := rows.Scan(&row.Name, &row.Key, &row.Value, &row.Email, &row.Count); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan variable: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create variable: %w", err)
+	}
+	return results, nil
 }

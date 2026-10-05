@@ -2,7 +2,79 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // FrameGoto is a row in the "frame_gotos" table
 type FrameGoto struct {
 	ID int `json:"id,omitzero"`
+}
+
+// FrameGotos is the "frame_gotos" table
+var FrameGotos = FrameGotosTable{}
+
+// FrameGotosTable has the methods for querying the "frame_gotos" table.
+// Embed it to add these methods to your own types.
+type FrameGotosTable struct{}
+
+// New input for creating a row in the "frame_gotos" table
+func (FrameGotosTable) New() *FrameGotosInput {
+	return &FrameGotosInput{}
+}
+
+// FrameGotosInput sets the columns of a row in the "frame_gotos" table.
+// Unset columns are left to the database.
+type FrameGotosInput struct {
+	values [1]any
+	set    [1]bool
+}
+
+// ID sets the "id" column
+func (in *FrameGotosInput) ID(value int) *FrameGotosInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Create a row in the "frame_gotos" table
+func (t FrameGotosTable) Create(ctx context.Context, db DB, input *FrameGotosInput) (*FrameGoto, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "frame_gotos" table with a single INSERT
+func (FrameGotosTable) CreateMany(ctx context.Context, db DB, inputs ...*FrameGotosInput) ([]*FrameGoto, error) {
+	if len(inputs) == 0 {
+		return []*FrameGoto{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+	}
+	sql, params := insert(`"frame_gotos"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create frameGoto: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*FrameGoto, 0, len(inputs))
+	for rows.Next() {
+		row := new(FrameGoto)
+		if err := rows.Scan(&row.ID); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan frameGoto: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create frameGoto: %w", err)
+	}
+	return results, nil
 }

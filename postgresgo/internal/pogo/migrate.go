@@ -2,7 +2,79 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Migrate is a row in the "migrate" table
 type Migrate struct {
 	Version int64 `json:"version,omitzero"`
+}
+
+// Migrates is the "migrate" table
+var Migrates = MigratesTable{}
+
+// MigratesTable has the methods for querying the "migrate" table.
+// Embed it to add these methods to your own types.
+type MigratesTable struct{}
+
+// New input for creating a row in the "migrate" table
+func (MigratesTable) New() *MigratesInput {
+	return &MigratesInput{}
+}
+
+// MigratesInput sets the columns of a row in the "migrate" table.
+// Unset columns are left to the database.
+type MigratesInput struct {
+	values [1]any
+	set    [1]bool
+}
+
+// Version sets the "version" column
+func (in *MigratesInput) Version(value int64) *MigratesInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Create a row in the "migrate" table
+func (t MigratesTable) Create(ctx context.Context, db DB, input *MigratesInput) (*Migrate, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "migrate" table with a single INSERT
+func (MigratesTable) CreateMany(ctx context.Context, db DB, inputs ...*MigratesInput) ([]*Migrate, error) {
+	if len(inputs) == 0 {
+		return []*Migrate{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"version"`,
+	}
+	sql, params := insert(`"migrate"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create migrate: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Migrate, 0, len(inputs))
+	for rows.Next() {
+		row := new(Migrate)
+		if err := rows.Scan(&row.Version); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan migrate: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create migrate: %w", err)
+	}
+	return results, nil
 }

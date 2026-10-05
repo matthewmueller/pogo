@@ -2,8 +2,87 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Intabbrev is a row in the "intabbrev" table
 type Intabbrev struct {
 	ID int `json:"id,omitzero"`
 	N  int `json:"n,omitzero"`
+}
+
+// Intabbrevs is the "intabbrev" table
+var Intabbrevs = IntabbrevsTable{}
+
+// IntabbrevsTable has the methods for querying the "intabbrev" table.
+// Embed it to add these methods to your own types.
+type IntabbrevsTable struct{}
+
+// New input for creating a row in the "intabbrev" table
+func (IntabbrevsTable) New() *IntabbrevsInput {
+	return &IntabbrevsInput{}
+}
+
+// IntabbrevsInput sets the columns of a row in the "intabbrev" table.
+// Unset columns are left to the database.
+type IntabbrevsInput struct {
+	values [2]any
+	set    [2]bool
+}
+
+// ID sets the "id" column
+func (in *IntabbrevsInput) ID(value int) *IntabbrevsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// N sets the "n" column
+func (in *IntabbrevsInput) N(value int) *IntabbrevsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Create a row in the "intabbrev" table
+func (t IntabbrevsTable) Create(ctx context.Context, db DB, input *IntabbrevsInput) (*Intabbrev, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "intabbrev" table with a single INSERT
+func (IntabbrevsTable) CreateMany(ctx context.Context, db DB, inputs ...*IntabbrevsInput) ([]*Intabbrev, error) {
+	if len(inputs) == 0 {
+		return []*Intabbrev{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"n"`,
+	}
+	sql, params := insert(`"intabbrev"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create intabbrev: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Intabbrev, 0, len(inputs))
+	for rows.Next() {
+		row := new(Intabbrev)
+		if err := rows.Scan(&row.ID, &row.N); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan intabbrev: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create intabbrev: %w", err)
+	}
+	return results, nil
 }

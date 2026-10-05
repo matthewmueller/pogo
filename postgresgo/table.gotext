@@ -17,3 +17,82 @@ type {{ $.Table.Pascal }} struct {
 	{{ $column.Pascal }} {{ $column.Type }} `json:"{{ $column.JSON }},omitzero"`
 	{{- end }}
 }
+
+// {{ $.Table.Plural }} is the {{ $.Table.SQLName }} table
+var {{ $.Table.Plural }} = {{ $.Table.Plural }}Table{}
+
+// {{ $.Table.Plural }}Table has the methods for querying the {{ $.Table.SQLName }} table.
+// Embed it to add these methods to your own types.
+type {{ $.Table.Plural }}Table struct{}
+
+// New input for creating a row in the {{ $.Table.SQLName }} table
+func ({{ $.Table.Plural }}Table) New() *{{ $.Table.Plural }}Input {
+	return &{{ $.Table.Plural }}Input{}
+}
+
+// {{ $.Table.Plural }}Input sets the columns of a row in the {{ $.Table.SQLName }} table.
+// Unset columns are left to the database.
+type {{ $.Table.Plural }}Input struct {
+	values [{{ len $.Table.Columns }}]any
+	set    [{{ len $.Table.Columns }}]bool
+}
+{{- range $i, $column := $.Table.Columns }}
+
+// {{ $column.Pascal }} sets the {{ $column.SQLName }} column
+func (in *{{ $.Table.Plural }}Input) {{ $column.Pascal }}(value {{ $column.GoType }}) *{{ $.Table.Plural }}Input {
+	in.values[{{ $i }}], in.set[{{ $i }}] = value, true
+	return in
+}
+{{- if $column.Nullable }}
+
+// Nullable{{ $column.Pascal }} sets the {{ $column.SQLName }} column, which is NULL if value is nil
+func (in *{{ $.Table.Plural }}Input) Nullable{{ $column.Pascal }}(value *{{ $column.GoType }}) *{{ $.Table.Plural }}Input {
+	in.values[{{ $i }}], in.set[{{ $i }}] = value, true
+	return in
+}
+{{- end }}
+{{- end }}
+
+// Create a row in the {{ $.Table.SQLName }} table
+func (t {{ $.Table.Plural }}Table) Create(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the {{ $.Table.SQLName }} table with a single INSERT
+func ({{ $.Table.Plural }}Table) CreateMany(ctx context.Context, db DB, inputs ...*{{ $.Table.Plural }}Input) ([]*{{ $.Table.Pascal }}, error) {
+	if len(inputs) == 0 {
+		return []*{{ $.Table.Pascal }}{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		{{- range $column := $.Table.Columns }}
+		`{{ $column.SQLName }}`,
+		{{- end }}
+	}
+	sql, params := insert(`{{ $.Table.SQLName }}`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create {{ $.Table.Camel }}: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*{{ $.Table.Pascal }}, 0, len(inputs))
+	for rows.Next() {
+		row := new({{ $.Table.Pascal }})
+		if err := rows.Scan({{ $.Table.Scan "row" }}); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan {{ $.Table.Camel }}: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create {{ $.Table.Camel }}: %w", err)
+	}
+	return results, nil
+}

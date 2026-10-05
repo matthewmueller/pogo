@@ -2,8 +2,87 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Big is a row in the "big" table
 type Big struct {
 	ID    int   `json:"id,omitzero"`
 	Large int64 `json:"large,omitzero"`
+}
+
+// Bigs is the "big" table
+var Bigs = BigsTable{}
+
+// BigsTable has the methods for querying the "big" table.
+// Embed it to add these methods to your own types.
+type BigsTable struct{}
+
+// New input for creating a row in the "big" table
+func (BigsTable) New() *BigsInput {
+	return &BigsInput{}
+}
+
+// BigsInput sets the columns of a row in the "big" table.
+// Unset columns are left to the database.
+type BigsInput struct {
+	values [2]any
+	set    [2]bool
+}
+
+// ID sets the "id" column
+func (in *BigsInput) ID(value int) *BigsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Large sets the "large" column
+func (in *BigsInput) Large(value int64) *BigsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Create a row in the "big" table
+func (t BigsTable) Create(ctx context.Context, db DB, input *BigsInput) (*Big, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "big" table with a single INSERT
+func (BigsTable) CreateMany(ctx context.Context, db DB, inputs ...*BigsInput) ([]*Big, error) {
+	if len(inputs) == 0 {
+		return []*Big{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"large"`,
+	}
+	sql, params := insert(`"big"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create big: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Big, 0, len(inputs))
+	for rows.Next() {
+		row := new(Big)
+		if err := rows.Scan(&row.ID, &row.Large); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan big: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create big: %w", err)
+	}
+	return results, nil
 }

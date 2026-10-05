@@ -3,6 +3,8 @@
 package pogo
 
 import (
+	"context"
+	"fmt"
 	"time"
 )
 
@@ -11,4 +13,91 @@ type Post struct {
 	ID        int        `json:"id,omitzero"`
 	StandupID int        `json:"standup_id,omitzero"`
 	CreatedAt *time.Time `json:"created_at,omitzero"`
+}
+
+// Posts is the "posts" table
+var Posts = PostsTable{}
+
+// PostsTable has the methods for querying the "posts" table.
+// Embed it to add these methods to your own types.
+type PostsTable struct{}
+
+// New input for creating a row in the "posts" table
+func (PostsTable) New() *PostsInput {
+	return &PostsInput{}
+}
+
+// PostsInput sets the columns of a row in the "posts" table.
+// Unset columns are left to the database.
+type PostsInput struct {
+	values [3]any
+	set    [3]bool
+}
+
+// ID sets the "id" column
+func (in *PostsInput) ID(value int) *PostsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// StandupID sets the "standup_id" column
+func (in *PostsInput) StandupID(value int) *PostsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// CreatedAt sets the "created_at" column
+func (in *PostsInput) CreatedAt(value time.Time) *PostsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// NullableCreatedAt sets the "created_at" column, which is NULL if value is nil
+func (in *PostsInput) NullableCreatedAt(value *time.Time) *PostsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Create a row in the "posts" table
+func (t PostsTable) Create(ctx context.Context, db DB, input *PostsInput) (*Post, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "posts" table with a single INSERT
+func (PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput) ([]*Post, error) {
+	if len(inputs) == 0 {
+		return []*Post{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"standup_id"`,
+		`"created_at"`,
+	}
+	sql, params := insert(`"posts"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create post: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Post, 0, len(inputs))
+	for rows.Next() {
+		row := new(Post)
+		if err := rows.Scan(&row.ID, &row.StandupID, &row.CreatedAt); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan post: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create post: %w", err)
+	}
+	return results, nil
 }

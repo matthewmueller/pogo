@@ -2,6 +2,11 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Team is a row in the "teams" table
 type Team struct {
 	ID            int      `json:"id,omitzero"`
@@ -13,4 +18,139 @@ type Team struct {
 	Active        bool     `json:"active,omitzero"`
 	FreeTeammates int      `json:"free_teammates,omitzero"`
 	CostPerUser   int      `json:"cost_per_user,omitzero"`
+}
+
+// Teams is the "teams" table
+var Teams = TeamsTable{}
+
+// TeamsTable has the methods for querying the "teams" table.
+// Embed it to add these methods to your own types.
+type TeamsTable struct{}
+
+// New input for creating a row in the "teams" table
+func (TeamsTable) New() *TeamsInput {
+	return &TeamsInput{}
+}
+
+// TeamsInput sets the columns of a row in the "teams" table.
+// Unset columns are left to the database.
+type TeamsInput struct {
+	values [9]any
+	set    [9]bool
+}
+
+// ID sets the "id" column
+func (in *TeamsInput) ID(value int) *TeamsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Token sets the "token" column
+func (in *TeamsInput) Token(value int) *TeamsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// TeamName sets the "team_name" column
+func (in *TeamsInput) TeamName(value string) *TeamsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Scope sets the "scope" column
+func (in *TeamsInput) Scope(value []string) *TeamsInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// Email sets the "email" column
+func (in *TeamsInput) Email(value string) *TeamsInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// NullableEmail sets the "email" column, which is NULL if value is nil
+func (in *TeamsInput) NullableEmail(value *string) *TeamsInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// StripeID sets the "stripe_id" column
+func (in *TeamsInput) StripeID(value string) *TeamsInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// NullableStripeID sets the "stripe_id" column, which is NULL if value is nil
+func (in *TeamsInput) NullableStripeID(value *string) *TeamsInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// Active sets the "active" column
+func (in *TeamsInput) Active(value bool) *TeamsInput {
+	in.values[6], in.set[6] = value, true
+	return in
+}
+
+// FreeTeammates sets the "free_teammates" column
+func (in *TeamsInput) FreeTeammates(value int) *TeamsInput {
+	in.values[7], in.set[7] = value, true
+	return in
+}
+
+// CostPerUser sets the "cost_per_user" column
+func (in *TeamsInput) CostPerUser(value int) *TeamsInput {
+	in.values[8], in.set[8] = value, true
+	return in
+}
+
+// Create a row in the "teams" table
+func (t TeamsTable) Create(ctx context.Context, db DB, input *TeamsInput) (*Team, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "teams" table with a single INSERT
+func (TeamsTable) CreateMany(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
+	if len(inputs) == 0 {
+		return []*Team{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"token"`,
+		`"team_name"`,
+		`"scope"`,
+		`"email"`,
+		`"stripe_id"`,
+		`"active"`,
+		`"free_teammates"`,
+		`"cost_per_user"`,
+	}
+	sql, params := insert(`"teams"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create team: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Team, 0, len(inputs))
+	for rows.Next() {
+		row := new(Team)
+		if err := rows.Scan(&row.ID, &row.Token, &row.TeamName, &row.Scope, &row.Email, &row.StripeID, &row.Active, &row.FreeTeammates, &row.CostPerUser); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan team: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create team: %w", err)
+	}
+	return results, nil
 }

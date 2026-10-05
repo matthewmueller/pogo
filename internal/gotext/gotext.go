@@ -3,8 +3,12 @@ package gotext
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"path/filepath"
 	"text/template"
@@ -40,9 +44,11 @@ func (t *Templates) Add(file *File) {
 	t.files = append(t.files, file)
 }
 
-// Generate the files in parallel. Go files are formatted.
+// Generate the files in parallel. Go files are formatted and an error is
+// returned if a top-level identifier is declared more than once in a package.
 func (t *Templates) Generate() ([]*pogo.File, error) {
 	files := make([]*pogo.File, len(t.files))
+	decls := make([][]string, len(t.files))
 	eg := new(errgroup.Group)
 	for i, f := range t.files {
 		eg.Go(func() error {
@@ -52,18 +58,75 @@ func (t *Templates) Generate() ([]*pogo.File, error) {
 			}
 			code := buf.Bytes()
 			if filepath.Ext(f.Path) == ".go" {
-				formatted, err := format.Source(code)
+				fset := token.NewFileSet()
+				file, err := parser.ParseFile(fset, f.Path, code, parser.ParseComments|parser.SkipObjectResolution)
 				if err != nil {
-					return fmt.Errorf("gotext: unable to format %s: %w\n\n%s", f.Path, err, code)
+					return fmt.Errorf("gotext: unable to parse %s: %w\n\n%s", f.Path, err, code)
 				}
-				code = formatted
+				formatted := new(bytes.Buffer)
+				if err := format.Node(formatted, fset, file); err != nil {
+					return fmt.Errorf("gotext: unable to format %s: %w", f.Path, err)
+				}
+				code = formatted.Bytes()
+				decls[i] = declarations(file)
 			}
-			files[i] = &pogo.File{Path: f.Path, Data: code}
+			files[i] = &pogo.File{
+				Path: f.Path,
+				Data: code,
+			}
 			return nil
 		})
 	}
 	if err := eg.Wait(); err != nil {
 		return nil, err
 	}
+	if err := conflicts(files, decls); err != nil {
+		return nil, err
+	}
 	return files, nil
+}
+
+// conflicts returns an error for each top-level identifier that's declared
+// more than once in a package. decls[i] are the declarations in files[i].
+func conflicts(files []*pogo.File, decls [][]string) error {
+	// files in the same directory share a package
+	declared := map[string]string{}
+	var errs []error
+	for i, file := range files {
+		for _, name := range decls[i] {
+			key := filepath.Join(filepath.Dir(file.Path), name)
+			if path, ok := declared[key]; ok {
+				errs = append(errs, fmt.Errorf("pogo: %s is declared in both %s and %s", name, path, file.Path))
+				continue
+			}
+			declared[key] = file.Path
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// declarations returns the names of the file's top-level identifiers
+func declarations(file *ast.File) (names []string) {
+	for _, decl := range file.Decls {
+		switch decl := decl.(type) {
+		case *ast.FuncDecl:
+			if decl.Recv == nil && decl.Name.Name != "init" {
+				names = append(names, decl.Name.Name)
+			}
+		case *ast.GenDecl:
+			for _, spec := range decl.Specs {
+				switch spec := spec.(type) {
+				case *ast.TypeSpec:
+					names = append(names, spec.Name.Name)
+				case *ast.ValueSpec:
+					for _, name := range spec.Names {
+						if name.Name != "_" {
+							names = append(names, name.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	return names
 }

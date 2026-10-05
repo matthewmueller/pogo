@@ -15,15 +15,13 @@ import (
 )
 
 // DB is the common interface for database operations. It's satisfied by
-// *pgx.Conn, *pgxpool.Pool and pgx.Tx.
+// *pgx.Conn, *pgxpool.Pool and pgx.Tx. To log queries, set a pgx.QueryTracer
+// (e.g. tracelog.TraceLog) on the connection config.
 type DB interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
-
-// Log function. Override this with the logger of your choice
-var Log = func(string, ...any) {}
 
 // conditions turns a list of conditions into sql clauses and params
 func conditions(conds ...condition) (sql string, params []any, err error) {
@@ -76,6 +74,45 @@ func conditions(conds ...condition) (sql string, params []any, err error) {
 	return strings.Join(out, " "), params, nil
 }
 
+// insert builds a single INSERT for one or more rows, where values[i] and
+// set[i] are the column values of the ith row. Columns that no row sets are
+// left out, and rows that don't set an included column use its DEFAULT.
+func insert(table string, columns []string, values [][]any, set [][]bool) (sql string, params []any) {
+	var included []int
+	for i := range columns {
+		for _, row := range set {
+			if row[i] {
+				included = append(included, i)
+				break
+			}
+		}
+	}
+	// VALUES needs at least one column, so default the first one
+	if len(included) == 0 {
+		included = []int{0}
+	}
+	names := make([]string, len(included))
+	for j, i := range included {
+		names[j] = columns[i]
+	}
+	tuples := make([]string, len(values))
+	for r := range values {
+		refs := make([]string, len(included))
+		for j, i := range included {
+			if !set[r][i] {
+				refs[j] = "DEFAULT"
+				continue
+			}
+			params = append(params, values[r][i])
+			refs[j] = "$" + strconv.Itoa(len(params))
+		}
+		tuples[r] = "(" + strings.Join(refs, ", ") + ")"
+	}
+	sql = "INSERT INTO " + table + " (" + strings.Join(names, ", ") + ") VALUES " + strings.Join(tuples, ", ") +
+		" RETURNING " + strings.Join(columns, ", ")
+	return sql, params
+}
+
 // condition is a clause in a query
 type condition interface {
 	clause() *clause
@@ -113,13 +150,13 @@ const (
 )
 
 // Value satisfies the sql/driver.Valuer interface for ReportStatus
-func (reportStatus ReportStatus) Value() (driver.Value, error) {
-	return string(reportStatus), nil
+func (e ReportStatus) Value() (driver.Value, error) {
+	return string(e), nil
 }
 
 // EncodeBinary satisfies the pgtype.EncodeBinary interface for ReportStatus
-func (reportStatus ReportStatus) EncodeBinary(_ *pgtype.Map, b []byte) ([]byte, error) {
-	return append(b, []byte(reportStatus)...), nil
+func (e ReportStatus) EncodeBinary(_ *pgtype.Map, b []byte) ([]byte, error) {
+	return append(b, []byte(e)...), nil
 }
 
 // StandupTeammateStatus is the "standup_teammate_status" enum type
@@ -135,11 +172,11 @@ const (
 )
 
 // Value satisfies the sql/driver.Valuer interface for StandupTeammateStatus
-func (standupTeammateStatus StandupTeammateStatus) Value() (driver.Value, error) {
-	return string(standupTeammateStatus), nil
+func (e StandupTeammateStatus) Value() (driver.Value, error) {
+	return string(e), nil
 }
 
 // EncodeBinary satisfies the pgtype.EncodeBinary interface for StandupTeammateStatus
-func (standupTeammateStatus StandupTeammateStatus) EncodeBinary(_ *pgtype.Map, b []byte) ([]byte, error) {
-	return append(b, []byte(standupTeammateStatus)...), nil
+func (e StandupTeammateStatus) EncodeBinary(_ *pgtype.Map, b []byte) ([]byte, error) {
+	return append(b, []byte(e)...), nil
 }

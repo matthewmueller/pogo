@@ -2,8 +2,87 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Background is a row in the "backgrounds" table
 type Background struct {
 	ID           int    `json:"id,omitzero"`
 	BackgroundID string `json:"background_id,omitzero"`
+}
+
+// Backgrounds is the "backgrounds" table
+var Backgrounds = BackgroundsTable{}
+
+// BackgroundsTable has the methods for querying the "backgrounds" table.
+// Embed it to add these methods to your own types.
+type BackgroundsTable struct{}
+
+// New input for creating a row in the "backgrounds" table
+func (BackgroundsTable) New() *BackgroundsInput {
+	return &BackgroundsInput{}
+}
+
+// BackgroundsInput sets the columns of a row in the "backgrounds" table.
+// Unset columns are left to the database.
+type BackgroundsInput struct {
+	values [2]any
+	set    [2]bool
+}
+
+// ID sets the "id" column
+func (in *BackgroundsInput) ID(value int) *BackgroundsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// BackgroundID sets the "background_id" column
+func (in *BackgroundsInput) BackgroundID(value string) *BackgroundsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Create a row in the "backgrounds" table
+func (t BackgroundsTable) Create(ctx context.Context, db DB, input *BackgroundsInput) (*Background, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "backgrounds" table with a single INSERT
+func (BackgroundsTable) CreateMany(ctx context.Context, db DB, inputs ...*BackgroundsInput) ([]*Background, error) {
+	if len(inputs) == 0 {
+		return []*Background{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"background_id"`,
+	}
+	sql, params := insert(`"backgrounds"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create background: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Background, 0, len(inputs))
+	for rows.Next() {
+		row := new(Background)
+		if err := rows.Scan(&row.ID, &row.BackgroundID); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan background: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create background: %w", err)
+	}
+	return results, nil
 }

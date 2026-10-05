@@ -2,6 +2,11 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Report is a row in the "reports" table
 type Report struct {
 	ID         int          `json:"id,omitzero"`
@@ -10,4 +15,112 @@ type Report struct {
 	PostID     *int         `json:"post_id,omitzero"`
 	Status     ReportStatus `json:"status,omitzero"`
 	Timestamp  int          `json:"timestamp,omitzero"`
+}
+
+// Reports is the "reports" table
+var Reports = ReportsTable{}
+
+// ReportsTable has the methods for querying the "reports" table.
+// Embed it to add these methods to your own types.
+type ReportsTable struct{}
+
+// New input for creating a row in the "reports" table
+func (ReportsTable) New() *ReportsInput {
+	return &ReportsInput{}
+}
+
+// ReportsInput sets the columns of a row in the "reports" table.
+// Unset columns are left to the database.
+type ReportsInput struct {
+	values [6]any
+	set    [6]bool
+}
+
+// ID sets the "id" column
+func (in *ReportsInput) ID(value int) *ReportsInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// TeammateID sets the "teammate_id" column
+func (in *ReportsInput) TeammateID(value int) *ReportsInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// StandupID sets the "standup_id" column
+func (in *ReportsInput) StandupID(value int) *ReportsInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// PostID sets the "post_id" column
+func (in *ReportsInput) PostID(value int) *ReportsInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// NullablePostID sets the "post_id" column, which is NULL if value is nil
+func (in *ReportsInput) NullablePostID(value *int) *ReportsInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// Status sets the "status" column
+func (in *ReportsInput) Status(value ReportStatus) *ReportsInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// Timestamp sets the "timestamp" column
+func (in *ReportsInput) Timestamp(value int) *ReportsInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// Create a row in the "reports" table
+func (t ReportsTable) Create(ctx context.Context, db DB, input *ReportsInput) (*Report, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "reports" table with a single INSERT
+func (ReportsTable) CreateMany(ctx context.Context, db DB, inputs ...*ReportsInput) ([]*Report, error) {
+	if len(inputs) == 0 {
+		return []*Report{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"teammate_id"`,
+		`"standup_id"`,
+		`"post_id"`,
+		`"status"`,
+		`"timestamp"`,
+	}
+	sql, params := insert(`"reports"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create report: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Report, 0, len(inputs))
+	for rows.Next() {
+		row := new(Report)
+		if err := rows.Scan(&row.ID, &row.TeammateID, &row.StandupID, &row.PostID, &row.Status, &row.Timestamp); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan report: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create report: %w", err)
+	}
+	return results, nil
 }

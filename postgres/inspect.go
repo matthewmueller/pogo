@@ -577,7 +577,7 @@ func (c *Inspector) inspectProcedures(ctx context.Context, log *slog.Logger) (pr
 			b.comment
 		FROM base b
 		LEFT JOIN args a ON a.oid = b.oid
-		ORDER BY b.schema, b.name;
+		ORDER BY b.schema, b.name, pg_get_function_identity_arguments(b.oid::oid);
 	`
 	rows, err := c.db.Query(ctx, query)
 	if err != nil {
@@ -696,7 +696,7 @@ func (c *Inspector) inspectFunctions(ctx context.Context, log *slog.Logger) (fns
 		from base b
 		left join params p on p.oid = b.oid
 		left join outcols o on o.oid = b.oid
-		order by b.schema, b.name;
+		order by b.schema, b.name, pg_get_function_identity_arguments(b.oid::oid);
 	`
 	rows, err := c.db.Query(ctx, query)
 	if err != nil {

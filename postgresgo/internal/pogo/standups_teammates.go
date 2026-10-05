@@ -2,6 +2,11 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // StandupTeammate is a row in the "standups_teammates" table
 type StandupTeammate struct {
 	ID         int                   `json:"id,omitzero"`
@@ -10,4 +15,106 @@ type StandupTeammate struct {
 	Status     StandupTeammateStatus `json:"status,omitzero"`
 	Time       string                `json:"time,omitzero"`
 	Owner      bool                  `json:"owner,omitzero"`
+}
+
+// StandupTeammates is the "standups_teammates" table
+var StandupTeammates = StandupTeammatesTable{}
+
+// StandupTeammatesTable has the methods for querying the "standups_teammates" table.
+// Embed it to add these methods to your own types.
+type StandupTeammatesTable struct{}
+
+// New input for creating a row in the "standups_teammates" table
+func (StandupTeammatesTable) New() *StandupTeammatesInput {
+	return &StandupTeammatesInput{}
+}
+
+// StandupTeammatesInput sets the columns of a row in the "standups_teammates" table.
+// Unset columns are left to the database.
+type StandupTeammatesInput struct {
+	values [6]any
+	set    [6]bool
+}
+
+// ID sets the "id" column
+func (in *StandupTeammatesInput) ID(value int) *StandupTeammatesInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// StandupID sets the "standup_id" column
+func (in *StandupTeammatesInput) StandupID(value int) *StandupTeammatesInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// TeammateID sets the "teammate_id" column
+func (in *StandupTeammatesInput) TeammateID(value int) *StandupTeammatesInput {
+	in.values[2], in.set[2] = value, true
+	return in
+}
+
+// Status sets the "status" column
+func (in *StandupTeammatesInput) Status(value StandupTeammateStatus) *StandupTeammatesInput {
+	in.values[3], in.set[3] = value, true
+	return in
+}
+
+// Time sets the "time" column
+func (in *StandupTeammatesInput) Time(value string) *StandupTeammatesInput {
+	in.values[4], in.set[4] = value, true
+	return in
+}
+
+// Owner sets the "owner" column
+func (in *StandupTeammatesInput) Owner(value bool) *StandupTeammatesInput {
+	in.values[5], in.set[5] = value, true
+	return in
+}
+
+// Create a row in the "standups_teammates" table
+func (t StandupTeammatesTable) Create(ctx context.Context, db DB, input *StandupTeammatesInput) (*StandupTeammate, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "standups_teammates" table with a single INSERT
+func (StandupTeammatesTable) CreateMany(ctx context.Context, db DB, inputs ...*StandupTeammatesInput) ([]*StandupTeammate, error) {
+	if len(inputs) == 0 {
+		return []*StandupTeammate{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"standup_id"`,
+		`"teammate_id"`,
+		`"status"`,
+		`"time"`,
+		`"owner"`,
+	}
+	sql, params := insert(`"standups_teammates"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create standupTeammate: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*StandupTeammate, 0, len(inputs))
+	for rows.Next() {
+		row := new(StandupTeammate)
+		if err := rows.Scan(&row.ID, &row.StandupID, &row.TeammateID, &row.Status, &row.Time, &row.Owner); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan standupTeammate: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create standupTeammate: %w", err)
+	}
+	return results, nil
 }

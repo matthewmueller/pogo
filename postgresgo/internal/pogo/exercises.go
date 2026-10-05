@@ -2,8 +2,87 @@
 
 package pogo
 
+import (
+	"context"
+	"fmt"
+)
+
 // Exercise is a row in the "exercises" table
 type Exercise struct {
 	ID       int     `json:"id,omitzero"`
 	Distance float64 `json:"distance,omitzero"`
+}
+
+// Exercises is the "exercises" table
+var Exercises = ExercisesTable{}
+
+// ExercisesTable has the methods for querying the "exercises" table.
+// Embed it to add these methods to your own types.
+type ExercisesTable struct{}
+
+// New input for creating a row in the "exercises" table
+func (ExercisesTable) New() *ExercisesInput {
+	return &ExercisesInput{}
+}
+
+// ExercisesInput sets the columns of a row in the "exercises" table.
+// Unset columns are left to the database.
+type ExercisesInput struct {
+	values [2]any
+	set    [2]bool
+}
+
+// ID sets the "id" column
+func (in *ExercisesInput) ID(value int) *ExercisesInput {
+	in.values[0], in.set[0] = value, true
+	return in
+}
+
+// Distance sets the "distance" column
+func (in *ExercisesInput) Distance(value float64) *ExercisesInput {
+	in.values[1], in.set[1] = value, true
+	return in
+}
+
+// Create a row in the "exercises" table
+func (t ExercisesTable) Create(ctx context.Context, db DB, input *ExercisesInput) (*Exercise, error) {
+	rows, err := t.CreateMany(ctx, db, input)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// CreateMany rows in the "exercises" table with a single INSERT
+func (ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*ExercisesInput) ([]*Exercise, error) {
+	if len(inputs) == 0 {
+		return []*Exercise{}, nil
+	}
+	values := make([][]any, len(inputs))
+	set := make([][]bool, len(inputs))
+	for i, input := range inputs {
+		values[i], set[i] = input.values[:], input.set[:]
+	}
+	columns := []string{
+		`"id"`,
+		`"distance"`,
+	}
+	sql, params := insert(`"exercises"`, columns, values, set)
+	rows, err := db.Query(ctx, sql, params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to create exercise: %w", err)
+	}
+	defer rows.Close()
+	results := make([]*Exercise, 0, len(inputs))
+	for rows.Next() {
+		row := new(Exercise)
+		if err := rows.Scan(&row.ID, &row.Distance); err != nil {
+			return nil, fmt.Errorf("pogo: unable to scan exercise: %w", err)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("pogo: unable to create exercise: %w", err)
+	}
+	return results, nil
 }

@@ -4,16 +4,20 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/matryer/is"
 	"github.com/matthewmueller/logs"
+	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/internal/golden"
 	"github.com/matthewmueller/pogo/postgres"
 	"github.com/matthewmueller/pogo/postgresgo"
+	"github.com/matthewmueller/pogo/types"
 )
 
 //go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../migrate
+//go:generate go run ../cmd/pogo generate go $TEST_POSTGRES_URL --outdir ./internal/pogo
 
 func getUrl() (string, error) {
 	url, ok := os.LookupEnv("TEST_POSTGRES_URL")
@@ -35,4 +39,23 @@ func TestGenerate(t *testing.T) {
 	for _, file := range files {
 		is.NoErr(golden.Equal(string(file.Data), filepath.Join("internal", "pogo", file.Path)))
 	}
+}
+
+func TestGenerateConflict(t *testing.T) {
+	is := is.New(t)
+	id := &pogo.Column{Name: "id", Type: &types.Int32{}}
+	catalog := &pogo.Catalog{
+		Tables: []*pogo.Table{
+			{Name: "big", Columns: []*pogo.Column{id}},
+			{Name: "bigs", Columns: []*pogo.Column{id}},
+		},
+	}
+	_, err := postgresgo.New(logs.Default()).Generate("pogo", catalog)
+	is.True(err != nil)
+	is.Equal(err.Error(), strings.Join([]string{
+		"pogo: Big is declared in both big.go and bigs.go",
+		"pogo: Bigs is declared in both big.go and bigs.go",
+		"pogo: BigsTable is declared in both big.go and bigs.go",
+		"pogo: BigsInput is declared in both big.go and bigs.go",
+	}, "\n"))
 }
