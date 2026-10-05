@@ -86,6 +86,13 @@ func (t *Table) Keys() (keys []*Key) {
 	})
 }
 
+// UpsertKeys are the keys that callers set, so they can be upserted by.
+// Database-generated keys (e.g. serial ids) are left out, because upserting
+// by a made up id doesn't advance the sequence.
+func (t *Table) UpsertKeys() []*Key {
+	return slices.DeleteFunc(t.Keys(), (*Key).Generated)
+}
+
 // eachSegment applies fn to each snake case segment of the name, so
 // standups_teammates becomes StandupTeammate with gotext.Singular
 func eachSegment(name string, fn func(...string) string) string {
@@ -269,16 +276,32 @@ func (k *Key) Where() string {
 
 // SQLNames are the quoted columns of the key (e.g. "team_id", "name")
 func (k *Key) SQLNames() string {
-	return strings.Join(k.SQLNameList(), ", ")
-}
-
-// SQLNameList is the list of quoted columns in the key
-func (k *Key) SQLNameList() []string {
 	names := make([]string, len(k.columns))
 	for i, column := range k.columns {
 		names[i] = strconv.Quote(column.Name)
 	}
-	return names
+	return strings.Join(names, ", ")
+}
+
+// Positions of the key's columns in the table as a Go slice (e.g. []int{1, 2})
+func (k *Key) Positions() string {
+	positions := make([]string, len(k.columns))
+	for i, column := range k.columns {
+		positions[i] = strconv.Itoa(slices.Index(k.table.Columns, column))
+	}
+	return "[]int{" + strings.Join(positions, ", ") + "}"
+}
+
+// Generated is true if the database generates every column in the key, like
+// serial and identity columns
+func (k *Key) Generated() bool {
+	for _, column := range k.columns {
+		serial := column.Default != nil && strings.HasPrefix(*column.Default, "nextval(")
+		if !serial && column.Identity == 0 && column.Generated == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // param is the name of a key column's parameter, which can't shadow the other
@@ -286,7 +309,7 @@ func (k *Key) SQLNameList() []string {
 func param(column *pogo.Column) string {
 	name := gotext.Camel(column.Name)
 	switch name {
-	case "ctx", "db", "input", "create", "update", "in", "t":
+	case "ctx", "db", "input", "t":
 		return name + "Value"
 	}
 	return name

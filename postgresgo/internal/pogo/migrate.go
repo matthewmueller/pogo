@@ -261,9 +261,12 @@ func (MigratesTable) one(rows []*Migrate, err error) (*Migrate, error) {
 }
 
 // upsert creates a row in the "migrate" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t MigratesTable) upsert(ctx context.Context, db DB, conflict []string, create, update *MigratesInput) (*Migrate, error) {
-	sql, params := upsert(`"migrate"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t MigratesTable) upsert(ctx context.Context, db DB, key []int, create, update *MigratesInput) (*Migrate, error) {
+	sql, params, err := upsert(`"migrate"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert migrate: %w", err)
+	}
 	rows, err := query[Migrate](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert migrate: %w", err)
@@ -286,40 +289,37 @@ func (t MigratesTable) DeleteByVersion(ctx context.Context, db DB, version int64
 	return t.one(t.DeleteMany(ctx, db, t.Where().Version(version)))
 }
 
-// UpsertByVersion creates a row in the "migrate" table or, if a row with the same
-// "version" exists, updates it with the created columns
-func (t MigratesTable) UpsertByVersion(ctx context.Context, db DB, version int64, input *MigratesInput) (*Migrate, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"version"`}, in.Version(version), nil)
+// UpsertByVersion creates a row in the "migrate" table or, if a row with the input's
+// "version" exists, updates it with the created columns. The input must set "version".
+func (t MigratesTable) UpsertByVersion(ctx context.Context, db DB, input *MigratesInput) (*Migrate, error) {
+	return t.upsert(ctx, db, []int{0}, input, nil)
 }
 
-// UpsertManyByVersion upserts each input like UpsertByVersion, so each input
-// sets its own "version". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
+// UpsertManyByVersion upserts each input like UpsertByVersion with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
 func (t MigratesTable) UpsertManyByVersion(ctx context.Context, db DB, inputs ...*MigratesInput) ([]*Migrate, error) {
 	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
 		rows[i] = input.row()
 	}
-	upserted, err := upsertMany[Migrate](ctx, db, `"migrate"`, t.columns(), rows, []string{`"version"`})
+	upserted, err := upsertMany[Migrate](ctx, db, `"migrate"`, t.columns(), rows, []int{0})
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert migrate: %w", err)
 	}
 	return upserted, nil
 }
 
-// UpsertWithByVersion creates a row in the "migrate" table or, if a row with the
-// same "version" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t MigratesTable) UpsertWithByVersion(ctx context.Context, db DB, version int64, create, update *MigratesInput) (*Migrate, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"version"`}, in.Version(version), update)
+// UpsertWithByVersion creates a row in the "migrate" table or, if a row with
+// create's "version" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "version".
+func (t MigratesTable) UpsertWithByVersion(ctx context.Context, db DB, create, update *MigratesInput) (*Migrate, error) {
+	return t.upsert(ctx, db, []int{0}, create, update)
 }
 
-// FindOrCreateByVersion returns the row in the "migrate" table with the same
+// FindOrCreateByVersion returns the row in the "migrate" table with create's
 // "version" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t MigratesTable) FindOrCreateByVersion(ctx context.Context, db DB, version int64, create *MigratesInput) (*Migrate, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"version"`}, in.Version(version), t.New())
+// own values, which fires UPDATE triggers. Create must set "version".
+func (t MigratesTable) FindOrCreateByVersion(ctx context.Context, db DB, create *MigratesInput) (*Migrate, error) {
+	return t.upsert(ctx, db, []int{0}, create, t.New())
 }

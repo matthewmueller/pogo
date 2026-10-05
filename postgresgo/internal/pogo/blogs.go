@@ -303,9 +303,12 @@ func (BlogsTable) one(rows []*Blog, err error) (*Blog, error) {
 }
 
 // upsert creates a row in the "blogs" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t BlogsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *BlogsInput) (*Blog, error) {
-	sql, params := upsert(`"blogs"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t BlogsTable) upsert(ctx context.Context, db DB, key []int, create, update *BlogsInput) (*Blog, error) {
+	sql, params, err := upsert(`"blogs"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert blog: %w", err)
+	}
 	rows, err := query[Blog](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert blog: %w", err)

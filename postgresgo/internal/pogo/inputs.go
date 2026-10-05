@@ -1209,9 +1209,12 @@ func (InputsTable) one(rows []*Input, err error) (*Input, error) {
 }
 
 // upsert creates a row in the "inputs" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t InputsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *InputsInput) (*Input, error) {
-	sql, params := upsert(`"inputs"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t InputsTable) upsert(ctx context.Context, db DB, key []int, create, update *InputsInput) (*Input, error) {
+	sql, params, err := upsert(`"inputs"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
+	}
 	rows, err := query[Input](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
@@ -1232,42 +1235,4 @@ func (t InputsTable) UpdateByID(ctx context.Context, db DB, id int, input *Input
 // DeleteByID deletes the row in the "inputs" table by "id"
 func (t InputsTable) DeleteByID(ctx context.Context, db DB, id int) (*Input, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpsertByID creates a row in the "inputs" table or, if a row with the same
-// "id" exists, updates it with the created columns
-func (t InputsTable) UpsertByID(ctx context.Context, db DB, id int, input *InputsInput) (*Input, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID, so each input
-// sets its own "id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
-func (t InputsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*InputsInput) ([]*Input, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Input](ctx, db, `"inputs"`, t.columns(), rows, []string{`"id"`})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert input: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "inputs" table or, if a row with the
-// same "id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t InputsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *InputsInput) (*Input, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
-}
-
-// FindOrCreateByID returns the row in the "inputs" table with the same
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t InputsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *InputsInput) (*Input, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

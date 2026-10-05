@@ -144,18 +144,13 @@ func TestV1Teammates(t *testing.T) {
 	equalJSON(t, teammate, `{"id":2,"slack_id":"b","team_id":1,"timezone":"b","username":"b"}`)
 
 	db.reset(t, tables, twoTeams+twoTeammates)
-	teammate, err = pogo.Teammates.UpsertBySlackID(ctx, db, "b", pogo.Teammates.New().TeamID(2).Username("b").Timezone("b"))
-	is.NoErr(err)
-	equalJSON(t, teammate, `{"id":2,"slack_id":"b","team_id":2,"timezone":"b","username":"b"}`)
-
-	db.reset(t, tables, twoTeams+twoTeammates)
-	teammate, err = pogo.Teammates.UpsertByID(ctx, db, 2, pogo.Teammates.New().TeamID(2).SlackID("b").Username("b").Timezone("b"))
+	teammate, err = pogo.Teammates.UpsertBySlackID(ctx, db, pogo.Teammates.New().SlackID("b").TeamID(2).Username("b").Timezone("b"))
 	is.NoErr(err)
 	equalJSON(t, teammate, `{"id":2,"slack_id":"b","team_id":2,"timezone":"b","username":"b"}`)
 
 	// v1's Upsert without the primary key created a row
 	db.reset(t, tables, twoTeams+twoTeammates)
-	teammate, err = pogo.Teammates.UpsertBySlackID(ctx, db, "c", pogo.Teammates.New().TeamID(2).Username("c").Timezone("c"))
+	teammate, err = pogo.Teammates.UpsertBySlackID(ctx, db, pogo.Teammates.New().SlackID("c").TeamID(2).Username("c").Timezone("c"))
 	is.NoErr(err)
 	equalJSON(t, teammate, `{"id":3,"slack_id":"c","team_id":2,"timezone":"c","username":"c"}`)
 }
@@ -248,13 +243,13 @@ func TestV1StandupsTeammates(t *testing.T) {
 	equalJSON(t, standupTeammate, `{"id":1,"owner":true,"standup_id":1,"status":"ACTIVE","teammate_id":2,"time":"01:00:00.000000"}`)
 
 	db.reset(t, tables, standupTeammates)
-	standupTeammate, err = pogo.StandupTeammates.UpsertByStandupIDAndTeammateID(ctx, db, 1, 2, pogo.StandupTeammates.New().StandupID(1).TeammateID(2).Time("1:00").Status(pogo.StandupTeammateStatusActive).Owner(true))
+	standupTeammate, err = pogo.StandupTeammates.UpsertByStandupIDAndTeammateID(ctx, db, pogo.StandupTeammates.New().StandupID(1).TeammateID(2).Time("1:00").Status(pogo.StandupTeammateStatusActive).Owner(true))
 	is.NoErr(err)
 	equalJSON(t, standupTeammate, `{"id":1,"owner":true,"standup_id":1,"status":"ACTIVE","teammate_id":2,"time":"01:00:00.000000"}`)
 
 	const existing = `insert into standups_teammates (standup_id, teammate_id, "time", "status", owner) values (1, 2, '12:00', 'ACTIVE', false);`
 	db.reset(t, tables, standupTeammates+existing)
-	standupTeammate, err = pogo.StandupTeammates.UpsertByStandupIDAndTeammateID(ctx, db, 1, 2, pogo.StandupTeammates.New().Time("1:00").Status(pogo.StandupTeammateStatusInvited).Owner(true))
+	standupTeammate, err = pogo.StandupTeammates.UpsertByStandupIDAndTeammateID(ctx, db, pogo.StandupTeammates.New().StandupID(1).TeammateID(2).Time("1:00").Status(pogo.StandupTeammateStatusInvited).Owner(true))
 	is.NoErr(err)
 	equalJSON(t, standupTeammate, `{"id":1,"owner":true,"standup_id":1,"status":"INVITED","teammate_id":2,"time":"01:00:00.000000"}`)
 
@@ -421,12 +416,12 @@ func TestV1Variables(t *testing.T) {
 	equalJSON(t, variable, `{"email":"d","key":"b","name":"a","value":"c"}`)
 
 	db.reset(t, tables, oneVariable)
-	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, "a", "b", pogo.Variables.New().Value("d").Email("e").Count(0))
+	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, pogo.Variables.New().Name("a").Key("b").Value("d").Email("e").Count(0))
 	is.NoErr(err)
 	equalJSON(t, variable, `{"email":"e","key":"b","name":"a","value":"d"}`)
 
 	db.reset(t, tables, oneVariable)
-	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, "b", "b", pogo.Variables.New().Value("d").Email("e").Count(0))
+	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, pogo.Variables.New().Name("b").Key("b").Value("d").Email("e").Count(0))
 	is.NoErr(err)
 	equalJSON(t, variable, `{"email":"e","key":"b","name":"b","value":"d"}`)
 
@@ -451,22 +446,22 @@ func TestV1Variables(t *testing.T) {
 	equalJSON(t, variable, `{"email":"d","key":"b","name":"a","value":"c"}`)
 
 	db.reset(t, tables, "")
-	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, "b", "a", pogo.Variables.New().Value("c").Email("d").Count(0))
+	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, pogo.Variables.New().Name("b").Key("a").Value("c").Email("d").Count(0))
 	is.NoErr(err)
 	equalJSON(t, variable, `{"email":"d","key":"a","name":"b","value":"c"}`)
 
 	db.reset(t, tables, "")
-	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, "e", "a", pogo.Variables.New().Value("c").Email("d").Count(0))
+	variable, err = pogo.Variables.UpsertByNameAndKey(ctx, db, pogo.Variables.New().Name("e").Key("a").Value("c").Email("d").Count(0))
 	is.NoErr(err)
 	equalJSON(t, variable, `{"email":"d","key":"a","name":"e","value":"c"}`)
 
 	db.reset(t, tables, oneVariable)
-	variable, err = pogo.Variables.UpsertByValueAndEmail(ctx, db, "c", "d", pogo.Variables.New().Name("a").Key("b").Count(1))
+	variable, err = pogo.Variables.UpsertByValueAndEmail(ctx, db, pogo.Variables.New().Value("c").Email("d").Name("a").Key("b").Count(1))
 	is.NoErr(err)
 	equalJSON(t, variable, `{"count":1,"email":"d","key":"b","name":"a","value":"c"}`)
 
 	db.reset(t, tables, oneVariable)
-	variable, err = pogo.Variables.UpsertByValueAndEmail(ctx, db, "c", "h", pogo.Variables.New().Name("d").Key("b").Count(1))
+	variable, err = pogo.Variables.UpsertByValueAndEmail(ctx, db, pogo.Variables.New().Value("c").Email("h").Name("d").Key("b").Count(1))
 	is.NoErr(err)
 	equalJSON(t, variable, `{"count":1,"email":"h","key":"b","name":"d","value":"c"}`)
 }
@@ -505,12 +500,12 @@ func TestV1Backgrounds(t *testing.T) {
 	db := connect(t)
 
 	db.reset(t, "backgrounds", "")
-	background, err := pogo.Backgrounds.UpsertByBackgroundID(ctx, db, "1", pogo.Backgrounds.New().BackgroundID("1"))
+	background, err := pogo.Backgrounds.UpsertByBackgroundID(ctx, db, pogo.Backgrounds.New().BackgroundID("1"))
 	is.NoErr(err)
 	equalJSON(t, background, `{"background_id":"1","id":1}`)
 
 	db.reset(t, "backgrounds", `insert into backgrounds (background_id) values ('2');`)
-	background, err = pogo.Backgrounds.UpsertByBackgroundID(ctx, db, "2", pogo.Backgrounds.New().BackgroundID("2"))
+	background, err = pogo.Backgrounds.UpsertByBackgroundID(ctx, db, pogo.Backgrounds.New().BackgroundID("2"))
 	is.NoErr(err)
 	equalJSON(t, background, `{"background_id":"2","id":1}`)
 

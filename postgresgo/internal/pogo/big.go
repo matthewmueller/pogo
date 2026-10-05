@@ -337,9 +337,12 @@ func (BigsTable) one(rows []*Big, err error) (*Big, error) {
 }
 
 // upsert creates a row in the "big" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t BigsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *BigsInput) (*Big, error) {
-	sql, params := upsert(`"big"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t BigsTable) upsert(ctx context.Context, db DB, key []int, create, update *BigsInput) (*Big, error) {
+	sql, params, err := upsert(`"big"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert big: %w", err)
+	}
 	rows, err := query[Big](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert big: %w", err)
@@ -360,42 +363,4 @@ func (t BigsTable) UpdateByID(ctx context.Context, db DB, id int, input *BigsInp
 // DeleteByID deletes the row in the "big" table by "id"
 func (t BigsTable) DeleteByID(ctx context.Context, db DB, id int) (*Big, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpsertByID creates a row in the "big" table or, if a row with the same
-// "id" exists, updates it with the created columns
-func (t BigsTable) UpsertByID(ctx context.Context, db DB, id int, input *BigsInput) (*Big, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID, so each input
-// sets its own "id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
-func (t BigsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*BigsInput) ([]*Big, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Big](ctx, db, `"big"`, t.columns(), rows, []string{`"id"`})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert big: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "big" table or, if a row with the
-// same "id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t BigsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *BigsInput) (*Big, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
-}
-
-// FindOrCreateByID returns the row in the "big" table with the same
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t BigsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *BigsInput) (*Big, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

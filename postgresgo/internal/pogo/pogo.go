@@ -141,11 +141,18 @@ func insert(table string, columns []string, rows []*row) (sql string, params []a
 }
 
 // upsert builds an INSERT of one row that updates the row that conflicts on
-// the conflict columns instead. Without an update, the created columns are
-// updated. With one, its set columns are updated to its values. When nothing
-// would be updated, the conflict columns are set to themselves, so the existing
-// row is returned unchanged.
-func upsert(table string, columns []string, create *row, conflict []string, update *row) (string, []any) {
+// the key instead. The key is the positions of the key's columns, which the
+// row must set. Without an update, the created columns are updated. With one,
+// its set columns are updated to its values. When nothing would be updated, the
+// key's columns are set to themselves, so the existing row is returned unchanged.
+func upsert(table string, columns []string, create *row, key []int, update *row) (string, []any, error) {
+	conflict := make([]string, len(key))
+	for i, position := range key {
+		if !create.set[position] {
+			return "", nil, fmt.Errorf("missing %s", columns[position])
+		}
+		conflict[i] = columns[position]
+	}
 	sql, params := insert(table, columns, []*row{create})
 	var sets []string
 	if update == nil {
@@ -163,19 +170,22 @@ func upsert(table string, columns []string, create *row, conflict []string, upda
 		}
 	}
 	return sql + " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(sets, ", ") +
-		" RETURNING " + strings.Join(columns, ", "), params
+		" RETURNING " + strings.Join(columns, ", "), params, nil
 }
 
 // upsertMany upserts each row with its own statement, sent together in one
 // batch. The batch is one round trip and runs in one transaction, or in the
 // caller's transaction if there is one.
-func upsertMany[Row any](ctx context.Context, db DB, table string, columns []string, rows []*row, conflict []string) ([]*Row, error) {
+func upsertMany[Row any](ctx context.Context, db DB, table string, columns []string, rows []*row, key []int) ([]*Row, error) {
 	if len(rows) == 0 {
 		return []*Row{}, nil
 	}
 	batch := new(pgx.Batch)
-	for _, row := range rows {
-		sql, params := upsert(table, columns, row, conflict, nil)
+	for i, row := range rows {
+		sql, params, err := upsert(table, columns, row, key, nil)
+		if err != nil {
+			return nil, fmt.Errorf("input %d: %w", i+1, err)
+		}
 		batch.Queue(sql, params...)
 	}
 	results := db.SendBatch(ctx, batch)

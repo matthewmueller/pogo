@@ -337,9 +337,12 @@ func (OrdersTable) one(rows []*Order, err error) (*Order, error) {
 }
 
 // upsert creates a row in the "orders" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t OrdersTable) upsert(ctx context.Context, db DB, conflict []string, create, update *OrdersInput) (*Order, error) {
-	sql, params := upsert(`"orders"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t OrdersTable) upsert(ctx context.Context, db DB, key []int, create, update *OrdersInput) (*Order, error) {
+	sql, params, err := upsert(`"orders"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
+	}
 	rows, err := query[Order](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
@@ -360,42 +363,4 @@ func (t OrdersTable) UpdateByID(ctx context.Context, db DB, id int, input *Order
 // DeleteByID deletes the row in the "orders" table by "id"
 func (t OrdersTable) DeleteByID(ctx context.Context, db DB, id int) (*Order, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpsertByID creates a row in the "orders" table or, if a row with the same
-// "id" exists, updates it with the created columns
-func (t OrdersTable) UpsertByID(ctx context.Context, db DB, id int, input *OrdersInput) (*Order, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID, so each input
-// sets its own "id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
-func (t OrdersTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*OrdersInput) ([]*Order, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Order](ctx, db, `"orders"`, t.columns(), rows, []string{`"id"`})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert order: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "orders" table or, if a row with the
-// same "id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t OrdersTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *OrdersInput) (*Order, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
-}
-
-// FindOrCreateByID returns the row in the "orders" table with the same
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t OrdersTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *OrdersInput) (*Order, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

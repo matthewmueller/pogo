@@ -427,9 +427,12 @@ func (SessionsTable) one(rows []*Session, err error) (*Session, error) {
 }
 
 // upsert creates a row in the "sessions" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t SessionsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *SessionsInput) (*Session, error) {
-	sql, params := upsert(`"sessions"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t SessionsTable) upsert(ctx context.Context, db DB, key []int, create, update *SessionsInput) (*Session, error) {
+	sql, params, err := upsert(`"sessions"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
+	}
 	rows, err := query[Session](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
@@ -452,40 +455,37 @@ func (t SessionsTable) DeleteByID(ctx context.Context, db DB, id string) (*Sessi
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "sessions" table or, if a row with the same
-// "id" exists, updates it with the created columns
-func (t SessionsTable) UpsertByID(ctx context.Context, db DB, id string, input *SessionsInput) (*Session, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
+// UpsertByID creates a row in the "sessions" table or, if a row with the input's
+// "id" exists, updates it with the created columns. The input must set "id".
+func (t SessionsTable) UpsertByID(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
+	return t.upsert(ctx, db, []int{0}, input, nil)
 }
 
-// UpsertManyByID upserts each input like UpsertByID, so each input
-// sets its own "id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
+// UpsertManyByID upserts each input like UpsertByID with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
 func (t SessionsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
 	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
 		rows[i] = input.row()
 	}
-	upserted, err := upsertMany[Session](ctx, db, `"sessions"`, t.columns(), rows, []string{`"id"`})
+	upserted, err := upsertMany[Session](ctx, db, `"sessions"`, t.columns(), rows, []int{0})
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert session: %w", err)
 	}
 	return upserted, nil
 }
 
-// UpsertWithByID creates a row in the "sessions" table or, if a row with the
-// same "id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t SessionsTable) UpsertWithByID(ctx context.Context, db DB, id string, create, update *SessionsInput) (*Session, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
+// UpsertWithByID creates a row in the "sessions" table or, if a row with
+// create's "id" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "id".
+func (t SessionsTable) UpsertWithByID(ctx context.Context, db DB, create, update *SessionsInput) (*Session, error) {
+	return t.upsert(ctx, db, []int{0}, create, update)
 }
 
-// FindOrCreateByID returns the row in the "sessions" table with the same
+// FindOrCreateByID returns the row in the "sessions" table with create's
 // "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t SessionsTable) FindOrCreateByID(ctx context.Context, db DB, id string, create *SessionsInput) (*Session, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
+// own values, which fires UPDATE triggers. Create must set "id".
+func (t SessionsTable) FindOrCreateByID(ctx context.Context, db DB, create *SessionsInput) (*Session, error) {
+	return t.upsert(ctx, db, []int{0}, create, t.New())
 }

@@ -653,9 +653,12 @@ func (ReportsTable) one(rows []*Report, err error) (*Report, error) {
 }
 
 // upsert creates a row in the "reports" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t ReportsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *ReportsInput) (*Report, error) {
-	sql, params := upsert(`"reports"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t ReportsTable) upsert(ctx context.Context, db DB, key []int, create, update *ReportsInput) (*Report, error) {
+	sql, params, err := upsert(`"reports"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert report: %w", err)
+	}
 	rows, err := query[Report](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert report: %w", err)
@@ -678,44 +681,6 @@ func (t ReportsTable) DeleteByID(ctx context.Context, db DB, id int) (*Report, e
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "reports" table or, if a row with the same
-// "id" exists, updates it with the created columns
-func (t ReportsTable) UpsertByID(ctx context.Context, db DB, id int, input *ReportsInput) (*Report, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID, so each input
-// sets its own "id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
-func (t ReportsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*ReportsInput) ([]*Report, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Report](ctx, db, `"reports"`, t.columns(), rows, []string{`"id"`})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert report: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "reports" table or, if a row with the
-// same "id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t ReportsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *ReportsInput) (*Report, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
-}
-
-// FindOrCreateByID returns the row in the "reports" table with the same
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t ReportsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *ReportsInput) (*Report, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
-}
-
 // FindByTeammateIDAndPostID finds the row in the "reports" table by "teammate_id", "post_id"
 func (t ReportsTable) FindByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int) (*Report, error) {
 	return t.one(t.FindMany(ctx, db, t.Where().TeammateID(teammateID).PostID(postID)))
@@ -731,40 +696,37 @@ func (t ReportsTable) DeleteByTeammateIDAndPostID(ctx context.Context, db DB, te
 	return t.one(t.DeleteMany(ctx, db, t.Where().TeammateID(teammateID).PostID(postID)))
 }
 
-// UpsertByTeammateIDAndPostID creates a row in the "reports" table or, if a row with the same
-// "teammate_id", "post_id" exists, updates it with the created columns
-func (t ReportsTable) UpsertByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, input *ReportsInput) (*Report, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"teammate_id"`, `"post_id"`}, in.TeammateID(teammateID).PostID(postID), nil)
+// UpsertByTeammateIDAndPostID creates a row in the "reports" table or, if a row with the input's
+// "teammate_id", "post_id" exists, updates it with the created columns. The input must set "teammate_id", "post_id".
+func (t ReportsTable) UpsertByTeammateIDAndPostID(ctx context.Context, db DB, input *ReportsInput) (*Report, error) {
+	return t.upsert(ctx, db, []int{1, 3}, input, nil)
 }
 
-// UpsertManyByTeammateIDAndPostID upserts each input like UpsertByTeammateIDAndPostID, so each input
-// sets its own "teammate_id", "post_id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
+// UpsertManyByTeammateIDAndPostID upserts each input like UpsertByTeammateIDAndPostID with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
 func (t ReportsTable) UpsertManyByTeammateIDAndPostID(ctx context.Context, db DB, inputs ...*ReportsInput) ([]*Report, error) {
 	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
 		rows[i] = input.row()
 	}
-	upserted, err := upsertMany[Report](ctx, db, `"reports"`, t.columns(), rows, []string{`"teammate_id"`, `"post_id"`})
+	upserted, err := upsertMany[Report](ctx, db, `"reports"`, t.columns(), rows, []int{1, 3})
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert report: %w", err)
 	}
 	return upserted, nil
 }
 
-// UpsertWithByTeammateIDAndPostID creates a row in the "reports" table or, if a row with the
-// same "teammate_id", "post_id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t ReportsTable) UpsertWithByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, create, update *ReportsInput) (*Report, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"teammate_id"`, `"post_id"`}, in.TeammateID(teammateID).PostID(postID), update)
+// UpsertWithByTeammateIDAndPostID creates a row in the "reports" table or, if a row with
+// create's "teammate_id", "post_id" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "teammate_id", "post_id".
+func (t ReportsTable) UpsertWithByTeammateIDAndPostID(ctx context.Context, db DB, create, update *ReportsInput) (*Report, error) {
+	return t.upsert(ctx, db, []int{1, 3}, create, update)
 }
 
-// FindOrCreateByTeammateIDAndPostID returns the row in the "reports" table with the same
+// FindOrCreateByTeammateIDAndPostID returns the row in the "reports" table with create's
 // "teammate_id", "post_id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t ReportsTable) FindOrCreateByTeammateIDAndPostID(ctx context.Context, db DB, teammateID int, postID int, create *ReportsInput) (*Report, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"teammate_id"`, `"post_id"`}, in.TeammateID(teammateID).PostID(postID), t.New())
+// own values, which fires UPDATE triggers. Create must set "teammate_id", "post_id".
+func (t ReportsTable) FindOrCreateByTeammateIDAndPostID(ctx context.Context, db DB, create *ReportsInput) (*Report, error) {
+	return t.upsert(ctx, db, []int{1, 3}, create, t.New())
 }

@@ -537,9 +537,12 @@ func (CronsTable) one(rows []*Cron, err error) (*Cron, error) {
 }
 
 // upsert creates a row in the "crons" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t CronsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *CronsInput) (*Cron, error) {
-	sql, params := upsert(`"crons"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t CronsTable) upsert(ctx context.Context, db DB, key []int, create, update *CronsInput) (*Cron, error) {
+	sql, params, err := upsert(`"crons"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert cron: %w", err)
+	}
 	rows, err := query[Cron](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert cron: %w", err)
@@ -562,44 +565,6 @@ func (t CronsTable) DeleteByID(ctx context.Context, db DB, id int) (*Cron, error
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "crons" table or, if a row with the same
-// "id" exists, updates it with the created columns
-func (t CronsTable) UpsertByID(ctx context.Context, db DB, id int, input *CronsInput) (*Cron, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID, so each input
-// sets its own "id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
-func (t CronsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*CronsInput) ([]*Cron, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Cron](ctx, db, `"crons"`, t.columns(), rows, []string{`"id"`})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert cron: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "crons" table or, if a row with the
-// same "id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t CronsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *CronsInput) (*Cron, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
-}
-
-// FindOrCreateByID returns the row in the "crons" table with the same
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t CronsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *CronsInput) (*Cron, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
-}
-
 // FindByJob finds the row in the "crons" table by "job"
 func (t CronsTable) FindByJob(ctx context.Context, db DB, job string) (*Cron, error) {
 	return t.one(t.FindMany(ctx, db, t.Where().Job(job)))
@@ -615,40 +580,37 @@ func (t CronsTable) DeleteByJob(ctx context.Context, db DB, job string) (*Cron, 
 	return t.one(t.DeleteMany(ctx, db, t.Where().Job(job)))
 }
 
-// UpsertByJob creates a row in the "crons" table or, if a row with the same
-// "job" exists, updates it with the created columns
-func (t CronsTable) UpsertByJob(ctx context.Context, db DB, job string, input *CronsInput) (*Cron, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"job"`}, in.Job(job), nil)
+// UpsertByJob creates a row in the "crons" table or, if a row with the input's
+// "job" exists, updates it with the created columns. The input must set "job".
+func (t CronsTable) UpsertByJob(ctx context.Context, db DB, input *CronsInput) (*Cron, error) {
+	return t.upsert(ctx, db, []int{1}, input, nil)
 }
 
-// UpsertManyByJob upserts each input like UpsertByJob, so each input
-// sets its own "job". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
+// UpsertManyByJob upserts each input like UpsertByJob with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
 func (t CronsTable) UpsertManyByJob(ctx context.Context, db DB, inputs ...*CronsInput) ([]*Cron, error) {
 	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
 		rows[i] = input.row()
 	}
-	upserted, err := upsertMany[Cron](ctx, db, `"crons"`, t.columns(), rows, []string{`"job"`})
+	upserted, err := upsertMany[Cron](ctx, db, `"crons"`, t.columns(), rows, []int{1})
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert cron: %w", err)
 	}
 	return upserted, nil
 }
 
-// UpsertWithByJob creates a row in the "crons" table or, if a row with the
-// same "job" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t CronsTable) UpsertWithByJob(ctx context.Context, db DB, job string, create, update *CronsInput) (*Cron, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"job"`}, in.Job(job), update)
+// UpsertWithByJob creates a row in the "crons" table or, if a row with
+// create's "job" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "job".
+func (t CronsTable) UpsertWithByJob(ctx context.Context, db DB, create, update *CronsInput) (*Cron, error) {
+	return t.upsert(ctx, db, []int{1}, create, update)
 }
 
-// FindOrCreateByJob returns the row in the "crons" table with the same
+// FindOrCreateByJob returns the row in the "crons" table with create's
 // "job" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t CronsTable) FindOrCreateByJob(ctx context.Context, db DB, job string, create *CronsInput) (*Cron, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"job"`}, in.Job(job), t.New())
+// own values, which fires UPDATE triggers. Create must set "job".
+func (t CronsTable) FindOrCreateByJob(ctx context.Context, db DB, create *CronsInput) (*Cron, error) {
+	return t.upsert(ctx, db, []int{1}, create, t.New())
 }

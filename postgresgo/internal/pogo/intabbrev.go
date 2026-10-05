@@ -337,9 +337,12 @@ func (IntabbrevsTable) one(rows []*Intabbrev, err error) (*Intabbrev, error) {
 }
 
 // upsert creates a row in the "intabbrev" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t IntabbrevsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *IntabbrevsInput) (*Intabbrev, error) {
-	sql, params := upsert(`"intabbrev"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t IntabbrevsTable) upsert(ctx context.Context, db DB, key []int, create, update *IntabbrevsInput) (*Intabbrev, error) {
+	sql, params, err := upsert(`"intabbrev"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert intabbrev: %w", err)
+	}
 	rows, err := query[Intabbrev](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert intabbrev: %w", err)
@@ -360,42 +363,4 @@ func (t IntabbrevsTable) UpdateByID(ctx context.Context, db DB, id int, input *I
 // DeleteByID deletes the row in the "intabbrev" table by "id"
 func (t IntabbrevsTable) DeleteByID(ctx context.Context, db DB, id int) (*Intabbrev, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
-}
-
-// UpsertByID creates a row in the "intabbrev" table or, if a row with the same
-// "id" exists, updates it with the created columns
-func (t IntabbrevsTable) UpsertByID(ctx context.Context, db DB, id int, input *IntabbrevsInput) (*Intabbrev, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID, so each input
-// sets its own "id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
-func (t IntabbrevsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*IntabbrevsInput) ([]*Intabbrev, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Intabbrev](ctx, db, `"intabbrev"`, t.columns(), rows, []string{`"id"`})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert intabbrev: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "intabbrev" table or, if a row with the
-// same "id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t IntabbrevsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *IntabbrevsInput) (*Intabbrev, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
-}
-
-// FindOrCreateByID returns the row in the "intabbrev" table with the same
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t IntabbrevsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *IntabbrevsInput) (*Intabbrev, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
 }

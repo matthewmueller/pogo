@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -541,43 +542,45 @@ func TestUpsert(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "crons")
 	// creates
-	cron, err := pogo.Crons.UpsertByID(t.Context(), db, 1, pogo.Crons.New().Job("standup").Frequency("daily"))
+	cron, err := pogo.Crons.UpsertByJob(t.Context(), db, pogo.Crons.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
 	is.Equal(cron.Job, "standup")
-	is.Equal(db.queries, []string{`INSERT INTO "crons" ("id", "job", "frequency") VALUES ($1, $2, $3) ON CONFLICT ("id") DO UPDATE SET "id" = excluded."id", "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`})
-	// updates
-	cron, err = pogo.Crons.UpsertByID(t.Context(), db, 1, pogo.Crons.New().Job("report"))
+	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`})
+	// updates the set columns
+	updated, err := pogo.Crons.UpsertByJob(t.Context(), db, pogo.Crons.New().Job("standup").Frequency("weekly"))
 	is.NoErr(err)
-	is.Equal(cron.Job, "report")
-	is.Equal(*cron.Frequency, "daily")
+	is.Equal(updated.ID, cron.ID)
+	is.Equal(*updated.Frequency, "weekly")
 	crons, err := pogo.Crons.FindMany(t.Context(), db)
 	is.NoErr(err)
 	is.Equal(len(crons), 1)
+	// the input must set the key
+	db.queries = nil
+	_, err = pogo.Crons.UpsertByJob(t.Context(), db, pogo.Crons.New().Frequency("daily"))
+	is.Equal(err.Error(), `pogo: unable to upsert cron: missing "job"`)
+	is.Equal(len(db.queries), 0)
+	// keys the database generates can't be upserted by
+	_, ok := reflect.TypeOf(pogo.Crons).MethodByName("UpsertByID")
+	is.True(!ok)
 }
 
 func TestUpsertBy(t *testing.T) {
 	is := is.New(t)
-	db := connect(t, "crons", "variables")
-	// unique
-	input := pogo.Crons.New().Frequency("daily")
-	cron, err := pogo.Crons.UpsertByJob(t.Context(), db, "standup", input)
-	is.NoErr(err)
-	is.Equal(cron.Job, "standup")
-	cron2, err := pogo.Crons.UpsertByJob(t.Context(), db, "standup", pogo.Crons.New().Frequency("weekly"))
-	is.NoErr(err)
-	is.Equal(cron2.ID, cron.ID)
-	is.Equal(*cron2.Frequency, "weekly")
-	// the key isn't set on the caller's input
-	cron3, err := pogo.Crons.UpsertByJob(t.Context(), db, "report", input)
-	is.NoErr(err)
-	is.Equal(cron3.Job, "report")
+	db := connect(t, "variables")
 	// composite primary key
-	_, err = pogo.Variables.UpsertByNameAndKey(t.Context(), db, "app", "port", pogo.Variables.New().Value("3000").Email("a@example.com").Count(1))
+	_, err := pogo.Variables.UpsertByNameAndKey(t.Context(), db, pogo.Variables.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1))
 	is.NoErr(err)
-	variable, err := pogo.Variables.UpsertByNameAndKey(t.Context(), db, "app", "port", pogo.Variables.New().Value("4000").Email("a@example.com").Count(2))
+	variable, err := pogo.Variables.UpsertByNameAndKey(t.Context(), db, pogo.Variables.New().Name("app").Key("port").Value("4000").Email("a@example.com").Count(2))
 	is.NoErr(err)
 	is.Equal(variable.Value, "4000")
 	is.Equal(variable.Count, 2)
+	// every column of the key must be set
+	_, err = pogo.Variables.UpsertByNameAndKey(t.Context(), db, pogo.Variables.New().Name("app").Value("4000").Email("a@example.com").Count(2))
+	is.Equal(err.Error(), `pogo: unable to upsert variable: missing "key"`)
+	// unique constraint
+	variable, err = pogo.Variables.UpsertByValueAndEmail(t.Context(), db, pogo.Variables.New().Value("4000").Email("a@example.com").Name("app").Key("port").Count(3))
+	is.NoErr(err)
+	is.Equal(variable.Count, 3)
 }
 
 func TestLimit(t *testing.T) {
@@ -681,28 +684,27 @@ func TestUpsertWith(t *testing.T) {
 	created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	updated := created.Add(time.Hour)
 	// creates
-	host, err := pogo.Hosts.UpsertWithByName(ctx, db, "example.com",
-		pogo.Hosts.New().CreatedAt(created).UpdatedAt(created),
+	host, err := pogo.Hosts.UpsertWithByName(ctx, db,
+		pogo.Hosts.New().Name("example.com").CreatedAt(created).UpdatedAt(created),
 		pogo.Hosts.New().UpdatedAt(created),
 	)
 	is.NoErr(err)
 	is.True(host.CreatedAt.Equal(created))
 	// updates only updated_at
 	db.queries = nil
-	host, err = pogo.Hosts.UpsertWithByName(ctx, db, "example.com",
-		pogo.Hosts.New().CreatedAt(updated).UpdatedAt(updated),
+	host, err = pogo.Hosts.UpsertWithByName(ctx, db,
+		pogo.Hosts.New().Name("example.com").CreatedAt(updated).UpdatedAt(updated),
 		pogo.Hosts.New().UpdatedAt(updated),
 	)
 	is.NoErr(err)
 	is.True(host.CreatedAt.Equal(created))
 	is.True(host.UpdatedAt.Equal(updated))
 	is.Equal(db.queries, []string{`INSERT INTO "hosts" ("name", "created_at", "updated_at") VALUES ($1, $2, $3) ON CONFLICT ("name") DO UPDATE SET "updated_at" = $4 RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`})
-	// primary key
-	_, err = pogo.Crons.Create(ctx, db, pogo.Crons.New().ID(1).Job("standup").Frequency("daily"))
+	// the update's values can differ from the created ones
+	_, err = pogo.Crons.Create(ctx, db, pogo.Crons.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
-	cron, err := pogo.Crons.UpsertWithByID(ctx, db, 1, pogo.Crons.New().Job("report"), pogo.Crons.New().Frequency("weekly"))
+	cron, err := pogo.Crons.UpsertWithByJob(ctx, db, pogo.Crons.New().Job("standup").Frequency("monthly"), pogo.Crons.New().Frequency("weekly"))
 	is.NoErr(err)
-	is.Equal(cron.Job, "standup")
 	is.Equal(*cron.Frequency, "weekly")
 }
 
@@ -711,25 +713,25 @@ func TestFindOrCreate(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "crons", "variables")
 	// creates
-	cron, err := pogo.Crons.FindOrCreateByJob(ctx, db, "standup", pogo.Crons.New().Frequency("daily"))
+	cron, err := pogo.Crons.FindOrCreateByJob(ctx, db, pogo.Crons.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
 	is.Equal(*cron.Frequency, "daily")
 	// finds the existing row without changing it
 	db.queries = nil
-	found, err := pogo.Crons.FindOrCreateByJob(ctx, db, "standup", pogo.Crons.New().Frequency("weekly"))
+	found, err := pogo.Crons.FindOrCreateByJob(ctx, db, pogo.Crons.New().Job("standup").Frequency("weekly"))
 	is.NoErr(err)
 	is.Equal(found.ID, cron.ID)
 	is.Equal(*found.Frequency, "daily")
 	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job" RETURNING "id", "job", "frequency"`})
 	// an empty update is the same
-	found, err = pogo.Crons.UpsertWithByJob(ctx, db, "standup", pogo.Crons.New().Frequency("weekly"), pogo.Crons.New())
+	found, err = pogo.Crons.UpsertWithByJob(ctx, db, pogo.Crons.New().Job("standup").Frequency("weekly"), pogo.Crons.New())
 	is.NoErr(err)
 	is.Equal(*found.Frequency, "daily")
 	// composite primary key
-	variable, err := pogo.Variables.FindOrCreateByNameAndKey(ctx, db, "app", "port", pogo.Variables.New().Value("3000").Email("a@example.com").Count(1))
+	variable, err := pogo.Variables.FindOrCreateByNameAndKey(ctx, db, pogo.Variables.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1))
 	is.NoErr(err)
 	is.Equal(variable.Value, "3000")
-	variable, err = pogo.Variables.FindOrCreateByNameAndKey(ctx, db, "app", "port", pogo.Variables.New().Value("4000").Email("b@example.com").Count(2))
+	variable, err = pogo.Variables.FindOrCreateByNameAndKey(ctx, db, pogo.Variables.New().Name("app").Key("port").Value("4000").Email("b@example.com").Count(2))
 	is.NoErr(err)
 	is.Equal(variable.Value, "3000")
 	is.Equal(variable.Count, 1)
@@ -774,15 +776,20 @@ func TestUpsertManyAtomic(t *testing.T) {
 	is := is.New(t)
 	ctx := t.Context()
 	db := connect(t, "crons")
-	// the second input doesn't set job, which is required
-	_, err := pogo.Crons.UpsertManyByJob(ctx, db, pogo.Crons.New().Job("standup"), pogo.Crons.New().Frequency("daily"))
+	// the second input reuses the first input's id, which isn't the conflict key
+	_, err := pogo.Crons.UpsertManyByJob(ctx, db, pogo.Crons.New().Job("standup"), pogo.Crons.New().Job("report").ID(1))
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	is.True(ok)
-	is.Equal(pgErr.Code, "23502") // not_null_violation
+	is.Equal(pgErr.Code, "23505") // unique_violation
 	// the first upsert was rolled back too
 	crons, err := pogo.Crons.FindMany(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(crons), 0)
+	// inputs must set the key, which is checked before sending anything
+	db.queries, db.batches = nil, 0
+	_, err = pogo.Crons.UpsertManyByJob(ctx, db, pogo.Crons.New().Job("standup"), pogo.Crons.New().Frequency("daily"))
+	is.Equal(err.Error(), `pogo: unable to upsert cron: input 2: missing "job"`)
+	is.Equal(db.batches, 0)
 }
 
 func TestUpsertManyTransaction(t *testing.T) {

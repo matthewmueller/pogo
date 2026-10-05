@@ -770,9 +770,12 @@ func (ConvosTable) one(rows []*Convo, err error) (*Convo, error) {
 }
 
 // upsert creates a row in the "convos" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t ConvosTable) upsert(ctx context.Context, db DB, conflict []string, create, update *ConvosInput) (*Convo, error) {
-	sql, params := upsert(`"convos"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t ConvosTable) upsert(ctx context.Context, db DB, key []int, create, update *ConvosInput) (*Convo, error) {
+	sql, params, err := upsert(`"convos"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert convo: %w", err)
+	}
 	rows, err := query[Convo](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert convo: %w", err)
@@ -795,40 +798,37 @@ func (t ConvosTable) DeleteByUser(ctx context.Context, db DB, user string) (*Con
 	return t.one(t.DeleteMany(ctx, db, t.Where().User(user)))
 }
 
-// UpsertByUser creates a row in the "convos" table or, if a row with the same
-// "user" exists, updates it with the created columns
-func (t ConvosTable) UpsertByUser(ctx context.Context, db DB, user string, input *ConvosInput) (*Convo, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"user"`}, in.User(user), nil)
+// UpsertByUser creates a row in the "convos" table or, if a row with the input's
+// "user" exists, updates it with the created columns. The input must set "user".
+func (t ConvosTable) UpsertByUser(ctx context.Context, db DB, input *ConvosInput) (*Convo, error) {
+	return t.upsert(ctx, db, []int{0}, input, nil)
 }
 
-// UpsertManyByUser upserts each input like UpsertByUser, so each input
-// sets its own "user". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
+// UpsertManyByUser upserts each input like UpsertByUser with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
 func (t ConvosTable) UpsertManyByUser(ctx context.Context, db DB, inputs ...*ConvosInput) ([]*Convo, error) {
 	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
 		rows[i] = input.row()
 	}
-	upserted, err := upsertMany[Convo](ctx, db, `"convos"`, t.columns(), rows, []string{`"user"`})
+	upserted, err := upsertMany[Convo](ctx, db, `"convos"`, t.columns(), rows, []int{0})
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert convo: %w", err)
 	}
 	return upserted, nil
 }
 
-// UpsertWithByUser creates a row in the "convos" table or, if a row with the
-// same "user" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t ConvosTable) UpsertWithByUser(ctx context.Context, db DB, user string, create, update *ConvosInput) (*Convo, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"user"`}, in.User(user), update)
+// UpsertWithByUser creates a row in the "convos" table or, if a row with
+// create's "user" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "user".
+func (t ConvosTable) UpsertWithByUser(ctx context.Context, db DB, create, update *ConvosInput) (*Convo, error) {
+	return t.upsert(ctx, db, []int{0}, create, update)
 }
 
-// FindOrCreateByUser returns the row in the "convos" table with the same
+// FindOrCreateByUser returns the row in the "convos" table with create's
 // "user" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t ConvosTable) FindOrCreateByUser(ctx context.Context, db DB, user string, create *ConvosInput) (*Convo, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"user"`}, in.User(user), t.New())
+// own values, which fires UPDATE triggers. Create must set "user".
+func (t ConvosTable) FindOrCreateByUser(ctx context.Context, db DB, create *ConvosInput) (*Convo, error) {
+	return t.upsert(ctx, db, []int{0}, create, t.New())
 }

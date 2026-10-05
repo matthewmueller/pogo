@@ -1019,9 +1019,12 @@ func (TeamsTable) one(rows []*Team, err error) (*Team, error) {
 }
 
 // upsert creates a row in the "teams" table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t TeamsTable) upsert(ctx context.Context, db DB, conflict []string, create, update *TeamsInput) (*Team, error) {
-	sql, params := upsert(`"teams"`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t TeamsTable) upsert(ctx context.Context, db DB, key []int, create, update *TeamsInput) (*Team, error) {
+	sql, params, err := upsert(`"teams"`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
+	}
 	rows, err := query[Team](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
@@ -1044,44 +1047,6 @@ func (t TeamsTable) DeleteByID(ctx context.Context, db DB, id int) (*Team, error
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "teams" table or, if a row with the same
-// "id" exists, updates it with the created columns
-func (t TeamsTable) UpsertByID(ctx context.Context, db DB, id int, input *TeamsInput) (*Team, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), nil)
-}
-
-// UpsertManyByID upserts each input like UpsertByID, so each input
-// sets its own "id". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
-func (t TeamsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
-	rows := make([]*row, len(inputs))
-	for i, input := range inputs {
-		rows[i] = input.row()
-	}
-	upserted, err := upsertMany[Team](ctx, db, `"teams"`, t.columns(), rows, []string{`"id"`})
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
-	}
-	return upserted, nil
-}
-
-// UpsertWithByID creates a row in the "teams" table or, if a row with the
-// same "id" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t TeamsTable) UpsertWithByID(ctx context.Context, db DB, id int, create, update *TeamsInput) (*Team, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), update)
-}
-
-// FindOrCreateByID returns the row in the "teams" table with the same
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t TeamsTable) FindOrCreateByID(ctx context.Context, db DB, id int, create *TeamsInput) (*Team, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"id"`}, in.ID(id), t.New())
-}
-
 // FindByToken finds the row in the "teams" table by "token"
 func (t TeamsTable) FindByToken(ctx context.Context, db DB, token int) (*Team, error) {
 	return t.one(t.FindMany(ctx, db, t.Where().Token(token)))
@@ -1097,40 +1062,37 @@ func (t TeamsTable) DeleteByToken(ctx context.Context, db DB, token int) (*Team,
 	return t.one(t.DeleteMany(ctx, db, t.Where().Token(token)))
 }
 
-// UpsertByToken creates a row in the "teams" table or, if a row with the same
-// "token" exists, updates it with the created columns
-func (t TeamsTable) UpsertByToken(ctx context.Context, db DB, token int, input *TeamsInput) (*Team, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{`"token"`}, in.Token(token), nil)
+// UpsertByToken creates a row in the "teams" table or, if a row with the input's
+// "token" exists, updates it with the created columns. The input must set "token".
+func (t TeamsTable) UpsertByToken(ctx context.Context, db DB, input *TeamsInput) (*Team, error) {
+	return t.upsert(ctx, db, []int{1}, input, nil)
 }
 
-// UpsertManyByToken upserts each input like UpsertByToken, so each input
-// sets its own "token". The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
+// UpsertManyByToken upserts each input like UpsertByToken with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
 func (t TeamsTable) UpsertManyByToken(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
 	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
 		rows[i] = input.row()
 	}
-	upserted, err := upsertMany[Team](ctx, db, `"teams"`, t.columns(), rows, []string{`"token"`})
+	upserted, err := upsertMany[Team](ctx, db, `"teams"`, t.columns(), rows, []int{1})
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert team: %w", err)
 	}
 	return upserted, nil
 }
 
-// UpsertWithByToken creates a row in the "teams" table or, if a row with the
-// same "token" exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t TeamsTable) UpsertWithByToken(ctx context.Context, db DB, token int, create, update *TeamsInput) (*Team, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"token"`}, in.Token(token), update)
+// UpsertWithByToken creates a row in the "teams" table or, if a row with
+// create's "token" exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set "token".
+func (t TeamsTable) UpsertWithByToken(ctx context.Context, db DB, create, update *TeamsInput) (*Team, error) {
+	return t.upsert(ctx, db, []int{1}, create, update)
 }
 
-// FindOrCreateByToken returns the row in the "teams" table with the same
+// FindOrCreateByToken returns the row in the "teams" table with create's
 // "token" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t TeamsTable) FindOrCreateByToken(ctx context.Context, db DB, token int, create *TeamsInput) (*Team, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{`"token"`}, in.Token(token), t.New())
+// own values, which fires UPDATE triggers. Create must set "token".
+func (t TeamsTable) FindOrCreateByToken(ctx context.Context, db DB, create *TeamsInput) (*Team, error) {
+	return t.upsert(ctx, db, []int{1}, create, t.New())
 }

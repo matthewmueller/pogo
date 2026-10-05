@@ -236,9 +236,12 @@ func ({{ $.Table.Plural }}Table) one(rows []*{{ $.Table.Pascal }}, err error) (*
 }
 
 // upsert creates a row in the {{ $.Table.SQLName }} table or updates the row that conflicts
-// on the columns. A nil update updates the created columns.
-func (t {{ $.Table.Plural }}Table) upsert(ctx context.Context, db DB, conflict []string, create, update *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
-	sql, params := upsert(`{{ $.Table.SQLName }}`, t.columns(), create.row(), conflict, update.row())
+// on the key. A nil update updates the created columns.
+func (t {{ $.Table.Plural }}Table) upsert(ctx context.Context, db DB, key []int, create, update *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
+	sql, params, err := upsert(`{{ $.Table.SQLName }}`, t.columns(), create.row(), key, update.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert {{ $.Table.Camel }}: %w", err)
+	}
 	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert {{ $.Table.Camel }}: %w", err)
@@ -261,42 +264,41 @@ func (t {{ $.Table.Plural }}Table) UpdateBy{{ $key.Method }}(ctx context.Context
 func (t {{ $.Table.Plural }}Table) DeleteBy{{ $key.Method }}(ctx context.Context, db DB, {{ $key.Params }}) (*{{ $.Table.Pascal }}, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where(){{ $key.Where }}))
 }
+{{- end }}
+{{- range $key := $.Table.UpsertKeys }}
 
-// UpsertBy{{ $key.Method }} creates a row in the {{ $.Table.SQLName }} table or, if a row with the same
-// {{ $key.SQLNames }} exists, updates it with the created columns
-func (t {{ $.Table.Plural }}Table) UpsertBy{{ $key.Method }}(ctx context.Context, db DB, {{ $key.Params }}, input *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
-	in := *input
-	return t.upsert(ctx, db, []string{ {{- range $name := $key.SQLNameList }}`{{ $name }}`, {{ end -}} }, in{{ $key.Where }}, nil)
+// UpsertBy{{ $key.Method }} creates a row in the {{ $.Table.SQLName }} table or, if a row with the input's
+// {{ $key.SQLNames }} exists, updates it with the created columns. The input must set {{ $key.SQLNames }}.
+func (t {{ $.Table.Plural }}Table) UpsertBy{{ $key.Method }}(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
+	return t.upsert(ctx, db, {{ $key.Positions }}, input, nil)
 }
 
-// UpsertManyBy{{ $key.Method }} upserts each input like UpsertBy{{ $key.Method }}, so each input
-// sets its own {{ $key.SQLNames }}. The upserts are sent in one round trip and run in
-// one transaction, or in the caller's transaction if there is one.
+// UpsertManyBy{{ $key.Method }} upserts each input like UpsertBy{{ $key.Method }} with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
 func (t {{ $.Table.Plural }}Table) UpsertManyBy{{ $key.Method }}(ctx context.Context, db DB, inputs ...*{{ $.Table.Plural }}Input) ([]*{{ $.Table.Pascal }}, error) {
 	rows := make([]*row, len(inputs))
 	for i, input := range inputs {
 		rows[i] = input.row()
 	}
-	upserted, err := upsertMany[{{ $.Table.Pascal }}](ctx, db, `{{ $.Table.SQLName }}`, t.columns(), rows, []string{ {{- range $name := $key.SQLNameList }}`{{ $name }}`, {{ end -}} })
+	upserted, err := upsertMany[{{ $.Table.Pascal }}](ctx, db, `{{ $.Table.SQLName }}`, t.columns(), rows, {{ $key.Positions }})
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert {{ $.Table.Camel }}: %w", err)
 	}
 	return upserted, nil
 }
 
-// UpsertWithBy{{ $key.Method }} creates a row in the {{ $.Table.SQLName }} table or, if a row with the
-// same {{ $key.SQLNames }} exists, updates it with the update's columns. An update
-// without any columns leaves the existing row unchanged.
-func (t {{ $.Table.Plural }}Table) UpsertWithBy{{ $key.Method }}(ctx context.Context, db DB, {{ $key.Params }}, create, update *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{ {{- range $name := $key.SQLNameList }}`{{ $name }}`, {{ end -}} }, in{{ $key.Where }}, update)
+// UpsertWithBy{{ $key.Method }} creates a row in the {{ $.Table.SQLName }} table or, if a row with
+// create's {{ $key.SQLNames }} exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set {{ $key.SQLNames }}.
+func (t {{ $.Table.Plural }}Table) UpsertWithBy{{ $key.Method }}(ctx context.Context, db DB, create, update *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
+	return t.upsert(ctx, db, {{ $key.Positions }}, create, update)
 }
 
-// FindOrCreateBy{{ $key.Method }} returns the row in the {{ $.Table.SQLName }} table with the same
+// FindOrCreateBy{{ $key.Method }} returns the row in the {{ $.Table.SQLName }} table with create's
 // {{ $key.SQLNames }} or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers.
-func (t {{ $.Table.Plural }}Table) FindOrCreateBy{{ $key.Method }}(ctx context.Context, db DB, {{ $key.Params }}, create *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
-	in := *create
-	return t.upsert(ctx, db, []string{ {{- range $name := $key.SQLNameList }}`{{ $name }}`, {{ end -}} }, in{{ $key.Where }}, t.New())
+// own values, which fires UPDATE triggers. Create must set {{ $key.SQLNames }}.
+func (t {{ $.Table.Plural }}Table) FindOrCreateBy{{ $key.Method }}(ctx context.Context, db DB, create *{{ $.Table.Plural }}Input) (*{{ $.Table.Pascal }}, error) {
+	return t.upsert(ctx, db, {{ $key.Positions }}, create, t.New())
 }
 {{- end }}
