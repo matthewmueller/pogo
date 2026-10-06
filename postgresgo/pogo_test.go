@@ -983,7 +983,7 @@ func TestIncludeHasMany(t *testing.T) {
 	// included, but none
 	is.Equal(orgs[1].Projects, []*pogo.Project{})
 	// not included
-	is.Equal(orgs[0].Members, nil)
+	is.Equal(orgs[0].Members, nil) //pogo:ignore asserting it's nil
 }
 
 func TestIncludeBelongsTo(t *testing.T) {
@@ -1002,7 +1002,7 @@ func TestIncludeBelongsTo(t *testing.T) {
 	is.Equal(lanes[1].ManagerID, nil)
 	is.Equal(lanes[1].Manager, nil)
 	// not included
-	is.Equal(lanes[0].Reviewer, nil)
+	is.Equal(lanes[0].Reviewer, nil) //pogo:ignore asserting it's nil
 }
 
 func TestIncludeHasOne(t *testing.T) {
@@ -1111,7 +1111,7 @@ func TestIncludeFind(t *testing.T) {
 	org, err = pogo.Orgs.FindByID(ctx, db, 1, pogo.Orgs.Include().Projects())
 	is.NoErr(err)
 	is.Equal(len(org.Projects), 2)
-	is.Equal(org.Members, nil)
+	is.Equal(org.Members, nil) //pogo:ignore asserting it's nil
 }
 
 func TestIncludeJSON(t *testing.T) {

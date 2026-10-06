@@ -60,3 +60,18 @@ func TestGenerateRemovesStale(t *testing.T) {
 	_, err = os.Stat(filepath.Join(outdir, "teams.go"))
 	is.NoErr(err)
 }
+
+// lint reports association fields read from rows that didn't include them
+func TestLint(t *testing.T) {
+	is := is.New(t)
+	stderr := new(strings.Builder)
+	c := cli.Default()
+	c.Dir = filepath.Join("..", "lint", "testdata")
+	c.Stdout, c.Stderr = io.Discard, stderr
+	err := c.Parse(t.Context(), "lint", "./app")
+	is.True(err != nil)
+	is.Equal(err.Error(), "lint: found association fields that weren't included")
+	is.True(strings.Contains(stderr.String(), "app.go:18:22: pogo: Org.Members wasn't included, so it's nil: include it with pogo.Orgs.Include().Members()\n"))
+	// packages without problems pass
+	is.NoErr(c.Parse(t.Context(), "lint", "./model"))
+}

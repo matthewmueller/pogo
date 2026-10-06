@@ -14,11 +14,15 @@ import (
 	"github.com/livebud/cli"
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
+	"github.com/matthewmueller/pogo/internal/lint"
 	"github.com/matthewmueller/pogo/postgres"
 	"github.com/matthewmueller/pogo/postgresgo"
 	"github.com/matthewmueller/pogo/sqlite"
 	"github.com/matthewmueller/pogo/sqlitego"
 	"github.com/xo/dburl"
+	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/checker"
+	"golang.org/x/tools/go/packages"
 )
 
 func Run() int {
@@ -106,6 +110,15 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 		cmd.Flag("outdir", "output directory").String(&in.OutDir).Default("internal/pogo")
 		cmd.Run(func(ctx context.Context) error {
 			return c.Generate(ctx, in)
+		})
+	}
+
+	{ // lint [patterns...]
+		in := &Lint{}
+		cmd := cli.Command("lint", "report association fields read from rows that didn't include them")
+		cmd.Args("patterns", "package patterns (e.g. ./...)").Optional().Strings(&in.Patterns)
+		cmd.Run(func(ctx context.Context) error {
+			return c.Lint(ctx, in)
 		})
 	}
 
@@ -274,6 +287,57 @@ func removeStale(outDir string, files []*pogo.File) error {
 		}
 		if err := os.Remove(path); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+type Lint struct {
+	Patterns []string
+}
+
+// errLint is returned when lint reports problems, so the command fails
+var errLint = errors.New("lint: found association fields that weren't included")
+
+// Lint the packages like go vet, printing the problems to stderr
+func (c *CLI) Lint(ctx context.Context, in *Lint) error {
+	patterns := in.Patterns
+	if len(patterns) == 0 {
+		patterns = []string{"."}
+	}
+	dir, err := c.resolve()
+	if err != nil {
+		return err
+	}
+	pkgs, err := packages.Load(&packages.Config{
+		Context: ctx,
+		Mode:    packages.LoadAllSyntax,
+		Dir:     dir,
+		Env:     c.Env,
+		Tests:   true,
+	}, patterns...)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	packages.Visit(pkgs, nil, func(pkg *packages.Package) {
+		for _, err := range pkg.Errors {
+			errs = append(errs, err)
+		}
+	})
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	graph, err := checker.Analyze([]*analysis.Analyzer{lint.Analyzer}, pkgs, nil)
+	if err != nil {
+		return err
+	}
+	if err := graph.PrintText(c.Stderr, -1); err != nil {
+		return err
+	}
+	for _, action := range graph.Roots {
+		if len(action.Diagnostics) > 0 {
+			return errLint
 		}
 	}
 	return nil
