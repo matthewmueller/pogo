@@ -1,4 +1,5 @@
 -- enums
+create type public.TaskState as enum ('todo', 'done');
 create type public.report_status as enum ('ASKED', 'SKIP', 'COMPLETE');
 create type public.standup_teammate_status as enum ('INVITED', 'ACTIVE', 'INACTIVE');
 
@@ -132,6 +133,20 @@ create table public.intabbrev (
   n int32 not null,
   constraint intabbrev_pkey primary key(id)
 );
+
+create table public.log_notes (
+  id int32 not null default nextval('log_notes_id_seq'::regclass),
+  log_id int32 not null,
+  logged_on date not null,
+  constraint log_notes_pkey primary key(id),
+  constraint log_notes_log_id_logged_on_fkey foreign key(log_id, logged_on) references public.logs(id, logged_on) on delete no action on update no action not deferrable
+);
+
+create table public.logs (
+  id int32 not null,
+  logged_on date not null,
+  constraint logs_pkey primary key(id, logged_on)
+);
 -- unresolved: public.measurements;
 
 create table public.migrate (
@@ -233,6 +248,7 @@ create table public.standups_teammates (
   constraint standups_teammates_standup_id_fkey foreign key(standup_id) references public.standups(id) on delete no action on update no action not deferrable,
   constraint standups_teammates_teammate_id_fkey foreign key(teammate_id) references public.teammates(id) on delete no action on update no action not deferrable
 );
+-- unresolved: public.tasks;
 
 create table public.teammates (
   id int32 not null default nextval('teammates_id_seq'::regclass),

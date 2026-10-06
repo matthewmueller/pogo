@@ -10,6 +10,7 @@ import (
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/internal/golden"
 	"github.com/matthewmueller/pogo/postgres"
+	"github.com/matthewmueller/pogo/types"
 )
 
 //go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../migrate
@@ -57,4 +58,47 @@ func TestInspectCompositeForeignKey(t *testing.T) {
 	is.Equal(names(foreign.Columns), []string{"variable_name", "variable_key"})
 	is.Equal(foreign.Reference.Table.Name, "variables")
 	is.Equal(names(foreign.Reference.Columns), []string{"name", "key"})
+}
+
+func findTable(t testing.TB, catalog *pogo.Catalog, name string) *pogo.Table {
+	t.Helper()
+	for _, table := range catalog.Tables {
+		if table.Name == name {
+			return table
+		}
+	}
+	return nil
+}
+
+func TestInspectSchemas(t *testing.T) {
+	is := is.New(t)
+	url, err := getUrl()
+	is.NoErr(err)
+	catalog, err := postgres.Inspect(t.Context(), logs.Default(), url)
+	is.NoErr(err)
+	tasks := findTable(t, catalog, "tasks")
+	is.True(tasks != nil)
+	// a mixed-case enum resolves, although format_type quotes its name
+	state := tasks.Columns[1].Type.(*types.Ref)
+	is.True(state.Resolved())
+	is.Equal(state.Type().(*types.Enum).Name, "TaskState")
+	// an enum outside the search path keeps its real schema
+	is.Equal(tasks.Columns[2].Type.String(), "hidden.color")
+	// the foreign key to a table outside the search path is skipped
+	is.Equal(len(tasks.ForeignKeys), 0)
+}
+
+func TestInspectPartitions(t *testing.T) {
+	is := is.New(t)
+	url, err := getUrl()
+	is.NoErr(err)
+	catalog, err := postgres.Inspect(t.Context(), logs.Default(), url)
+	is.NoErr(err)
+	// partitions are part of their partitioned table
+	is.True(findTable(t, catalog, "logs") != nil)
+	is.Equal(findTable(t, catalog, "logs_2026"), nil)
+	// the constraints that Postgres clones onto partitions are skipped
+	notes := findTable(t, catalog, "log_notes")
+	is.Equal(len(notes.ForeignKeys), 1)
+	is.Equal(notes.ForeignKeys[0].Reference.Table.Name, "logs")
 }

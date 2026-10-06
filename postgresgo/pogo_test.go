@@ -889,3 +889,17 @@ func TestEnumArrays(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(len(history.Statuses), 2)
 }
+
+// mixed-case enums need their names quoted in casts
+func TestMixedCaseEnum(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "tasks")
+	task, err := pogo.Tasks.Create(ctx, db, pogo.Tasks.New().State(pogo.TaskStateDone).Color("red"))
+	is.NoErr(err)
+	is.Equal(task.State, pogo.TaskStateDone)
+	is.Equal(*task.Color, "red")
+	tasks, err := pogo.Tasks.FindMany(ctx, db, pogo.Tasks.Where().StateIn(pogo.TaskStateDone, pogo.TaskStateTodo))
+	is.NoErr(err)
+	is.Equal(len(tasks), 1)
+}

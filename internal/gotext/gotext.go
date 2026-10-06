@@ -48,6 +48,13 @@ func (t *Templates) Add(file *File) {
 // Generate the files in parallel. Go files are formatted and an error is
 // returned if a top-level identifier is declared more than once in a package.
 func (t *Templates) Generate() ([]*pogo.File, error) {
+	paths := make(map[string]bool, len(t.files))
+	for _, f := range t.files {
+		if paths[f.Path] {
+			return nil, fmt.Errorf("pogo: %s is generated more than once", f.Path)
+		}
+		paths[f.Path] = true
+	}
 	files := make([]*pogo.File, len(t.files))
 	decls := make([][]string, len(t.files))
 	eg := new(errgroup.Group)

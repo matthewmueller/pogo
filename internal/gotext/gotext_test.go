@@ -64,3 +64,12 @@ func TestGenerateMethodConflict(t *testing.T) {
 	is.Equal(err.Error(), "pogo: A.In is declared in both a.go and b.go")
 	is.Equal(len(files), 0)
 }
+
+func TestGenerateDuplicatePath(t *testing.T) {
+	is := is.New(t)
+	templates := parse(t)
+	templates.Add(&gotext.File{Path: "pogo.go", Template: "type.gotext", Data: map[string]string{"Package": "pogo", "Name": "A"}})
+	templates.Add(&gotext.File{Path: "pogo.go", Template: "type.gotext", Data: map[string]string{"Package": "pogo", "Name": "B"}})
+	_, err := templates.Generate()
+	is.Equal(err.Error(), "pogo: pogo.go is generated more than once")
+}

@@ -263,6 +263,26 @@ func (l limit[T]) clause(T) *clause {
 	return &clause{kind: l.kind, params: []any{l.n}}
 }
 
+// TaskState is the "TaskState" enum type
+type TaskState string
+
+const (
+	// TaskStateTodo is the 'todo' TaskState
+	TaskStateTodo = TaskState("todo")
+	// TaskStateDone is the 'done' TaskState
+	TaskStateDone = TaskState("done")
+)
+
+// Value satisfies the sql/driver.Valuer interface for TaskState
+func (e TaskState) Value() (driver.Value, error) {
+	return string(e), nil
+}
+
+// EncodeBinary satisfies the pgtype.EncodeBinary interface for TaskState
+func (e TaskState) EncodeBinary(_ *pgtype.Map, b []byte) ([]byte, error) {
+	return append(b, []byte(e)...), nil
+}
+
 // ReportStatus is the "report_status" enum type
 type ReportStatus string
 

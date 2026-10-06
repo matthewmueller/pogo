@@ -184,6 +184,7 @@ func (c *Inspector) inspectTables(ctx context.Context, log *slog.Logger) (tables
 		JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = ANY (current_schemas(false))
 			AND c.relkind IN ('r','p')   -- ordinary + partitioned tables
+			AND NOT c.relispartition     -- partitions are part of their partitioned table
 			AND pg_table_is_visible(c.oid)
 		ORDER BY c.relname;
 	`
@@ -219,8 +220,15 @@ func (c *Inspector) inspectColumns(ctx context.Context, log *slog.Logger, table 
 			col_description($1::oid, a.attnum)   AS comment,
 			pg_get_expr(ad.adbin, ad.adrelid)    AS default_value,
 			a.attidentity                        AS identity,
-			a.attgenerated                       AS generated
+			a.attgenerated                       AS generated,
+			bn.nspname                           AS type_schema,
+			bt.typname                           AS type_name,
+			t.typcategory = 'A'                  AS is_array
 		FROM pg_attribute a
+		JOIN pg_type t ON t.oid = a.atttypid
+		-- the element type of arrays
+		JOIN pg_type bt ON bt.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
+		JOIN pg_namespace bn ON bn.oid = bt.typnamespace
 		LEFT JOIN pg_attrdef ad
 			ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
 		WHERE a.attrelid = $1::oid
@@ -237,7 +245,8 @@ func (c *Inspector) inspectColumns(ctx context.Context, log *slog.Logger, table 
 	// Scan over each row to create enums
 	for rows.Next() {
 		var column pogo.Column
-		var columnType string
+		var columnType, typeSchema, typeName string
+		var isArray bool
 		if err := rows.Scan(
 			&column.Order,
 			&column.Name,
@@ -247,11 +256,14 @@ func (c *Inspector) inspectColumns(ctx context.Context, log *slog.Logger, table 
 			&column.Default,
 			&column.Identity,
 			&column.Generated,
+			&typeSchema,
+			&typeName,
+			&isArray,
 		); err != nil {
 			return nil, err
 		}
 
-		column.Type, err = Convert(c.reg, table.Schema, columnType)
+		column.Type, err = c.convert(columnType, typeSchema, typeName, isArray)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert type for column %q.%q: %w", table.Name, column.Name, err)
 		}
@@ -391,6 +403,7 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 		JOIN pg_attribute rca ON rca.attrelid = rc.oid AND rca.attnum = k.ref_attnum
 		WHERE con.contype = 'f'
 			AND con.conrelid = $1::oid
+			AND con.conparentid = 0 -- skip the constraints cloned onto partitions
 		GROUP BY con.conname, rc.oid, con.confupdtype, con.confdeltype, con.condeferrable, con.condeferred
 		ORDER BY con.conname;
 	`
@@ -435,10 +448,12 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 			}
 		}
 
-		// Lookup the reference table by OID
+		// Lookup the reference table by OID. Tables outside the search path aren't
+		// inspected, so their foreign keys are skipped.
 		referenceTable, ok := tableMap[referenceOid]
 		if !ok {
-			return nil, fmt.Errorf("reference table for %q not found", foreign.Name)
+			log.Warn("postgres: skipping foreign key to a table outside the search path", "table", table.Name, "foreign_key", foreign.Name)
+			continue
 		}
 		foreign.Reference = &pogo.ForeignReference{
 			Table: referenceTable,
@@ -803,11 +818,18 @@ func (c *Inspector) inspectComposites(ctx context.Context, log *slog.Logger) (co
 			n.nspname AS schema_name,
 			t.typname AS composite_name,
 			a.attname AS field_name,
-			format_type(a.atttypid, a.atttypmod) AS field_type
+			format_type(a.atttypid, a.atttypmod) AS field_type,
+			fn.nspname AS type_schema,
+			ft.typname AS type_name,
+			fa.typcategory = 'A' AS is_array
 		FROM pg_type t
 		JOIN pg_namespace n ON n.oid = t.typnamespace
 		JOIN pg_class c ON c.oid = t.typrelid
 		JOIN pg_attribute a ON a.attrelid = c.oid
+		JOIN pg_type fa ON fa.oid = a.atttypid
+		-- the element type of arrays
+		JOIN pg_type ft ON ft.oid = CASE WHEN fa.typcategory = 'A' THEN fa.typelem ELSE fa.oid END
+		JOIN pg_namespace fn ON fn.oid = ft.typnamespace
 		WHERE t.typtype = 'c'
 			AND c.relkind = 'c'
 			AND a.attnum > 0
@@ -825,8 +847,9 @@ func (c *Inspector) inspectComposites(ctx context.Context, log *slog.Logger) (co
 	compositeMap := make(map[string]*types.Struct)
 
 	for rows.Next() {
-		var compSchema, compName, fieldName, fieldType string
-		if err := rows.Scan(&compSchema, &compName, &fieldName, &fieldType); err != nil {
+		var compSchema, compName, fieldName, fieldType, typeSchema, typeName string
+		var isArray bool
+		if err := rows.Scan(&compSchema, &compName, &fieldName, &fieldType, &typeSchema, &typeName, &isArray); err != nil {
 			return nil, err
 		}
 
@@ -840,7 +863,7 @@ func (c *Inspector) inspectComposites(ctx context.Context, log *slog.Logger) (co
 			compositeMap[fullName] = composite
 		}
 
-		schemaType, err := Convert(c.reg, composite.Schema, fieldType)
+		schemaType, err := c.convert(fieldType, typeSchema, typeName, isArray)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert type for composite %q field %q: %w", fullName, fieldName, err)
 		}
@@ -873,6 +896,9 @@ func (c *Inspector) inspectDomains(ctx context.Context, log *slog.Logger) (domai
 			n.nspname AS schema_name,
 			d.typname AS domain_name,
 			format_type(d.typbasetype, d.typtypmod) AS base_type,
+			bn.nspname AS type_schema,
+			bt.typname AS type_name,
+			t.typcategory = 'A' AS is_array,
 			d.typnotnull AS not_null,
 			d.typdefault AS default,
 			(
@@ -883,6 +909,10 @@ func (c *Inspector) inspectDomains(ctx context.Context, log *slog.Logger) (domai
 			obj_description(d.oid, 'pg_type') AS comment
 		FROM pg_type d
 		JOIN pg_namespace n ON n.oid = d.typnamespace
+		JOIN pg_type t ON t.oid = d.typbasetype
+		-- the element type of arrays
+		JOIN pg_type bt ON bt.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
+		JOIN pg_namespace bn ON bn.oid = bt.typnamespace
 		WHERE d.typtype = 'd'
 			AND n.nspname = ANY (current_schemas(false))
 		ORDER BY d.typname;
@@ -896,13 +926,17 @@ func (c *Inspector) inspectDomains(ctx context.Context, log *slog.Logger) (domai
 
 	for rows.Next() {
 		var domain pogo.Domain
-		var domainType string
+		var domainType, typeSchema, typeName string
+		var isArray bool
 		var checks []string
 		if err := rows.Scan(
 			&domain.OID,
 			&domain.Schema,
 			&domain.Name,
 			&domainType,
+			&typeSchema,
+			&typeName,
+			&isArray,
 			&domain.NotNull,
 			&domain.Default,
 			&checks,
@@ -910,7 +944,7 @@ func (c *Inspector) inspectDomains(ctx context.Context, log *slog.Logger) (domai
 		); err != nil {
 			return nil, err
 		}
-		domain.Type, err = Convert(c.reg, domain.Schema, domainType)
+		domain.Type, err = c.convert(domainType, typeSchema, typeName, isArray)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert base type for domain %q: %w", domain.Name, err)
 		}
@@ -929,4 +963,18 @@ func (c *Inspector) inspectDomains(ctx context.Context, log *slog.Logger) (domai
 		return nil, err
 	}
 	return domains, nil
+}
+
+// convert a column, field or domain type. format_type qualifies and quotes the
+// names of user-defined types depending on the search path, so those are
+// converted from their schema and name. Built-in types keep format_type, which
+// includes their modifiers (e.g. character varying(255)).
+func (c *Inspector) convert(formatted, typeSchema, typeName string, isArray bool) (types.Type, error) {
+	if typeSchema == "pg_catalog" {
+		return Convert(c.reg, typeSchema, formatted)
+	}
+	if isArray {
+		typeName += "[]"
+	}
+	return Convert(c.reg, typeSchema, typeName)
 }
