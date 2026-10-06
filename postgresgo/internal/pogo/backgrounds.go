@@ -99,47 +99,34 @@ func (t BackgroundsTable) FindMany(ctx context.Context, db DB, conds ...Backgrou
 }
 
 // UpdateMany sets the input's columns in the rows of the `backgrounds` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t BackgroundsTable) UpdateMany(ctx context.Context, db DB, input *BackgroundsInput, conds ...BackgroundsCondition) ([]*Background, error) {
-	sql, params, err := update(`"backgrounds"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [BackgroundsTable.UpdateAll] to update every row.
+func (t BackgroundsTable) UpdateMany(ctx context.Context, db DB, input *BackgroundsInput, where *BackgroundsWhere) ([]*Background, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update background: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
-	}
-	sql += where + ` RETURNING "id", "background_id"`
-	rows, err := query[Background](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `backgrounds` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t BackgroundsTable) DeleteMany(ctx context.Context, db DB, conds ...BackgroundsCondition) ([]*Background, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
+// UpdateAll sets the input's columns in every row of the `backgrounds` table and
+// returns the updated rows
+func (t BackgroundsTable) UpdateAll(ctx context.Context, db DB, input *BackgroundsInput) ([]*Background, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `backgrounds` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [BackgroundsTable.DeleteAll] to
+// delete every row.
+func (t BackgroundsTable) DeleteMany(ctx context.Context, db DB, where *BackgroundsWhere) ([]*Background, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete background: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
-	}
-	sql := `DELETE FROM "backgrounds"` + where + ` RETURNING "id", "background_id"`
-	rows, err := query[Background](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `backgrounds` table and return the deleted rows
+func (t BackgroundsTable) DeleteAll(ctx context.Context, db DB) ([]*Background, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `backgrounds` table by `id`. Conditions
@@ -247,6 +234,38 @@ func (BackgroundsTable) one(rows []*Background, err error) (*Background, error) 
 		return nil, fmt.Errorf("pogo: background %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t BackgroundsTable) update(ctx context.Context, db DB, input *BackgroundsInput, where *BackgroundsWhere) ([]*Background, error) {
+	sql, params, err := update(`"backgrounds"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
+	}
+	rows, err := query[Background](ctx, db, sql+clauses.where+` RETURNING "id", "background_id"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update background: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t BackgroundsTable) delete(ctx context.Context, db DB, where *BackgroundsWhere) ([]*Background, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
+	}
+	rows, err := query[Background](ctx, db, `DELETE FROM "backgrounds"`+clauses.where+` RETURNING "id", "background_id"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete background: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `backgrounds` table or updates the row that conflicts

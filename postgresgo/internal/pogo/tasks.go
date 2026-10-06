@@ -101,47 +101,34 @@ func (t TasksTable) FindMany(ctx context.Context, db DB, conds ...TasksCondition
 }
 
 // UpdateMany sets the input's columns in the rows of the `tasks` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t TasksTable) UpdateMany(ctx context.Context, db DB, input *TasksInput, conds ...TasksCondition) ([]*Task, error) {
-	sql, params, err := update(`"tasks"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update task: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [TasksTable.UpdateAll] to update every row.
+func (t TasksTable) UpdateMany(ctx context.Context, db DB, input *TasksInput, where *TasksWhere) ([]*Task, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update task: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update task: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update task: %w", err)
-	}
-	sql += where + ` RETURNING "id", "state", "color"::text, "owner_id"`
-	rows, err := query[Task](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update task: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `tasks` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t TasksTable) DeleteMany(ctx context.Context, db DB, conds ...TasksCondition) ([]*Task, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete task: %w", err)
+// UpdateAll sets the input's columns in every row of the `tasks` table and
+// returns the updated rows
+func (t TasksTable) UpdateAll(ctx context.Context, db DB, input *TasksInput) ([]*Task, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `tasks` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [TasksTable.DeleteAll] to
+// delete every row.
+func (t TasksTable) DeleteMany(ctx context.Context, db DB, where *TasksWhere) ([]*Task, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete task: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete task: %w", err)
-	}
-	sql := `DELETE FROM "tasks"` + where + ` RETURNING "id", "state", "color"::text, "owner_id"`
-	rows, err := query[Task](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete task: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `tasks` table and return the deleted rows
+func (t TasksTable) DeleteAll(ctx context.Context, db DB) ([]*Task, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `tasks` table by `id`. Conditions
@@ -195,6 +182,38 @@ func (TasksTable) one(rows []*Task, err error) (*Task, error) {
 		return nil, fmt.Errorf("pogo: task %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t TasksTable) update(ctx context.Context, db DB, input *TasksInput, where *TasksWhere) ([]*Task, error) {
+	sql, params, err := update(`"tasks"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update task: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update task: %w", err)
+	}
+	rows, err := query[Task](ctx, db, sql+clauses.where+` RETURNING "id", "state", "color"::text, "owner_id"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update task: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t TasksTable) delete(ctx context.Context, db DB, where *TasksWhere) ([]*Task, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete task: %w", err)
+	}
+	rows, err := query[Task](ctx, db, `DELETE FROM "tasks"`+clauses.where+` RETURNING "id", "state", "color"::text, "owner_id"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete task: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `tasks` table or updates the row that conflicts

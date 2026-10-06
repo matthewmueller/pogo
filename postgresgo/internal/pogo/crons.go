@@ -100,47 +100,34 @@ func (t CronsTable) FindMany(ctx context.Context, db DB, conds ...CronsCondition
 }
 
 // UpdateMany sets the input's columns in the rows of the `crons` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t CronsTable) UpdateMany(ctx context.Context, db DB, input *CronsInput, conds ...CronsCondition) ([]*Cron, error) {
-	sql, params, err := update(`"crons"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [CronsTable.UpdateAll] to update every row.
+func (t CronsTable) UpdateMany(ctx context.Context, db DB, input *CronsInput, where *CronsWhere) ([]*Cron, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update cron: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
-	}
-	sql += where + ` RETURNING "id", "job", "frequency"`
-	rows, err := query[Cron](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `crons` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t CronsTable) DeleteMany(ctx context.Context, db DB, conds ...CronsCondition) ([]*Cron, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
+// UpdateAll sets the input's columns in every row of the `crons` table and
+// returns the updated rows
+func (t CronsTable) UpdateAll(ctx context.Context, db DB, input *CronsInput) ([]*Cron, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `crons` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [CronsTable.DeleteAll] to
+// delete every row.
+func (t CronsTable) DeleteMany(ctx context.Context, db DB, where *CronsWhere) ([]*Cron, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete cron: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
-	}
-	sql := `DELETE FROM "crons"` + where + ` RETURNING "id", "job", "frequency"`
-	rows, err := query[Cron](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `crons` table and return the deleted rows
+func (t CronsTable) DeleteAll(ctx context.Context, db DB) ([]*Cron, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `crons` table by `id`. Conditions
@@ -249,6 +236,38 @@ func (CronsTable) one(rows []*Cron, err error) (*Cron, error) {
 		return nil, fmt.Errorf("pogo: cron %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t CronsTable) update(ctx context.Context, db DB, input *CronsInput, where *CronsWhere) ([]*Cron, error) {
+	sql, params, err := update(`"crons"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
+	}
+	rows, err := query[Cron](ctx, db, sql+clauses.where+` RETURNING "id", "job", "frequency"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update cron: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t CronsTable) delete(ctx context.Context, db DB, where *CronsWhere) ([]*Cron, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
+	}
+	rows, err := query[Cron](ctx, db, `DELETE FROM "crons"`+clauses.where+` RETURNING "id", "job", "frequency"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete cron: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `crons` table or updates the row that conflicts

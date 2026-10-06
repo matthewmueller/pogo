@@ -100,47 +100,34 @@ func (t ReportHistoriesTable) FindMany(ctx context.Context, db DB, conds ...Repo
 }
 
 // UpdateMany sets the input's columns in the rows of the `report_histories` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t ReportHistoriesTable) UpdateMany(ctx context.Context, db DB, input *ReportHistoriesInput, conds ...ReportHistoriesCondition) ([]*ReportHistory, error) {
-	sql, params, err := update(`"report_histories"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update reportHistory: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [ReportHistoriesTable.UpdateAll] to update every row.
+func (t ReportHistoriesTable) UpdateMany(ctx context.Context, db DB, input *ReportHistoriesInput, where *ReportHistoriesWhere) ([]*ReportHistory, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update reportHistory: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update reportHistory: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update reportHistory: %w", err)
-	}
-	sql += where + ` RETURNING "id", "statuses"::text[], "previous"::text[]`
-	rows, err := query[ReportHistory](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update reportHistory: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `report_histories` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t ReportHistoriesTable) DeleteMany(ctx context.Context, db DB, conds ...ReportHistoriesCondition) ([]*ReportHistory, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete reportHistory: %w", err)
+// UpdateAll sets the input's columns in every row of the `report_histories` table and
+// returns the updated rows
+func (t ReportHistoriesTable) UpdateAll(ctx context.Context, db DB, input *ReportHistoriesInput) ([]*ReportHistory, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `report_histories` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [ReportHistoriesTable.DeleteAll] to
+// delete every row.
+func (t ReportHistoriesTable) DeleteMany(ctx context.Context, db DB, where *ReportHistoriesWhere) ([]*ReportHistory, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete reportHistory: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete reportHistory: %w", err)
-	}
-	sql := `DELETE FROM "report_histories"` + where + ` RETURNING "id", "statuses"::text[], "previous"::text[]`
-	rows, err := query[ReportHistory](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete reportHistory: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `report_histories` table and return the deleted rows
+func (t ReportHistoriesTable) DeleteAll(ctx context.Context, db DB) ([]*ReportHistory, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `report_histories` table by `id`. Conditions
@@ -193,6 +180,38 @@ func (ReportHistoriesTable) one(rows []*ReportHistory, err error) (*ReportHistor
 		return nil, fmt.Errorf("pogo: reportHistory %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t ReportHistoriesTable) update(ctx context.Context, db DB, input *ReportHistoriesInput, where *ReportHistoriesWhere) ([]*ReportHistory, error) {
+	sql, params, err := update(`"report_histories"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update reportHistory: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update reportHistory: %w", err)
+	}
+	rows, err := query[ReportHistory](ctx, db, sql+clauses.where+` RETURNING "id", "statuses"::text[], "previous"::text[]`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update reportHistory: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t ReportHistoriesTable) delete(ctx context.Context, db DB, where *ReportHistoriesWhere) ([]*ReportHistory, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete reportHistory: %w", err)
+	}
+	rows, err := query[ReportHistory](ctx, db, `DELETE FROM "report_histories"`+clauses.where+` RETURNING "id", "statuses"::text[], "previous"::text[]`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete reportHistory: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `report_histories` table or updates the row that conflicts

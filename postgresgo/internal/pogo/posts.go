@@ -114,47 +114,34 @@ func (t PostsTable) FindMany(ctx context.Context, db DB, conds ...PostsCondition
 }
 
 // UpdateMany sets the input's columns in the rows of the `posts` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t PostsTable) UpdateMany(ctx context.Context, db DB, input *PostsInput, conds ...PostsCondition) ([]*Post, error) {
-	sql, params, err := update(`"posts"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [PostsTable.UpdateAll] to update every row.
+func (t PostsTable) UpdateMany(ctx context.Context, db DB, input *PostsInput, where *PostsWhere) ([]*Post, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update post: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
-	}
-	sql += where + ` RETURNING "id", "standup_id", "created_at"`
-	rows, err := query[Post](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `posts` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t PostsTable) DeleteMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+// UpdateAll sets the input's columns in every row of the `posts` table and
+// returns the updated rows
+func (t PostsTable) UpdateAll(ctx context.Context, db DB, input *PostsInput) ([]*Post, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `posts` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [PostsTable.DeleteAll] to
+// delete every row.
+func (t PostsTable) DeleteMany(ctx context.Context, db DB, where *PostsWhere) ([]*Post, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete post: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
-	}
-	sql := `DELETE FROM "posts"` + where + ` RETURNING "id", "standup_id", "created_at"`
-	rows, err := query[Post](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `posts` table and return the deleted rows
+func (t PostsTable) DeleteAll(ctx context.Context, db DB) ([]*Post, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `posts` table by `id`. Conditions
@@ -213,6 +200,38 @@ func (PostsTable) one(rows []*Post, err error) (*Post, error) {
 		return nil, fmt.Errorf("pogo: post %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t PostsTable) update(ctx context.Context, db DB, input *PostsInput, where *PostsWhere) ([]*Post, error) {
+	sql, params, err := update(`"posts"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	rows, err := query[Post](ctx, db, sql+clauses.where+` RETURNING "id", "standup_id", "created_at"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update post: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t PostsTable) delete(ctx context.Context, db DB, where *PostsWhere) ([]*Post, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+	}
+	rows, err := query[Post](ctx, db, `DELETE FROM "posts"`+clauses.where+` RETURNING "id", "standup_id", "created_at"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete post: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `posts` table or updates the row that conflicts

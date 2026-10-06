@@ -11,13 +11,13 @@
 //
 // # Conditions
 //
-// Find, FindMany, UpdateMany and DeleteMany take conditions made by the
-// table's Where, Order, Limit, Offset and Include methods. Where filters
-// rows by their columns or related rows, and its filters are combined with
-// AND. Order sorts rows, and Limit and Offset page through them. Conditions
-// are typed for their table, so another table's conditions don't compile.
-// UpdateMany and DeleteMany only take Where conditions and change every row
-// without them.
+// Find and FindMany take conditions made by the table's Where, Order, Limit,
+// Offset and Include methods. Where filters rows by their columns or
+// related rows, and its filters are combined with AND. Order sorts rows, and
+// Limit and Offset page through them. Conditions are typed for their table, so
+// another table's conditions don't compile. UpdateMany and DeleteMany take a
+// filter made by Where, which needs a condition. UpdateAll and DeleteAll
+// change every row.
 //
 // # Includes
 //
@@ -78,7 +78,6 @@ type clauses struct {
 	limit     string // LIMIT and OFFSET, or a WHERE on the row numbers with a partition
 	partition string // column whose rows are numbered, so the limit applies to each value
 	params    []any
-	include   bool // FindMany runs the includes after the query
 }
 
 // find is the SELECT of the columns from the table. With a partition, the rows
@@ -89,18 +88,6 @@ func (c *clauses) find(table, columns string) string {
 		return "SELECT " + columns + " FROM " + table + c.where + c.order + c.limit
 	}
 	return "SELECT " + columns + " FROM (SELECT *, row_number() OVER (PARTITION BY " + c.partition + c.order + `) AS "_pogo_row" FROM ` + table + c.where + `) AS "_pogo_rows"` + c.limit + c.order
-}
-
-// filter is the WHERE clause for an UPDATE or DELETE, which don't support
-// ORDER BY, LIMIT, OFFSET or includes
-func (c *clauses) filter() (string, error) {
-	if c.order != "" || c.limit != "" {
-		return "", errors.New("ORDER BY, LIMIT and OFFSET aren't supported")
-	}
-	if c.include {
-		return "", errors.New("includes aren't supported")
-	}
-	return c.where, nil
 }
 
 // conditions turns the table's conditions into clauses, numbering their params
@@ -137,7 +124,7 @@ func conditions[T any](table T, start int, conds ...condition[T]) (*clauses, err
 		case "PARTITION BY":
 			partition = part
 		case "INCLUDE":
-			c.include = true
+			// FindMany runs the includes after the query
 		default:
 			return nil, fmt.Errorf("unknown condition type %q", part.kind)
 		}

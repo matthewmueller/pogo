@@ -99,47 +99,34 @@ func (t WdTopicsTable) FindMany(ctx context.Context, db DB, conds ...WdTopicsCon
 }
 
 // UpdateMany sets the input's columns in the rows of the `wd_topics` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t WdTopicsTable) UpdateMany(ctx context.Context, db DB, input *WdTopicsInput, conds ...WdTopicsCondition) ([]*WdTopic, error) {
-	sql, params, err := update(`"wd_topics"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [WdTopicsTable.UpdateAll] to update every row.
+func (t WdTopicsTable) UpdateMany(ctx context.Context, db DB, input *WdTopicsInput, where *WdTopicsWhere) ([]*WdTopic, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
-	}
-	sql += where + ` RETURNING "id", "aliases"`
-	rows, err := query[WdTopic](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `wd_topics` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t WdTopicsTable) DeleteMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+// UpdateAll sets the input's columns in every row of the `wd_topics` table and
+// returns the updated rows
+func (t WdTopicsTable) UpdateAll(ctx context.Context, db DB, input *WdTopicsInput) ([]*WdTopic, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `wd_topics` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [WdTopicsTable.DeleteAll] to
+// delete every row.
+func (t WdTopicsTable) DeleteMany(ctx context.Context, db DB, where *WdTopicsWhere) ([]*WdTopic, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
-	}
-	sql := `DELETE FROM "wd_topics"` + where + ` RETURNING "id", "aliases"`
-	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `wd_topics` table and return the deleted rows
+func (t WdTopicsTable) DeleteAll(ctx context.Context, db DB) ([]*WdTopic, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `wd_topics` table by `id`. Conditions
@@ -226,6 +213,38 @@ func (WdTopicsTable) one(rows []*WdTopic, err error) (*WdTopic, error) {
 		return nil, fmt.Errorf("pogo: wdTopic %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t WdTopicsTable) update(ctx context.Context, db DB, input *WdTopicsInput, where *WdTopicsWhere) ([]*WdTopic, error) {
+	sql, params, err := update(`"wd_topics"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	rows, err := query[WdTopic](ctx, db, sql+clauses.where+` RETURNING "id", "aliases"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update wdTopic: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t WdTopicsTable) delete(ctx context.Context, db DB, where *WdTopicsWhere) ([]*WdTopic, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+	}
+	rows, err := query[WdTopic](ctx, db, `DELETE FROM "wd_topics"`+clauses.where+` RETURNING "id", "aliases"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete wdTopic: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `wd_topics` table or updates the row that conflicts

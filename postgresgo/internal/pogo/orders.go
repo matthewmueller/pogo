@@ -99,47 +99,34 @@ func (t OrdersTable) FindMany(ctx context.Context, db DB, conds ...OrdersConditi
 }
 
 // UpdateMany sets the input's columns in the rows of the `orders` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t OrdersTable) UpdateMany(ctx context.Context, db DB, input *OrdersInput, conds ...OrdersCondition) ([]*Order, error) {
-	sql, params, err := update(`"orders"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [OrdersTable.UpdateAll] to update every row.
+func (t OrdersTable) UpdateMany(ctx context.Context, db DB, input *OrdersInput, where *OrdersWhere) ([]*Order, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update order: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
-	}
-	sql += where + ` RETURNING "id", "n"`
-	rows, err := query[Order](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `orders` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t OrdersTable) DeleteMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+// UpdateAll sets the input's columns in every row of the `orders` table and
+// returns the updated rows
+func (t OrdersTable) UpdateAll(ctx context.Context, db DB, input *OrdersInput) ([]*Order, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `orders` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [OrdersTable.DeleteAll] to
+// delete every row.
+func (t OrdersTable) DeleteMany(ctx context.Context, db DB, where *OrdersWhere) ([]*Order, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete order: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
-	}
-	sql := `DELETE FROM "orders"` + where + ` RETURNING "id", "n"`
-	rows, err := query[Order](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `orders` table and return the deleted rows
+func (t OrdersTable) DeleteAll(ctx context.Context, db DB) ([]*Order, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `orders` table by `id`. Conditions
@@ -191,6 +178,38 @@ func (OrdersTable) one(rows []*Order, err error) (*Order, error) {
 		return nil, fmt.Errorf("pogo: order %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t OrdersTable) update(ctx context.Context, db DB, input *OrdersInput, where *OrdersWhere) ([]*Order, error) {
+	sql, params, err := update(`"orders"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	rows, err := query[Order](ctx, db, sql+clauses.where+` RETURNING "id", "n"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update order: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t OrdersTable) delete(ctx context.Context, db DB, where *OrdersWhere) ([]*Order, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+	}
+	rows, err := query[Order](ctx, db, `DELETE FROM "orders"`+clauses.where+` RETURNING "id", "n"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete order: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `orders` table or updates the row that conflicts

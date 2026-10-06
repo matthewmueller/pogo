@@ -110,47 +110,34 @@ func (t ProfilesTable) FindMany(ctx context.Context, db DB, conds ...ProfilesCon
 }
 
 // UpdateMany sets the input's columns in the rows of the `profiles` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t ProfilesTable) UpdateMany(ctx context.Context, db DB, input *ProfilesInput, conds ...ProfilesCondition) ([]*Profile, error) {
-	sql, params, err := update(`"profiles"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update profile: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [ProfilesTable.UpdateAll] to update every row.
+func (t ProfilesTable) UpdateMany(ctx context.Context, db DB, input *ProfilesInput, where *ProfilesWhere) ([]*Profile, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update profile: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update profile: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update profile: %w", err)
-	}
-	sql += where + ` RETURNING "id", "member_id", "bio"`
-	rows, err := query[Profile](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update profile: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `profiles` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t ProfilesTable) DeleteMany(ctx context.Context, db DB, conds ...ProfilesCondition) ([]*Profile, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete profile: %w", err)
+// UpdateAll sets the input's columns in every row of the `profiles` table and
+// returns the updated rows
+func (t ProfilesTable) UpdateAll(ctx context.Context, db DB, input *ProfilesInput) ([]*Profile, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `profiles` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [ProfilesTable.DeleteAll] to
+// delete every row.
+func (t ProfilesTable) DeleteMany(ctx context.Context, db DB, where *ProfilesWhere) ([]*Profile, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete profile: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete profile: %w", err)
-	}
-	sql := `DELETE FROM "profiles"` + where + ` RETURNING "id", "member_id", "bio"`
-	rows, err := query[Profile](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete profile: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `profiles` table and return the deleted rows
+func (t ProfilesTable) DeleteAll(ctx context.Context, db DB) ([]*Profile, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `profiles` table by `id`. Conditions
@@ -265,6 +252,38 @@ func (ProfilesTable) one(rows []*Profile, err error) (*Profile, error) {
 		return nil, fmt.Errorf("pogo: profile %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t ProfilesTable) update(ctx context.Context, db DB, input *ProfilesInput, where *ProfilesWhere) ([]*Profile, error) {
+	sql, params, err := update(`"profiles"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update profile: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update profile: %w", err)
+	}
+	rows, err := query[Profile](ctx, db, sql+clauses.where+` RETURNING "id", "member_id", "bio"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update profile: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t ProfilesTable) delete(ctx context.Context, db DB, where *ProfilesWhere) ([]*Profile, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete profile: %w", err)
+	}
+	rows, err := query[Profile](ctx, db, `DELETE FROM "profiles"`+clauses.where+` RETURNING "id", "member_id", "bio"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete profile: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `profiles` table or updates the row that conflicts

@@ -126,47 +126,34 @@ func (t {{ $.Table.Plural }}Table) FindMany(ctx context.Context, db DB, conds ..
 }
 
 // UpdateMany sets the input's columns in the rows of the {{ $.Table.Backticked }} table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t {{ $.Table.Plural }}Table) UpdateMany(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input, conds ...{{ $.Table.Plural }}Condition) ([]*{{ $.Table.Pascal }}, error) {
-	sql, params, err := update(`{{ $.Table.SQLName }}`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [{{ $.Table.Plural }}Table.UpdateAll] to update every row.
+func (t {{ $.Table.Plural }}Table) UpdateMany(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input, where *{{ $.Table.Plural }}Where) ([]*{{ $.Table.Pascal }}, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
-	}
-	sql += where + ` RETURNING {{ $.Table.Select }}`
-	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the {{ $.Table.Backticked }} table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t {{ $.Table.Plural }}Table) DeleteMany(ctx context.Context, db DB, conds ...{{ $.Table.Plural }}Condition) ([]*{{ $.Table.Pascal }}, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete {{ $.Table.Camel }}: %w", err)
+// UpdateAll sets the input's columns in every row of the {{ $.Table.Backticked }} table and
+// returns the updated rows
+func (t {{ $.Table.Plural }}Table) UpdateAll(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input) ([]*{{ $.Table.Pascal }}, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the {{ $.Table.Backticked }} table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [{{ $.Table.Plural }}Table.DeleteAll] to
+// delete every row.
+func (t {{ $.Table.Plural }}Table) DeleteMany(ctx context.Context, db DB, where *{{ $.Table.Plural }}Where) ([]*{{ $.Table.Pascal }}, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete {{ $.Table.Camel }}: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete {{ $.Table.Camel }}: %w", err)
-	}
-	sql := `DELETE FROM {{ $.Table.SQLName }}` + where + ` RETURNING {{ $.Table.Select }}`
-	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete {{ $.Table.Camel }}: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the {{ $.Table.Backticked }} table and return the deleted rows
+func (t {{ $.Table.Plural }}Table) DeleteAll(ctx context.Context, db DB) ([]*{{ $.Table.Pascal }}, error) {
+	return t.delete(ctx, db, t.Where())
 }
 {{- range $key := $.Table.Keys }}
 
@@ -268,6 +255,38 @@ func ({{ $.Table.Plural }}Table) one(rows []*{{ $.Table.Pascal }}, err error) (*
 		return nil, fmt.Errorf("pogo: {{ $.Table.Camel }} %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t {{ $.Table.Plural }}Table) update(ctx context.Context, db DB, input *{{ $.Table.Plural }}Input, where *{{ $.Table.Plural }}Where) ([]*{{ $.Table.Pascal }}, error) {
+	sql, params, err := update(`{{ $.Table.SQLName }}`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
+	}
+	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql+clauses.where+` RETURNING {{ $.Table.Select }}`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update {{ $.Table.Camel }}: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t {{ $.Table.Plural }}Table) delete(ctx context.Context, db DB, where *{{ $.Table.Plural }}Where) ([]*{{ $.Table.Pascal }}, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete {{ $.Table.Camel }}: %w", err)
+	}
+	rows, err := query[{{ $.Table.Pascal }}](ctx, db, `DELETE FROM {{ $.Table.SQLName }}`+clauses.where+` RETURNING {{ $.Table.Select }}`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete {{ $.Table.Camel }}: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the {{ $.Table.Backticked }} table or updates the row that conflicts

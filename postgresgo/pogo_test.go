@@ -616,30 +616,38 @@ func TestLimit(t *testing.T) {
 	is.Equal(team.TeamName, "jill")
 }
 
-func TestUpdateDeleteLimit(t *testing.T) {
+// updates and deletes need a filter with a condition, and UpdateAll and
+// DeleteAll change every row
+func TestUpdateDeleteAll(t *testing.T) {
 	is := is.New(t)
 	ctx := t.Context()
 	db := connect(t, "teams")
 	createTeams(t, db)
-	// UPDATE and DELETE don't support ORDER BY, LIMIT or OFFSET
-	_, err := pogo.Teams.UpdateMany(ctx, db, pogo.Teams.New().CostPerUser(5), pogo.Teams.Order().TokenAsc(), pogo.Teams.Limit(2))
-	is.Equal(err.Error(), "pogo: unable to update team: ORDER BY, LIMIT and OFFSET aren't supported")
-	_, err = pogo.Teams.DeleteMany(ctx, db, pogo.Teams.Offset(1))
-	is.Equal(err.Error(), "pogo: unable to delete team: ORDER BY, LIMIT and OFFSET aren't supported")
+	_, err := pogo.Teams.UpdateMany(ctx, db, pogo.Teams.New().CostPerUser(5), pogo.Teams.Where())
+	is.Equal(err.Error(), "pogo: unable to update team: no filter, use UpdateAll to update every row")
+	_, err = pogo.Teams.DeleteMany(ctx, db, nil)
+	is.Equal(err.Error(), "pogo: unable to delete team: no filter, use DeleteAll to delete every row")
 	// nothing ran
 	is.Equal(len(db.queries), 0)
-	teams, err := pogo.Teams.FindMany(ctx, db, pogo.Teams.Where().CostPerUser(5))
+	teams, err := pogo.Teams.UpdateAll(ctx, db, pogo.Teams.New().CostPerUser(5))
 	is.NoErr(err)
-	is.Equal(len(teams), 0)
+	is.Equal(len(teams), 3)
+	is.Equal(db.queries[0], `UPDATE "teams" SET "cost_per_user" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
+	teams, err = pogo.Teams.DeleteAll(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(teams), 3)
+	is.Equal(db.queries[1], `DELETE FROM "teams" RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
 }
 
-// conditions and includes from another table don't compile
+// conditions and includes from another table don't compile, and neither do
+// conditions other than filters in updates and deletes
 func TestCrossTableConditions(t *testing.T) {
 	is := is.New(t)
 	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", os.DevNull, "./testdata/crosstable").CombinedOutput()
 	is.True(err != nil)
 	is.True(strings.Contains(string(out), `*pogo.CronsWhere does not implement pogo.condition[pogo.TeamsTable]`))
 	is.True(strings.Contains(string(out), `*pogo.OrgsInclude does not implement pogo.condition[pogo.ProjectsTable]`))
+	is.True(strings.Contains(string(out), `cannot use pogo.Teams.Limit(1) (value of interface type pogo.TeamsCondition) as *pogo.TeamsWhere value`))
 }
 
 func TestConditions(t *testing.T) {
@@ -1131,19 +1139,6 @@ func TestIncludeJSON(t *testing.T) {
 	data, err = json.Marshal(lane)
 	is.NoErr(err)
 	is.Equal(string(data), `{"id":2,"project_id":1,"name":"done"}`)
-}
-
-// UPDATE and DELETE don't include rows
-func TestIncludeUpdateDelete(t *testing.T) {
-	is := is.New(t)
-	ctx := t.Context()
-	db := connect(t, "orgs", "labels")
-	createOrgs(t, db)
-	_, err := pogo.Orgs.UpdateMany(ctx, db, pogo.Orgs.New().Name("acme"), pogo.Orgs.Include().Projects())
-	is.Equal(err.Error(), "pogo: unable to update org: includes aren't supported")
-	_, err = pogo.Orgs.DeleteMany(ctx, db, pogo.Orgs.Include().Projects())
-	is.Equal(err.Error(), "pogo: unable to delete org: includes aren't supported")
-	is.Equal(len(db.queries), 0)
 }
 
 // includes read the same snapshot as the rows they're included in

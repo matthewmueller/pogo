@@ -100,47 +100,34 @@ func (t SessionsTable) FindMany(ctx context.Context, db DB, conds ...SessionsCon
 }
 
 // UpdateMany sets the input's columns in the rows of the `sessions` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t SessionsTable) UpdateMany(ctx context.Context, db DB, input *SessionsInput, conds ...SessionsCondition) ([]*Session, error) {
-	sql, params, err := update(`"sessions"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [SessionsTable.UpdateAll] to update every row.
+func (t SessionsTable) UpdateMany(ctx context.Context, db DB, input *SessionsInput, where *SessionsWhere) ([]*Session, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update session: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
-	}
-	sql += where + ` RETURNING "id", "data", "expiry"`
-	rows, err := query[Session](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `sessions` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t SessionsTable) DeleteMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+// UpdateAll sets the input's columns in every row of the `sessions` table and
+// returns the updated rows
+func (t SessionsTable) UpdateAll(ctx context.Context, db DB, input *SessionsInput) ([]*Session, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `sessions` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [SessionsTable.DeleteAll] to
+// delete every row.
+func (t SessionsTable) DeleteMany(ctx context.Context, db DB, where *SessionsWhere) ([]*Session, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete session: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
-	}
-	sql := `DELETE FROM "sessions"` + where + ` RETURNING "id", "data", "expiry"`
-	rows, err := query[Session](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `sessions` table and return the deleted rows
+func (t SessionsTable) DeleteAll(ctx context.Context, db DB) ([]*Session, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `sessions` table by `id`. Conditions
@@ -228,6 +215,38 @@ func (SessionsTable) one(rows []*Session, err error) (*Session, error) {
 		return nil, fmt.Errorf("pogo: session %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t SessionsTable) update(ctx context.Context, db DB, input *SessionsInput, where *SessionsWhere) ([]*Session, error) {
+	sql, params, err := update(`"sessions"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	rows, err := query[Session](ctx, db, sql+clauses.where+` RETURNING "id", "data", "expiry"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update session: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t SessionsTable) delete(ctx context.Context, db DB, where *SessionsWhere) ([]*Session, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+	}
+	rows, err := query[Session](ctx, db, `DELETE FROM "sessions"`+clauses.where+` RETURNING "id", "data", "expiry"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete session: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `sessions` table or updates the row that conflicts

@@ -98,47 +98,34 @@ func (t MigratesTable) FindMany(ctx context.Context, db DB, conds ...MigratesCon
 }
 
 // UpdateMany sets the input's columns in the rows of the `migrate` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t MigratesTable) UpdateMany(ctx context.Context, db DB, input *MigratesInput, conds ...MigratesCondition) ([]*Migrate, error) {
-	sql, params, err := update(`"migrate"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [MigratesTable.UpdateAll] to update every row.
+func (t MigratesTable) UpdateMany(ctx context.Context, db DB, input *MigratesInput, where *MigratesWhere) ([]*Migrate, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update migrate: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
-	}
-	sql += where + ` RETURNING "version"`
-	rows, err := query[Migrate](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `migrate` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t MigratesTable) DeleteMany(ctx context.Context, db DB, conds ...MigratesCondition) ([]*Migrate, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
+// UpdateAll sets the input's columns in every row of the `migrate` table and
+// returns the updated rows
+func (t MigratesTable) UpdateAll(ctx context.Context, db DB, input *MigratesInput) ([]*Migrate, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `migrate` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [MigratesTable.DeleteAll] to
+// delete every row.
+func (t MigratesTable) DeleteMany(ctx context.Context, db DB, where *MigratesWhere) ([]*Migrate, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete migrate: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
-	}
-	sql := `DELETE FROM "migrate"` + where + ` RETURNING "version"`
-	rows, err := query[Migrate](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `migrate` table and return the deleted rows
+func (t MigratesTable) DeleteAll(ctx context.Context, db DB) ([]*Migrate, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByVersion finds the row in the `migrate` table by `version`. Conditions
@@ -224,6 +211,38 @@ func (MigratesTable) one(rows []*Migrate, err error) (*Migrate, error) {
 		return nil, fmt.Errorf("pogo: migrate %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t MigratesTable) update(ctx context.Context, db DB, input *MigratesInput, where *MigratesWhere) ([]*Migrate, error) {
+	sql, params, err := update(`"migrate"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
+	}
+	rows, err := query[Migrate](ctx, db, sql+clauses.where+` RETURNING "version"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update migrate: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t MigratesTable) delete(ctx context.Context, db DB, where *MigratesWhere) ([]*Migrate, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
+	}
+	rows, err := query[Migrate](ctx, db, `DELETE FROM "migrate"`+clauses.where+` RETURNING "version"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete migrate: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `migrate` table or updates the row that conflicts

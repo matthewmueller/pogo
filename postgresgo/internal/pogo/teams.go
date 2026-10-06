@@ -119,47 +119,34 @@ func (t TeamsTable) FindMany(ctx context.Context, db DB, conds ...TeamsCondition
 }
 
 // UpdateMany sets the input's columns in the rows of the `teams` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t TeamsTable) UpdateMany(ctx context.Context, db DB, input *TeamsInput, conds ...TeamsCondition) ([]*Team, error) {
-	sql, params, err := update(`"teams"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [TeamsTable.UpdateAll] to update every row.
+func (t TeamsTable) UpdateMany(ctx context.Context, db DB, input *TeamsInput, where *TeamsWhere) ([]*Team, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update team: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
-	}
-	sql += where + ` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`
-	rows, err := query[Team](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `teams` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t TeamsTable) DeleteMany(ctx context.Context, db DB, conds ...TeamsCondition) ([]*Team, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
+// UpdateAll sets the input's columns in every row of the `teams` table and
+// returns the updated rows
+func (t TeamsTable) UpdateAll(ctx context.Context, db DB, input *TeamsInput) ([]*Team, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `teams` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [TeamsTable.DeleteAll] to
+// delete every row.
+func (t TeamsTable) DeleteMany(ctx context.Context, db DB, where *TeamsWhere) ([]*Team, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete team: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
-	}
-	sql := `DELETE FROM "teams"` + where + ` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`
-	rows, err := query[Team](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `teams` table and return the deleted rows
+func (t TeamsTable) DeleteAll(ctx context.Context, db DB) ([]*Team, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `teams` table by `id`. Conditions
@@ -280,6 +267,38 @@ func (TeamsTable) one(rows []*Team, err error) (*Team, error) {
 		return nil, fmt.Errorf("pogo: team %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t TeamsTable) update(ctx context.Context, db DB, input *TeamsInput, where *TeamsWhere) ([]*Team, error) {
+	sql, params, err := update(`"teams"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
+	}
+	rows, err := query[Team](ctx, db, sql+clauses.where+` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update team: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t TeamsTable) delete(ctx context.Context, db DB, where *TeamsWhere) ([]*Team, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
+	}
+	rows, err := query[Team](ctx, db, `DELETE FROM "teams"`+clauses.where+` RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete team: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `teams` table or updates the row that conflicts

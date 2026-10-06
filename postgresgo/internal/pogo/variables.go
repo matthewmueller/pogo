@@ -102,47 +102,34 @@ func (t VariablesTable) FindMany(ctx context.Context, db DB, conds ...VariablesC
 }
 
 // UpdateMany sets the input's columns in the rows of the `variables` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t VariablesTable) UpdateMany(ctx context.Context, db DB, input *VariablesInput, conds ...VariablesCondition) ([]*Variable, error) {
-	sql, params, err := update(`"variables"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [VariablesTable.UpdateAll] to update every row.
+func (t VariablesTable) UpdateMany(ctx context.Context, db DB, input *VariablesInput, where *VariablesWhere) ([]*Variable, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update variable: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
-	}
-	sql += where + ` RETURNING "name", "key", "value", "email", "count"`
-	rows, err := query[Variable](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `variables` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t VariablesTable) DeleteMany(ctx context.Context, db DB, conds ...VariablesCondition) ([]*Variable, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
+// UpdateAll sets the input's columns in every row of the `variables` table and
+// returns the updated rows
+func (t VariablesTable) UpdateAll(ctx context.Context, db DB, input *VariablesInput) ([]*Variable, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `variables` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [VariablesTable.DeleteAll] to
+// delete every row.
+func (t VariablesTable) DeleteMany(ctx context.Context, db DB, where *VariablesWhere) ([]*Variable, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete variable: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
-	}
-	sql := `DELETE FROM "variables"` + where + ` RETURNING "name", "key", "value", "email", "count"`
-	rows, err := query[Variable](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `variables` table and return the deleted rows
+func (t VariablesTable) DeleteAll(ctx context.Context, db DB) ([]*Variable, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByNameAndKey finds the row in the `variables` table by `name` and `key`. Conditions
@@ -288,6 +275,38 @@ func (VariablesTable) one(rows []*Variable, err error) (*Variable, error) {
 		return nil, fmt.Errorf("pogo: variable %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t VariablesTable) update(ctx context.Context, db DB, input *VariablesInput, where *VariablesWhere) ([]*Variable, error) {
+	sql, params, err := update(`"variables"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
+	}
+	rows, err := query[Variable](ctx, db, sql+clauses.where+` RETURNING "name", "key", "value", "email", "count"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update variable: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t VariablesTable) delete(ctx context.Context, db DB, where *VariablesWhere) ([]*Variable, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
+	}
+	rows, err := query[Variable](ctx, db, `DELETE FROM "variables"`+clauses.where+` RETURNING "name", "key", "value", "email", "count"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete variable: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `variables` table or updates the row that conflicts

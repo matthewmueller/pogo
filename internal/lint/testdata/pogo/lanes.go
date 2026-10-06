@@ -114,47 +114,34 @@ func (t LanesTable) FindMany(ctx context.Context, db DB, conds ...LanesCondition
 }
 
 // UpdateMany sets the input's columns in the rows of the `lanes` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t LanesTable) UpdateMany(ctx context.Context, db DB, input *LanesInput, conds ...LanesCondition) ([]*Lane, error) {
-	sql, params, err := update(`"lanes"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update lane: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [LanesTable.UpdateAll] to update every row.
+func (t LanesTable) UpdateMany(ctx context.Context, db DB, input *LanesInput, where *LanesWhere) ([]*Lane, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update lane: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update lane: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update lane: %w", err)
-	}
-	sql += where + ` RETURNING "id", "project_id", "manager_id", "name"`
-	rows, err := query[Lane](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update lane: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `lanes` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t LanesTable) DeleteMany(ctx context.Context, db DB, conds ...LanesCondition) ([]*Lane, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete lane: %w", err)
+// UpdateAll sets the input's columns in every row of the `lanes` table and
+// returns the updated rows
+func (t LanesTable) UpdateAll(ctx context.Context, db DB, input *LanesInput) ([]*Lane, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `lanes` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [LanesTable.DeleteAll] to
+// delete every row.
+func (t LanesTable) DeleteMany(ctx context.Context, db DB, where *LanesWhere) ([]*Lane, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete lane: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete lane: %w", err)
-	}
-	sql := `DELETE FROM "lanes"` + where + ` RETURNING "id", "project_id", "manager_id", "name"`
-	rows, err := query[Lane](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete lane: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `lanes` table and return the deleted rows
+func (t LanesTable) DeleteAll(ctx context.Context, db DB) ([]*Lane, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `lanes` table by `id`. Conditions
@@ -249,6 +236,38 @@ func (LanesTable) one(rows []*Lane, err error) (*Lane, error) {
 		return nil, fmt.Errorf("pogo: lane %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t LanesTable) update(ctx context.Context, db DB, input *LanesInput, where *LanesWhere) ([]*Lane, error) {
+	sql, params, err := update(`"lanes"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update lane: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update lane: %w", err)
+	}
+	rows, err := query[Lane](ctx, db, sql+clauses.where+` RETURNING "id", "project_id", "manager_id", "name"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update lane: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t LanesTable) delete(ctx context.Context, db DB, where *LanesWhere) ([]*Lane, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete lane: %w", err)
+	}
+	rows, err := query[Lane](ctx, db, `DELETE FROM "lanes"`+clauses.where+` RETURNING "id", "project_id", "manager_id", "name"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete lane: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `lanes` table or updates the row that conflicts

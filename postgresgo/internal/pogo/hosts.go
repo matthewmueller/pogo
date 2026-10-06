@@ -114,47 +114,34 @@ func (t HostsTable) FindMany(ctx context.Context, db DB, conds ...HostsCondition
 }
 
 // UpdateMany sets the input's columns in the rows of the `hosts` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t HostsTable) UpdateMany(ctx context.Context, db DB, input *HostsInput, conds ...HostsCondition) ([]*Host, error) {
-	sql, params, err := update(`"hosts"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [HostsTable.UpdateAll] to update every row.
+func (t HostsTable) UpdateMany(ctx context.Context, db DB, input *HostsInput, where *HostsWhere) ([]*Host, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update host: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
-	}
-	sql += where + ` RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`
-	rows, err := query[Host](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `hosts` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t HostsTable) DeleteMany(ctx context.Context, db DB, conds ...HostsCondition) ([]*Host, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
+// UpdateAll sets the input's columns in every row of the `hosts` table and
+// returns the updated rows
+func (t HostsTable) UpdateAll(ctx context.Context, db DB, input *HostsInput) ([]*Host, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `hosts` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [HostsTable.DeleteAll] to
+// delete every row.
+func (t HostsTable) DeleteMany(ctx context.Context, db DB, where *HostsWhere) ([]*Host, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete host: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
-	}
-	sql := `DELETE FROM "hosts"` + where + ` RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`
-	rows, err := query[Host](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `hosts` table and return the deleted rows
+func (t HostsTable) DeleteAll(ctx context.Context, db DB) ([]*Host, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `hosts` table by `id`. Conditions
@@ -328,6 +315,38 @@ func (HostsTable) one(rows []*Host, err error) (*Host, error) {
 		return nil, fmt.Errorf("pogo: host %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t HostsTable) update(ctx context.Context, db DB, input *HostsInput, where *HostsWhere) ([]*Host, error) {
+	sql, params, err := update(`"hosts"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
+	}
+	rows, err := query[Host](ctx, db, sql+clauses.where+` RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update host: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t HostsTable) delete(ctx context.Context, db DB, where *HostsWhere) ([]*Host, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
+	}
+	rows, err := query[Host](ctx, db, `DELETE FROM "hosts"`+clauses.where+` RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete host: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `hosts` table or updates the row that conflicts

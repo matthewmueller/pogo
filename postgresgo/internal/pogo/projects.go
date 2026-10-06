@@ -120,47 +120,34 @@ func (t ProjectsTable) FindMany(ctx context.Context, db DB, conds ...ProjectsCon
 }
 
 // UpdateMany sets the input's columns in the rows of the `projects` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t ProjectsTable) UpdateMany(ctx context.Context, db DB, input *ProjectsInput, conds ...ProjectsCondition) ([]*Project, error) {
-	sql, params, err := update(`"projects"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update project: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [ProjectsTable.UpdateAll] to update every row.
+func (t ProjectsTable) UpdateMany(ctx context.Context, db DB, input *ProjectsInput, where *ProjectsWhere) ([]*Project, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update project: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update project: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update project: %w", err)
-	}
-	sql += where + ` RETURNING "id", "org_id", "slug"`
-	rows, err := query[Project](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update project: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `projects` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t ProjectsTable) DeleteMany(ctx context.Context, db DB, conds ...ProjectsCondition) ([]*Project, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete project: %w", err)
+// UpdateAll sets the input's columns in every row of the `projects` table and
+// returns the updated rows
+func (t ProjectsTable) UpdateAll(ctx context.Context, db DB, input *ProjectsInput) ([]*Project, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `projects` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [ProjectsTable.DeleteAll] to
+// delete every row.
+func (t ProjectsTable) DeleteMany(ctx context.Context, db DB, where *ProjectsWhere) ([]*Project, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete project: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete project: %w", err)
-	}
-	sql := `DELETE FROM "projects"` + where + ` RETURNING "id", "org_id", "slug"`
-	rows, err := query[Project](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete project: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `projects` table and return the deleted rows
+func (t ProjectsTable) DeleteAll(ctx context.Context, db DB) ([]*Project, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `projects` table by `id`. Conditions
@@ -219,6 +206,38 @@ func (ProjectsTable) one(rows []*Project, err error) (*Project, error) {
 		return nil, fmt.Errorf("pogo: project %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t ProjectsTable) update(ctx context.Context, db DB, input *ProjectsInput, where *ProjectsWhere) ([]*Project, error) {
+	sql, params, err := update(`"projects"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update project: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update project: %w", err)
+	}
+	rows, err := query[Project](ctx, db, sql+clauses.where+` RETURNING "id", "org_id", "slug"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update project: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t ProjectsTable) delete(ctx context.Context, db DB, where *ProjectsWhere) ([]*Project, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete project: %w", err)
+	}
+	rows, err := query[Project](ctx, db, `DELETE FROM "projects"`+clauses.where+` RETURNING "id", "org_id", "slug"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete project: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `projects` table or updates the row that conflicts

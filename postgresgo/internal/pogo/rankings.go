@@ -108,47 +108,34 @@ func (t RankingsTable) FindMany(ctx context.Context, db DB, conds ...RankingsCon
 }
 
 // UpdateMany sets the input's columns in the rows of the `rankings` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t RankingsTable) UpdateMany(ctx context.Context, db DB, input *RankingsInput, conds ...RankingsCondition) ([]*Ranking, error) {
-	sql, params, err := update(`"rankings"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [RankingsTable.UpdateAll] to update every row.
+func (t RankingsTable) UpdateMany(ctx context.Context, db DB, input *RankingsInput, where *RankingsWhere) ([]*Ranking, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update ranking: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
-	}
-	sql += where + ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
-	rows, err := query[Ranking](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `rankings` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t RankingsTable) DeleteMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+// UpdateAll sets the input's columns in every row of the `rankings` table and
+// returns the updated rows
+func (t RankingsTable) UpdateAll(ctx context.Context, db DB, input *RankingsInput) ([]*Ranking, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `rankings` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [RankingsTable.DeleteAll] to
+// delete every row.
+func (t RankingsTable) DeleteMany(ctx context.Context, db DB, where *RankingsWhere) ([]*Ranking, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
-	}
-	sql := `DELETE FROM "rankings"` + where + ` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`
-	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `rankings` table and return the deleted rows
+func (t RankingsTable) DeleteAll(ctx context.Context, db DB) ([]*Ranking, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `rankings` table by `id`. Conditions
@@ -320,6 +307,38 @@ func (RankingsTable) one(rows []*Ranking, err error) (*Ranking, error) {
 		return nil, fmt.Errorf("pogo: ranking %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t RankingsTable) update(ctx context.Context, db DB, input *RankingsInput, where *RankingsWhere) ([]*Ranking, error) {
+	sql, params, err := update(`"rankings"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	rows, err := query[Ranking](ctx, db, sql+clauses.where+` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update ranking: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t RankingsTable) delete(ctx context.Context, db DB, where *RankingsWhere) ([]*Ranking, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+	}
+	rows, err := query[Ranking](ctx, db, `DELETE FROM "rankings"`+clauses.where+` RETURNING "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete ranking: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `rankings` table or updates the row that conflicts

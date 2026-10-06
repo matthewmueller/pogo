@@ -99,47 +99,34 @@ func (t ExercisesTable) FindMany(ctx context.Context, db DB, conds ...ExercisesC
 }
 
 // UpdateMany sets the input's columns in the rows of the `exercises` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t ExercisesTable) UpdateMany(ctx context.Context, db DB, input *ExercisesInput, conds ...ExercisesCondition) ([]*Exercise, error) {
-	sql, params, err := update(`"exercises"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [ExercisesTable.UpdateAll] to update every row.
+func (t ExercisesTable) UpdateMany(ctx context.Context, db DB, input *ExercisesInput, where *ExercisesWhere) ([]*Exercise, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update exercise: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
-	}
-	sql += where + ` RETURNING "id", "distance"`
-	rows, err := query[Exercise](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `exercises` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t ExercisesTable) DeleteMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+// UpdateAll sets the input's columns in every row of the `exercises` table and
+// returns the updated rows
+func (t ExercisesTable) UpdateAll(ctx context.Context, db DB, input *ExercisesInput) ([]*Exercise, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `exercises` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [ExercisesTable.DeleteAll] to
+// delete every row.
+func (t ExercisesTable) DeleteMany(ctx context.Context, db DB, where *ExercisesWhere) ([]*Exercise, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
-	}
-	sql := `DELETE FROM "exercises"` + where + ` RETURNING "id", "distance"`
-	rows, err := query[Exercise](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `exercises` table and return the deleted rows
+func (t ExercisesTable) DeleteAll(ctx context.Context, db DB) ([]*Exercise, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `exercises` table by `id`. Conditions
@@ -191,6 +178,38 @@ func (ExercisesTable) one(rows []*Exercise, err error) (*Exercise, error) {
 		return nil, fmt.Errorf("pogo: exercise %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t ExercisesTable) update(ctx context.Context, db DB, input *ExercisesInput, where *ExercisesWhere) ([]*Exercise, error) {
+	sql, params, err := update(`"exercises"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	rows, err := query[Exercise](ctx, db, sql+clauses.where+` RETURNING "id", "distance"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update exercise: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t ExercisesTable) delete(ctx context.Context, db DB, where *ExercisesWhere) ([]*Exercise, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+	}
+	rows, err := query[Exercise](ctx, db, `DELETE FROM "exercises"`+clauses.where+` RETURNING "id", "distance"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete exercise: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `exercises` table or updates the row that conflicts

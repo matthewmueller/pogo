@@ -120,47 +120,34 @@ func (t CardsTable) FindMany(ctx context.Context, db DB, conds ...CardsCondition
 }
 
 // UpdateMany sets the input's columns in the rows of the `cards` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t CardsTable) UpdateMany(ctx context.Context, db DB, input *CardsInput, conds ...CardsCondition) ([]*Card, error) {
-	sql, params, err := update(`"cards"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update card: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [CardsTable.UpdateAll] to update every row.
+func (t CardsTable) UpdateMany(ctx context.Context, db DB, input *CardsInput, where *CardsWhere) ([]*Card, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update card: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update card: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update card: %w", err)
-	}
-	sql += where + ` RETURNING "id", "lane_id", "parent_id", "title"`
-	rows, err := query[Card](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update card: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `cards` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t CardsTable) DeleteMany(ctx context.Context, db DB, conds ...CardsCondition) ([]*Card, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete card: %w", err)
+// UpdateAll sets the input's columns in every row of the `cards` table and
+// returns the updated rows
+func (t CardsTable) UpdateAll(ctx context.Context, db DB, input *CardsInput) ([]*Card, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `cards` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [CardsTable.DeleteAll] to
+// delete every row.
+func (t CardsTable) DeleteMany(ctx context.Context, db DB, where *CardsWhere) ([]*Card, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete card: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete card: %w", err)
-	}
-	sql := `DELETE FROM "cards"` + where + ` RETURNING "id", "lane_id", "parent_id", "title"`
-	rows, err := query[Card](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete card: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `cards` table and return the deleted rows
+func (t CardsTable) DeleteAll(ctx context.Context, db DB) ([]*Card, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `cards` table by `id`. Conditions
@@ -220,6 +207,38 @@ func (CardsTable) one(rows []*Card, err error) (*Card, error) {
 		return nil, fmt.Errorf("pogo: card %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t CardsTable) update(ctx context.Context, db DB, input *CardsInput, where *CardsWhere) ([]*Card, error) {
+	sql, params, err := update(`"cards"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update card: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update card: %w", err)
+	}
+	rows, err := query[Card](ctx, db, sql+clauses.where+` RETURNING "id", "lane_id", "parent_id", "title"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update card: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t CardsTable) delete(ctx context.Context, db DB, where *CardsWhere) ([]*Card, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete card: %w", err)
+	}
+	rows, err := query[Card](ctx, db, `DELETE FROM "cards"`+clauses.where+` RETURNING "id", "lane_id", "parent_id", "title"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete card: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `cards` table or updates the row that conflicts

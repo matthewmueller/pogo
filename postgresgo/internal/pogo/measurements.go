@@ -102,47 +102,34 @@ func (t MeasurementsTable) FindMany(ctx context.Context, db DB, conds ...Measure
 }
 
 // UpdateMany sets the input's columns in the rows of the `measurements` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t MeasurementsTable) UpdateMany(ctx context.Context, db DB, input *MeasurementsInput, conds ...MeasurementsCondition) ([]*Measurement, error) {
-	sql, params, err := update(`"measurements"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update measurement: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [MeasurementsTable.UpdateAll] to update every row.
+func (t MeasurementsTable) UpdateMany(ctx context.Context, db DB, input *MeasurementsInput, where *MeasurementsWhere) ([]*Measurement, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update measurement: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update measurement: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update measurement: %w", err)
-	}
-	sql += where + ` RETURNING "id", "ratio", "duration"::text, "location"::text, "pair"::text`
-	rows, err := query[Measurement](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update measurement: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `measurements` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t MeasurementsTable) DeleteMany(ctx context.Context, db DB, conds ...MeasurementsCondition) ([]*Measurement, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete measurement: %w", err)
+// UpdateAll sets the input's columns in every row of the `measurements` table and
+// returns the updated rows
+func (t MeasurementsTable) UpdateAll(ctx context.Context, db DB, input *MeasurementsInput) ([]*Measurement, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `measurements` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [MeasurementsTable.DeleteAll] to
+// delete every row.
+func (t MeasurementsTable) DeleteMany(ctx context.Context, db DB, where *MeasurementsWhere) ([]*Measurement, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete measurement: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete measurement: %w", err)
-	}
-	sql := `DELETE FROM "measurements"` + where + ` RETURNING "id", "ratio", "duration"::text, "location"::text, "pair"::text`
-	rows, err := query[Measurement](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete measurement: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `measurements` table and return the deleted rows
+func (t MeasurementsTable) DeleteAll(ctx context.Context, db DB) ([]*Measurement, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByID finds the row in the `measurements` table by `id`. Conditions
@@ -197,6 +184,38 @@ func (MeasurementsTable) one(rows []*Measurement, err error) (*Measurement, erro
 		return nil, fmt.Errorf("pogo: measurement %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t MeasurementsTable) update(ctx context.Context, db DB, input *MeasurementsInput, where *MeasurementsWhere) ([]*Measurement, error) {
+	sql, params, err := update(`"measurements"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update measurement: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update measurement: %w", err)
+	}
+	rows, err := query[Measurement](ctx, db, sql+clauses.where+` RETURNING "id", "ratio", "duration"::text, "location"::text, "pair"::text`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update measurement: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t MeasurementsTable) delete(ctx context.Context, db DB, where *MeasurementsWhere) ([]*Measurement, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete measurement: %w", err)
+	}
+	rows, err := query[Measurement](ctx, db, `DELETE FROM "measurements"`+clauses.where+` RETURNING "id", "ratio", "duration"::text, "location"::text, "pair"::text`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete measurement: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `measurements` table or updates the row that conflicts

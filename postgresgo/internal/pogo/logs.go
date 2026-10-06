@@ -100,47 +100,34 @@ func (t LogsTable) FindMany(ctx context.Context, db DB, conds ...LogsCondition) 
 }
 
 // UpdateMany sets the input's columns in the rows of the `logs` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t LogsTable) UpdateMany(ctx context.Context, db DB, input *LogsInput, conds ...LogsCondition) ([]*Log, error) {
-	sql, params, err := update(`"logs"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update log: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [LogsTable.UpdateAll] to update every row.
+func (t LogsTable) UpdateMany(ctx context.Context, db DB, input *LogsInput, where *LogsWhere) ([]*Log, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update log: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update log: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update log: %w", err)
-	}
-	sql += where + ` RETURNING "id", "logged_on"`
-	rows, err := query[Log](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update log: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `logs` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t LogsTable) DeleteMany(ctx context.Context, db DB, conds ...LogsCondition) ([]*Log, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete log: %w", err)
+// UpdateAll sets the input's columns in every row of the `logs` table and
+// returns the updated rows
+func (t LogsTable) UpdateAll(ctx context.Context, db DB, input *LogsInput) ([]*Log, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `logs` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [LogsTable.DeleteAll] to
+// delete every row.
+func (t LogsTable) DeleteMany(ctx context.Context, db DB, where *LogsWhere) ([]*Log, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete log: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete log: %w", err)
-	}
-	sql := `DELETE FROM "logs"` + where + ` RETURNING "id", "logged_on"`
-	rows, err := query[Log](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete log: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `logs` table and return the deleted rows
+func (t LogsTable) DeleteAll(ctx context.Context, db DB) ([]*Log, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByIDAndLoggedOn finds the row in the `logs` table by `id` and `logged_on`. Conditions
@@ -227,6 +214,38 @@ func (LogsTable) one(rows []*Log, err error) (*Log, error) {
 		return nil, fmt.Errorf("pogo: log %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t LogsTable) update(ctx context.Context, db DB, input *LogsInput, where *LogsWhere) ([]*Log, error) {
+	sql, params, err := update(`"logs"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update log: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update log: %w", err)
+	}
+	rows, err := query[Log](ctx, db, sql+clauses.where+` RETURNING "id", "logged_on"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update log: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t LogsTable) delete(ctx context.Context, db DB, where *LogsWhere) ([]*Log, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete log: %w", err)
+	}
+	rows, err := query[Log](ctx, db, `DELETE FROM "logs"`+clauses.where+` RETURNING "id", "logged_on"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete log: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `logs` table or updates the row that conflicts

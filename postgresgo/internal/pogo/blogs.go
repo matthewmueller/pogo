@@ -98,47 +98,34 @@ func (t BlogsTable) FindMany(ctx context.Context, db DB, conds ...BlogsCondition
 }
 
 // UpdateMany sets the input's columns in the rows of the `blogs` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t BlogsTable) UpdateMany(ctx context.Context, db DB, input *BlogsInput, conds ...BlogsCondition) ([]*Blog, error) {
-	sql, params, err := update(`"blogs"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [BlogsTable.UpdateAll] to update every row.
+func (t BlogsTable) UpdateMany(ctx context.Context, db DB, input *BlogsInput, where *BlogsWhere) ([]*Blog, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update blog: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
-	}
-	sql += where + ` RETURNING "name"`
-	rows, err := query[Blog](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `blogs` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t BlogsTable) DeleteMany(ctx context.Context, db DB, conds ...BlogsCondition) ([]*Blog, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
+// UpdateAll sets the input's columns in every row of the `blogs` table and
+// returns the updated rows
+func (t BlogsTable) UpdateAll(ctx context.Context, db DB, input *BlogsInput) ([]*Blog, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `blogs` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [BlogsTable.DeleteAll] to
+// delete every row.
+func (t BlogsTable) DeleteMany(ctx context.Context, db DB, where *BlogsWhere) ([]*Blog, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete blog: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
-	}
-	sql := `DELETE FROM "blogs"` + where + ` RETURNING "name"`
-	rows, err := query[Blog](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `blogs` table and return the deleted rows
+func (t BlogsTable) DeleteAll(ctx context.Context, db DB) ([]*Blog, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // findMany is FindMany without wrapping its errors, so includes can add which
@@ -168,6 +155,38 @@ func (BlogsTable) one(rows []*Blog, err error) (*Blog, error) {
 		return nil, fmt.Errorf("pogo: blog %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t BlogsTable) update(ctx context.Context, db DB, input *BlogsInput, where *BlogsWhere) ([]*Blog, error) {
+	sql, params, err := update(`"blogs"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
+	}
+	rows, err := query[Blog](ctx, db, sql+clauses.where+` RETURNING "name"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update blog: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t BlogsTable) delete(ctx context.Context, db DB, where *BlogsWhere) ([]*Blog, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
+	}
+	rows, err := query[Blog](ctx, db, `DELETE FROM "blogs"`+clauses.where+` RETURNING "name"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete blog: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `blogs` table or updates the row that conflicts

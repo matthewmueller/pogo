@@ -103,47 +103,34 @@ func (t ConvosTable) FindMany(ctx context.Context, db DB, conds ...ConvosConditi
 }
 
 // UpdateMany sets the input's columns in the rows of the `convos` table that match
-// the conditions and returns the updated rows. It only takes Where conditions,
-// and without any, it updates every row.
-func (t ConvosTable) UpdateMany(ctx context.Context, db DB, input *ConvosInput, conds ...ConvosCondition) ([]*Convo, error) {
-	sql, params, err := update(`"convos"`, t.columns(), input.row())
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
+// the filter and returns the updated rows. The filter needs a condition, so use
+// [ConvosTable.UpdateAll] to update every row.
+func (t ConvosTable) UpdateMany(ctx context.Context, db DB, input *ConvosInput, where *ConvosWhere) ([]*Convo, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to update convo: no filter, use UpdateAll to update every row")
 	}
-	clauses, err := conditions(t, len(params), conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
-	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
-	}
-	sql += where + ` RETURNING "user", "intent", "slot", "state", "ttl"`
-	rows, err := query[Convo](ctx, db, sql, append(params, clauses.params...)...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
-	}
-	return rows, nil
+	return t.update(ctx, db, input, where)
 }
 
-// DeleteMany rows in the `convos` table that match the conditions and return
-// the deleted rows. It only takes Where conditions, and without any, it deletes
-// every row.
-func (t ConvosTable) DeleteMany(ctx context.Context, db DB, conds ...ConvosCondition) ([]*Convo, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
+// UpdateAll sets the input's columns in every row of the `convos` table and
+// returns the updated rows
+func (t ConvosTable) UpdateAll(ctx context.Context, db DB, input *ConvosInput) ([]*Convo, error) {
+	return t.update(ctx, db, input, t.Where())
+}
+
+// DeleteMany rows in the `convos` table that match the filter and return the
+// deleted rows. The filter needs a condition, so use [ConvosTable.DeleteAll] to
+// delete every row.
+func (t ConvosTable) DeleteMany(ctx context.Context, db DB, where *ConvosWhere) ([]*Convo, error) {
+	if where == nil || len(where.formats) == 0 {
+		return nil, fmt.Errorf("pogo: unable to delete convo: no filter, use DeleteAll to delete every row")
 	}
-	where, err := clauses.filter()
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
-	}
-	sql := `DELETE FROM "convos"` + where + ` RETURNING "user", "intent", "slot", "state", "ttl"`
-	rows, err := query[Convo](ctx, db, sql, clauses.params...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
-	}
-	return rows, nil
+	return t.delete(ctx, db, where)
+}
+
+// DeleteAll rows in the `convos` table and return the deleted rows
+func (t ConvosTable) DeleteAll(ctx context.Context, db DB) ([]*Convo, error) {
+	return t.delete(ctx, db, t.Where())
 }
 
 // FindByUser finds the row in the `convos` table by `user`. Conditions
@@ -233,6 +220,38 @@ func (ConvosTable) one(rows []*Convo, err error) (*Convo, error) {
 		return nil, fmt.Errorf("pogo: convo %w", errNotFound)
 	}
 	return rows[0], nil
+}
+
+// update sets the input's columns in the rows that match the filter, or in
+// every row if it doesn't have any conditions
+func (t ConvosTable) update(ctx context.Context, db DB, input *ConvosInput, where *ConvosWhere) ([]*Convo, error) {
+	sql, params, err := update(`"convos"`, t.columns(), input.row())
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
+	}
+	clauses, err := conditions(t, len(params), where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
+	}
+	rows, err := query[Convo](ctx, db, sql+clauses.where+` RETURNING "user", "intent", "slot", "state", "ttl"`, append(params, clauses.params...)...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update convo: %w", err)
+	}
+	return rows, nil
+}
+
+// delete the rows that match the filter, or every row if it doesn't have any
+// conditions
+func (t ConvosTable) delete(ctx context.Context, db DB, where *ConvosWhere) ([]*Convo, error) {
+	clauses, err := conditions(t, 0, where)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
+	}
+	rows, err := query[Convo](ctx, db, `DELETE FROM "convos"`+clauses.where+` RETURNING "user", "intent", "slot", "state", "ttl"`, clauses.params...)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete convo: %w", err)
+	}
+	return rows, nil
 }
 
 // upsert creates a row in the `convos` table or updates the row that conflicts
