@@ -1,3 +1,33 @@
+# 0.1.0 / 2026-10-06
+
+- switch over to pogo2 for now
+- lint empty filters, upserts missing their key, updates without columns and offsets without an order
+- require a filter for UpdateMany and DeleteMany, and add UpdateAll and DeleteAll
+- add pogo lint, which reports association fields read from rows that didn't include them
+- limit many to many includes per parent in sql
+- limit includes per parent, clearer include errors, readme and plan updates
+- add includes derived from foreign keys, association filters and agent-friendly docs
+- fix types across schemas, partitions, foreign keys outside the search path, postgresql urls and stale files
+- fix enum arrays and json keys
+- fix composite foreign keys
+- reorder generated code, support json(any) as an input, types now fallback to strings
+- formatting
+- smarter upserts
+- add support for upsertmany
+- add upsertwith for custom updates, add find or create
+- ports over the v1 tests
+- add remaining methods
+- implemented create and createmany
+- add initial codegen for generating structs
+- upgrade to newer version of Go
+- start testing inspected code and generating go
+- get generating all setup
+- finish setting up postgres inspect
+- added constraints, primary, unique, procedures and functions
+- add logging
+- add all the columns
+- initial rewrite commit
+
 # 0.0.5 / 2025-07-11
 
 - pg: add filter support for All and Any for lists like text[]
