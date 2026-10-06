@@ -43,14 +43,16 @@ func (MeasurementsTable) Order() *MeasurementsOrder {
 	return &MeasurementsOrder{}
 }
 
-// Limit the number of rows that [MeasurementsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [MeasurementsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (MeasurementsTable) Limit(n int) MeasurementsCondition {
 	return limit[MeasurementsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [MeasurementsTable.Find] and [MeasurementsTable.FindMany]
-// find. Use it with [MeasurementsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [MeasurementsTable.Order], so the rows are in a stable order.
 func (MeasurementsTable) Offset(n int) MeasurementsCondition {
 	return limit[MeasurementsTable]{"OFFSET", n}
 }
@@ -92,12 +94,7 @@ func (t MeasurementsTable) Find(ctx context.Context, db DB, conds ...Measurement
 // FindMany rows in the `measurements` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t MeasurementsTable) FindMany(ctx context.Context, db DB, conds ...MeasurementsCondition) ([]*Measurement, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find measurement: %w", err)
-	}
-	sql := `SELECT "id", "ratio", "duration"::text, "location"::text, "pair"::text FROM "measurements"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Measurement](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find measurement: %w", err)
 	}
@@ -167,6 +164,17 @@ func (t MeasurementsTable) UpdateByID(ctx context.Context, db DB, id int, input 
 // isn't one.
 func (t MeasurementsTable) DeleteByID(ctx context.Context, db DB, id int) (*Measurement, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t MeasurementsTable) findMany(ctx context.Context, db DB, conds ...MeasurementsCondition) ([]*Measurement, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"measurements"`, `"id", "ratio", "duration"::text, "location"::text, "pair"::text`)
+	return query[Measurement](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `measurements` table in the order of the row's fields

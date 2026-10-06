@@ -44,14 +44,16 @@ func (ProfilesTable) Order() *ProfilesOrder {
 	return &ProfilesOrder{}
 }
 
-// Limit the number of rows that [ProfilesTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [ProfilesTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (ProfilesTable) Limit(n int) ProfilesCondition {
 	return limit[ProfilesTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [ProfilesTable.Find] and [ProfilesTable.FindMany]
-// find. Use it with [ProfilesTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [ProfilesTable.Order], so the rows are in a stable order.
 func (ProfilesTable) Offset(n int) ProfilesCondition {
 	return limit[ProfilesTable]{"OFFSET", n}
 }
@@ -100,18 +102,7 @@ func (t ProfilesTable) Find(ctx context.Context, db DB, conds ...ProfilesConditi
 // FindMany rows in the `profiles` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t ProfilesTable) FindMany(ctx context.Context, db DB, conds ...ProfilesCondition) ([]*Profile, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find profile: %w", err)
-	}
-	sql := `SELECT "id", "member_id", "bio" FROM "profiles"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*Profile) error
-	for _, cond := range conds {
-		if include, ok := cond.(*ProfilesInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find profile: %w", err)
 	}
@@ -237,6 +228,23 @@ func (t ProfilesTable) UpsertWithByMemberID(ctx context.Context, db DB, create, 
 // own values, which fires UPDATE triggers. Create must set `member_id`.
 func (t ProfilesTable) FindOrCreateByMemberID(ctx context.Context, db DB, create *ProfilesInput) (*Profile, error) {
 	return t.upsert(ctx, db, []int{1}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t ProfilesTable) findMany(ctx context.Context, db DB, conds ...ProfilesCondition) ([]*Profile, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"profiles"`, `"id", "member_id", "bio"`)
+	var preloads []func(context.Context, DB, []*Profile) error
+	for _, cond := range conds {
+		if include, ok := cond.(*ProfilesInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `profiles` table in the order of the row's fields
@@ -602,15 +610,16 @@ func (i *ProfilesInclude) clause(ProfilesTable) *clause {
 }
 
 // Member includes the `members` row that `profiles.member_id` points to in
-// [Profile.Member]. The conditions apply to the included rows, so they can
-// filter and sort them: Member(Members.Where()..., Members.Order()...).
+// [Profile.Member]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Member(Members.Where()..., Members.Include()...).
 // To filter the `profiles` rows by them instead, use [ProfilesWhere.Member].
 func (i *ProfilesInclude) Member(conds ...MembersCondition) *ProfilesInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Profile) error {
 		parentKeys := keys(parents, func(parent *Profile) *int { return &parent.MemberID })
-		children, err := Members.FindMany(ctx, db, append([]MembersCondition{Members.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Members.findMany(ctx, db, append([]MembersCondition{Members.Where().IDIn(parentKeys...), partition[MembersTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Profile.Member: %w", err)
+			return fmt.Errorf("include Profile.Member: %w", err)
 		}
 		byKey := index(children, func(child *Member) *int { return &child.ID })
 		for _, parent := range parents {

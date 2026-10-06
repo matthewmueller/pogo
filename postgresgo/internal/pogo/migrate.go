@@ -39,14 +39,16 @@ func (MigratesTable) Order() *MigratesOrder {
 	return &MigratesOrder{}
 }
 
-// Limit the number of rows that [MigratesTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [MigratesTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (MigratesTable) Limit(n int) MigratesCondition {
 	return limit[MigratesTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [MigratesTable.Find] and [MigratesTable.FindMany]
-// find. Use it with [MigratesTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [MigratesTable.Order], so the rows are in a stable order.
 func (MigratesTable) Offset(n int) MigratesCondition {
 	return limit[MigratesTable]{"OFFSET", n}
 }
@@ -88,12 +90,7 @@ func (t MigratesTable) Find(ctx context.Context, db DB, conds ...MigratesConditi
 // FindMany rows in the `migrate` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t MigratesTable) FindMany(ctx context.Context, db DB, conds ...MigratesCondition) ([]*Migrate, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find migrate: %w", err)
-	}
-	sql := `SELECT "version" FROM "migrate"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Migrate](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find migrate: %w", err)
 	}
@@ -198,6 +195,17 @@ func (t MigratesTable) UpsertWithByVersion(ctx context.Context, db DB, create, u
 // own values, which fires UPDATE triggers. Create must set `version`.
 func (t MigratesTable) FindOrCreateByVersion(ctx context.Context, db DB, create *MigratesInput) (*Migrate, error) {
 	return t.upsert(ctx, db, []int{0}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t MigratesTable) findMany(ctx context.Context, db DB, conds ...MigratesCondition) ([]*Migrate, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"migrate"`, `"version"`)
+	return query[Migrate](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `migrate` table in the order of the row's fields

@@ -54,14 +54,16 @@ func (CardsTable) Order() *CardsOrder {
 	return &CardsOrder{}
 }
 
-// Limit the number of rows that [CardsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [CardsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (CardsTable) Limit(n int) CardsCondition {
 	return limit[CardsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [CardsTable.Find] and [CardsTable.FindMany]
-// find. Use it with [CardsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [CardsTable.Order], so the rows are in a stable order.
 func (CardsTable) Offset(n int) CardsCondition {
 	return limit[CardsTable]{"OFFSET", n}
 }
@@ -110,18 +112,7 @@ func (t CardsTable) Find(ctx context.Context, db DB, conds ...CardsCondition) (*
 // FindMany rows in the `cards` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t CardsTable) FindMany(ctx context.Context, db DB, conds ...CardsCondition) ([]*Card, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find card: %w", err)
-	}
-	sql := `SELECT "id", "lane_id", "parent_id", "title" FROM "cards"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*Card) error
-	for _, cond := range conds {
-		if include, ok := cond.(*CardsInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find card: %w", err)
 	}
@@ -191,6 +182,23 @@ func (t CardsTable) UpdateByID(ctx context.Context, db DB, id int, input *CardsI
 // isn't one.
 func (t CardsTable) DeleteByID(ctx context.Context, db DB, id int) (*Card, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t CardsTable) findMany(ctx context.Context, db DB, conds ...CardsCondition) ([]*Card, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"cards"`, `"id", "lane_id", "parent_id", "title"`)
+	var preloads []func(context.Context, DB, []*Card) error
+	for _, cond := range conds {
+		if include, ok := cond.(*CardsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `cards` table in the order of the row's fields
@@ -698,15 +706,16 @@ func (i *CardsInclude) clause(CardsTable) *clause {
 }
 
 // Lane includes the `lanes` row that `cards.lane_id` points to in
-// [Card.Lane]. The conditions apply to the included rows, so they can
-// filter and sort them: Lane(Lanes.Where()..., Lanes.Order()...).
+// [Card.Lane]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Lane(Lanes.Where()..., Lanes.Include()...).
 // To filter the `cards` rows by them instead, use [CardsWhere.Lane].
 func (i *CardsInclude) Lane(conds ...LanesCondition) *CardsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Card) error {
 		parentKeys := keys(parents, func(parent *Card) *int { return &parent.LaneID })
-		children, err := Lanes.FindMany(ctx, db, append([]LanesCondition{Lanes.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Lanes.findMany(ctx, db, append([]LanesCondition{Lanes.Where().IDIn(parentKeys...), partition[LanesTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Card.Lane: %w", err)
+			return fmt.Errorf("include Card.Lane: %w", err)
 		}
 		byKey := index(children, func(child *Lane) *int { return &child.ID })
 		for _, parent := range parents {
@@ -718,15 +727,16 @@ func (i *CardsInclude) Lane(conds ...LanesCondition) *CardsInclude {
 }
 
 // Parent includes the `cards` row that `cards.parent_id` points to in
-// [Card.Parent]. The conditions apply to the included rows, so they can
-// filter and sort them: Parent(Cards.Where()..., Cards.Order()...).
+// [Card.Parent]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Parent(Cards.Where()..., Cards.Include()...).
 // To filter the `cards` rows by them instead, use [CardsWhere.Parent].
 func (i *CardsInclude) Parent(conds ...CardsCondition) *CardsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Card) error {
 		parentKeys := keys(parents, func(parent *Card) *int { return parent.ParentID })
-		children, err := Cards.FindMany(ctx, db, append([]CardsCondition{Cards.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Cards.findMany(ctx, db, append([]CardsCondition{Cards.Where().IDIn(parentKeys...), partition[CardsTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Card.Parent: %w", err)
+			return fmt.Errorf("include Card.Parent: %w", err)
 		}
 		byKey := index(children, func(child *Card) *int { return &child.ID })
 		for _, parent := range parents {
@@ -738,15 +748,16 @@ func (i *CardsInclude) Parent(conds ...CardsCondition) *CardsInclude {
 }
 
 // CardsByParent includes the `cards` rows whose `cards.parent_id` points to each `cards` row in
-// [Card.CardsByParent]. The conditions apply to the included rows, so they can
-// filter and sort them: CardsByParent(Cards.Where()..., Cards.Order()...).
+// [Card.CardsByParent]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: CardsByParent(Cards.Where()..., Cards.Include()...).
 // To filter the `cards` rows by them instead, use [CardsWhere.CardsByParent].
 func (i *CardsInclude) CardsByParent(conds ...CardsCondition) *CardsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Card) error {
 		parentKeys := keys(parents, func(parent *Card) *int { return &parent.ID })
-		children, err := Cards.FindMany(ctx, db, append([]CardsCondition{Cards.Where().ParentIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Cards.findMany(ctx, db, append([]CardsCondition{Cards.Where().ParentIDIn(parentKeys...), partition[CardsTable]{`"parent_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Card.CardsByParent: %w", err)
+			return fmt.Errorf("include Card.CardsByParent: %w", err)
 		}
 		byKey := group(children, func(child *Card) *int { return child.ParentID })
 		for _, parent := range parents {
@@ -762,20 +773,21 @@ func (i *CardsInclude) CardsByParent(conds ...CardsCondition) *CardsInclude {
 }
 
 // Labels includes the `labels` rows linked to each `cards` row through `cards_labels` in
-// [Card.Labels]. The conditions apply to the included rows, so they can
-// filter and sort them: Labels(Labels.Where()..., Labels.Order()...).
+// [Card.Labels]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Labels(Labels.Where()..., Labels.Include()...).
 // To filter the `cards` rows by them instead, use [CardsWhere.Labels].
 func (i *CardsInclude) Labels(conds ...LabelsCondition) *CardsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Card) error {
 		parentKeys := keys(parents, func(parent *Card) *int { return &parent.ID })
-		joins, err := CardLabels.FindMany(ctx, db, CardLabels.Where().CardIDIn(parentKeys...))
+		joins, err := CardLabels.findMany(ctx, db, CardLabels.Where().CardIDIn(parentKeys...))
 		if err != nil {
-			return fmt.Errorf("unable to include Card.Labels: %w", err)
+			return fmt.Errorf("include Card.Labels: %w", err)
 		}
 		childKeys := keys(joins, func(join *CardLabel) *int { return &join.LabelID })
-		children, err := Labels.FindMany(ctx, db, append([]LabelsCondition{Labels.Where().IDIn(childKeys...)}, conds...)...)
+		rest, page := paginate[Label](conds)
+		children, err := Labels.findMany(ctx, db, append([]LabelsCondition{Labels.Where().IDIn(childKeys...)}, rest...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Card.Labels: %w", err)
+			return fmt.Errorf("include Card.Labels: %w", err)
 		}
 		// attach the children in the order they were found
 		byKey := index(parents, func(parent *Card) *int { return &parent.ID })
@@ -789,6 +801,10 @@ func (i *CardsInclude) Labels(conds ...LabelsCondition) *CardsInclude {
 					parent.Labels = append(parent.Labels, child)
 				}
 			}
+		}
+		// the limit and offset apply to each parent's rows
+		for _, parent := range parents {
+			parent.Labels = page(parent.Labels)
 		}
 		return nil
 	})

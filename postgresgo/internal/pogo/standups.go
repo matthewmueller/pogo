@@ -59,14 +59,16 @@ func (StandupsTable) Order() *StandupsOrder {
 	return &StandupsOrder{}
 }
 
-// Limit the number of rows that [StandupsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [StandupsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (StandupsTable) Limit(n int) StandupsCondition {
 	return limit[StandupsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [StandupsTable.Find] and [StandupsTable.FindMany]
-// find. Use it with [StandupsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [StandupsTable.Order], so the rows are in a stable order.
 func (StandupsTable) Offset(n int) StandupsCondition {
 	return limit[StandupsTable]{"OFFSET", n}
 }
@@ -115,18 +117,7 @@ func (t StandupsTable) Find(ctx context.Context, db DB, conds ...StandupsConditi
 // FindMany rows in the `standups` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t StandupsTable) FindMany(ctx context.Context, db DB, conds ...StandupsCondition) ([]*Standup, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find standup: %w", err)
-	}
-	sql := `SELECT "id", "team_id", "name", "channel", "time", "timezone" FROM "standups"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*Standup) error
-	for _, cond := range conds {
-		if include, ok := cond.(*StandupsInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find standup: %w", err)
 	}
@@ -308,6 +299,23 @@ func (t StandupsTable) UpsertWithByTeamIDAndName(ctx context.Context, db DB, cre
 // own values, which fires UPDATE triggers. Create must set `team_id` and `name`.
 func (t StandupsTable) FindOrCreateByTeamIDAndName(ctx context.Context, db DB, create *StandupsInput) (*Standup, error) {
 	return t.upsert(ctx, db, []int{1, 2}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t StandupsTable) findMany(ctx context.Context, db DB, conds ...StandupsCondition) ([]*Standup, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"standups"`, `"id", "team_id", "name", "channel", "time", "timezone"`)
+	var preloads []func(context.Context, DB, []*Standup) error
+	for _, cond := range conds {
+		if include, ok := cond.(*StandupsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `standups` table in the order of the row's fields
@@ -1060,15 +1068,16 @@ func (i *StandupsInclude) clause(StandupsTable) *clause {
 }
 
 // Team includes the `teams` row that `standups.team_id` points to in
-// [Standup.Team]. The conditions apply to the included rows, so they can
-// filter and sort them: Team(Teams.Where()..., Teams.Order()...).
+// [Standup.Team]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Team(Teams.Where()..., Teams.Include()...).
 // To filter the `standups` rows by them instead, use [StandupsWhere.Team].
 func (i *StandupsInclude) Team(conds ...TeamsCondition) *StandupsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Standup) error {
 		parentKeys := keys(parents, func(parent *Standup) *int { return &parent.TeamID })
-		children, err := Teams.FindMany(ctx, db, append([]TeamsCondition{Teams.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Teams.findMany(ctx, db, append([]TeamsCondition{Teams.Where().IDIn(parentKeys...), partition[TeamsTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Standup.Team: %w", err)
+			return fmt.Errorf("include Standup.Team: %w", err)
 		}
 		byKey := index(children, func(child *Team) *int { return &child.ID })
 		for _, parent := range parents {
@@ -1080,15 +1089,16 @@ func (i *StandupsInclude) Team(conds ...TeamsCondition) *StandupsInclude {
 }
 
 // Posts includes the `posts` rows whose `posts.standup_id` points to each `standups` row in
-// [Standup.Posts]. The conditions apply to the included rows, so they can
-// filter and sort them: Posts(Posts.Where()..., Posts.Order()...).
+// [Standup.Posts]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Posts(Posts.Where()..., Posts.Include()...).
 // To filter the `standups` rows by them instead, use [StandupsWhere.Posts].
 func (i *StandupsInclude) Posts(conds ...PostsCondition) *StandupsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Standup) error {
 		parentKeys := keys(parents, func(parent *Standup) *int { return &parent.ID })
-		children, err := Posts.FindMany(ctx, db, append([]PostsCondition{Posts.Where().StandupIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Posts.findMany(ctx, db, append([]PostsCondition{Posts.Where().StandupIDIn(parentKeys...), partition[PostsTable]{`"standup_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Standup.Posts: %w", err)
+			return fmt.Errorf("include Standup.Posts: %w", err)
 		}
 		byKey := group(children, func(child *Post) *int { return &child.StandupID })
 		for _, parent := range parents {
@@ -1104,15 +1114,16 @@ func (i *StandupsInclude) Posts(conds ...PostsCondition) *StandupsInclude {
 }
 
 // Questions includes the `questions` rows whose `questions.standup_id` points to each `standups` row in
-// [Standup.Questions]. The conditions apply to the included rows, so they can
-// filter and sort them: Questions(Questions.Where()..., Questions.Order()...).
+// [Standup.Questions]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Questions(Questions.Where()..., Questions.Include()...).
 // To filter the `standups` rows by them instead, use [StandupsWhere.Questions].
 func (i *StandupsInclude) Questions(conds ...QuestionsCondition) *StandupsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Standup) error {
 		parentKeys := keys(parents, func(parent *Standup) *int { return &parent.ID })
-		children, err := Questions.FindMany(ctx, db, append([]QuestionsCondition{Questions.Where().StandupIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Questions.findMany(ctx, db, append([]QuestionsCondition{Questions.Where().StandupIDIn(parentKeys...), partition[QuestionsTable]{`"standup_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Standup.Questions: %w", err)
+			return fmt.Errorf("include Standup.Questions: %w", err)
 		}
 		byKey := group(children, func(child *Question) *int { return &child.StandupID })
 		for _, parent := range parents {
@@ -1128,15 +1139,16 @@ func (i *StandupsInclude) Questions(conds ...QuestionsCondition) *StandupsInclud
 }
 
 // Reports includes the `reports` rows whose `reports.standup_id` points to each `standups` row in
-// [Standup.Reports]. The conditions apply to the included rows, so they can
-// filter and sort them: Reports(Reports.Where()..., Reports.Order()...).
+// [Standup.Reports]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Reports(Reports.Where()..., Reports.Include()...).
 // To filter the `standups` rows by them instead, use [StandupsWhere.Reports].
 func (i *StandupsInclude) Reports(conds ...ReportsCondition) *StandupsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Standup) error {
 		parentKeys := keys(parents, func(parent *Standup) *int { return &parent.ID })
-		children, err := Reports.FindMany(ctx, db, append([]ReportsCondition{Reports.Where().StandupIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Reports.findMany(ctx, db, append([]ReportsCondition{Reports.Where().StandupIDIn(parentKeys...), partition[ReportsTable]{`"standup_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Standup.Reports: %w", err)
+			return fmt.Errorf("include Standup.Reports: %w", err)
 		}
 		byKey := group(children, func(child *Report) *int { return &child.StandupID })
 		for _, parent := range parents {
@@ -1152,15 +1164,16 @@ func (i *StandupsInclude) Reports(conds ...ReportsCondition) *StandupsInclude {
 }
 
 // StandupTeammates includes the `standups_teammates` rows whose `standups_teammates.standup_id` points to each `standups` row in
-// [Standup.StandupTeammates]. The conditions apply to the included rows, so they can
-// filter and sort them: StandupTeammates(StandupTeammates.Where()..., StandupTeammates.Order()...).
+// [Standup.StandupTeammates]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: StandupTeammates(StandupTeammates.Where()..., StandupTeammates.Include()...).
 // To filter the `standups` rows by them instead, use [StandupsWhere.StandupTeammates].
 func (i *StandupsInclude) StandupTeammates(conds ...StandupTeammatesCondition) *StandupsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Standup) error {
 		parentKeys := keys(parents, func(parent *Standup) *int { return &parent.ID })
-		children, err := StandupTeammates.FindMany(ctx, db, append([]StandupTeammatesCondition{StandupTeammates.Where().StandupIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := StandupTeammates.findMany(ctx, db, append([]StandupTeammatesCondition{StandupTeammates.Where().StandupIDIn(parentKeys...), partition[StandupTeammatesTable]{`"standup_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Standup.StandupTeammates: %w", err)
+			return fmt.Errorf("include Standup.StandupTeammates: %w", err)
 		}
 		byKey := group(children, func(child *StandupTeammate) *int { return &child.StandupID })
 		for _, parent := range parents {

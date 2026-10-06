@@ -42,14 +42,16 @@ func (LogNotesTable) Order() *LogNotesOrder {
 	return &LogNotesOrder{}
 }
 
-// Limit the number of rows that [LogNotesTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [LogNotesTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (LogNotesTable) Limit(n int) LogNotesCondition {
 	return limit[LogNotesTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [LogNotesTable.Find] and [LogNotesTable.FindMany]
-// find. Use it with [LogNotesTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [LogNotesTable.Order], so the rows are in a stable order.
 func (LogNotesTable) Offset(n int) LogNotesCondition {
 	return limit[LogNotesTable]{"OFFSET", n}
 }
@@ -91,12 +93,7 @@ func (t LogNotesTable) Find(ctx context.Context, db DB, conds ...LogNotesConditi
 // FindMany rows in the `log_notes` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t LogNotesTable) FindMany(ctx context.Context, db DB, conds ...LogNotesCondition) ([]*LogNote, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find logNote: %w", err)
-	}
-	sql := `SELECT "id", "log_id", "logged_on" FROM "log_notes"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[LogNote](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find logNote: %w", err)
 	}
@@ -166,6 +163,17 @@ func (t LogNotesTable) UpdateByID(ctx context.Context, db DB, id int, input *Log
 // isn't one.
 func (t LogNotesTable) DeleteByID(ctx context.Context, db DB, id int) (*LogNote, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t LogNotesTable) findMany(ctx context.Context, db DB, conds ...LogNotesCondition) ([]*LogNote, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"log_notes"`, `"id", "log_id", "logged_on"`)
+	return query[LogNote](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `log_notes` table in the order of the row's fields

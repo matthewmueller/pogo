@@ -41,14 +41,16 @@ func (ReportHistoriesTable) Order() *ReportHistoriesOrder {
 	return &ReportHistoriesOrder{}
 }
 
-// Limit the number of rows that [ReportHistoriesTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [ReportHistoriesTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (ReportHistoriesTable) Limit(n int) ReportHistoriesCondition {
 	return limit[ReportHistoriesTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [ReportHistoriesTable.Find] and [ReportHistoriesTable.FindMany]
-// find. Use it with [ReportHistoriesTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [ReportHistoriesTable.Order], so the rows are in a stable order.
 func (ReportHistoriesTable) Offset(n int) ReportHistoriesCondition {
 	return limit[ReportHistoriesTable]{"OFFSET", n}
 }
@@ -90,12 +92,7 @@ func (t ReportHistoriesTable) Find(ctx context.Context, db DB, conds ...ReportHi
 // FindMany rows in the `report_histories` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t ReportHistoriesTable) FindMany(ctx context.Context, db DB, conds ...ReportHistoriesCondition) ([]*ReportHistory, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find reportHistory: %w", err)
-	}
-	sql := `SELECT "id", "statuses"::text[], "previous"::text[] FROM "report_histories"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[ReportHistory](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find reportHistory: %w", err)
 	}
@@ -165,6 +162,17 @@ func (t ReportHistoriesTable) UpdateByID(ctx context.Context, db DB, id int, inp
 // isn't one.
 func (t ReportHistoriesTable) DeleteByID(ctx context.Context, db DB, id int) (*ReportHistory, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t ReportHistoriesTable) findMany(ctx context.Context, db DB, conds ...ReportHistoriesCondition) ([]*ReportHistory, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"report_histories"`, `"id", "statuses"::text[], "previous"::text[]`)
+	return query[ReportHistory](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `report_histories` table in the order of the row's fields

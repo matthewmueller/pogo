@@ -44,14 +44,16 @@ func (ConvosTable) Order() *ConvosOrder {
 	return &ConvosOrder{}
 }
 
-// Limit the number of rows that [ConvosTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [ConvosTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (ConvosTable) Limit(n int) ConvosCondition {
 	return limit[ConvosTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [ConvosTable.Find] and [ConvosTable.FindMany]
-// find. Use it with [ConvosTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [ConvosTable.Order], so the rows are in a stable order.
 func (ConvosTable) Offset(n int) ConvosCondition {
 	return limit[ConvosTable]{"OFFSET", n}
 }
@@ -93,12 +95,7 @@ func (t ConvosTable) Find(ctx context.Context, db DB, conds ...ConvosCondition) 
 // FindMany rows in the `convos` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t ConvosTable) FindMany(ctx context.Context, db DB, conds ...ConvosCondition) ([]*Convo, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find convo: %w", err)
-	}
-	sql := `SELECT "user", "intent", "slot", "state", "ttl" FROM "convos"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Convo](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find convo: %w", err)
 	}
@@ -203,6 +200,17 @@ func (t ConvosTable) UpsertWithByUser(ctx context.Context, db DB, create, update
 // own values, which fires UPDATE triggers. Create must set `user`.
 func (t ConvosTable) FindOrCreateByUser(ctx context.Context, db DB, create *ConvosInput) (*Convo, error) {
 	return t.upsert(ctx, db, []int{0}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t ConvosTable) findMany(ctx context.Context, db DB, conds ...ConvosCondition) ([]*Convo, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"convos"`, `"user", "intent", "slot", "state", "ttl"`)
+	return query[Convo](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `convos` table in the order of the row's fields

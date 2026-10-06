@@ -43,14 +43,16 @@ func (AgentsTable) Order() *AgentsOrder {
 	return &AgentsOrder{}
 }
 
-// Limit the number of rows that [AgentsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [AgentsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (AgentsTable) Limit(n int) AgentsCondition {
 	return limit[AgentsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [AgentsTable.Find] and [AgentsTable.FindMany]
-// find. Use it with [AgentsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [AgentsTable.Order], so the rows are in a stable order.
 func (AgentsTable) Offset(n int) AgentsCondition {
 	return limit[AgentsTable]{"OFFSET", n}
 }
@@ -99,18 +101,7 @@ func (t AgentsTable) Find(ctx context.Context, db DB, conds ...AgentsCondition) 
 // FindMany rows in the `agents` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t AgentsTable) FindMany(ctx context.Context, db DB, conds ...AgentsCondition) ([]*Agent, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find agent: %w", err)
-	}
-	sql := `SELECT "id", "model" FROM "agents"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*Agent) error
-	for _, cond := range conds {
-		if include, ok := cond.(*AgentsInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find agent: %w", err)
 	}
@@ -215,6 +206,23 @@ func (t AgentsTable) UpsertWithByID(ctx context.Context, db DB, create, update *
 // own values, which fires UPDATE triggers. Create must set `id`.
 func (t AgentsTable) FindOrCreateByID(ctx context.Context, db DB, create *AgentsInput) (*Agent, error) {
 	return t.upsert(ctx, db, []int{0}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t AgentsTable) findMany(ctx context.Context, db DB, conds ...AgentsCondition) ([]*Agent, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"agents"`, `"id", "model"`)
+	var preloads []func(context.Context, DB, []*Agent) error
+	for _, cond := range conds {
+		if include, ok := cond.(*AgentsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `agents` table in the order of the row's fields
@@ -505,15 +513,16 @@ func (i *AgentsInclude) clause(AgentsTable) *clause {
 }
 
 // Member includes the `members` row that `agents.id` points to in
-// [Agent.Member]. The conditions apply to the included rows, so they can
-// filter and sort them: Member(Members.Where()..., Members.Order()...).
+// [Agent.Member]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Member(Members.Where()..., Members.Include()...).
 // To filter the `agents` rows by them instead, use [AgentsWhere.Member].
 func (i *AgentsInclude) Member(conds ...MembersCondition) *AgentsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Agent) error {
 		parentKeys := keys(parents, func(parent *Agent) *int { return &parent.ID })
-		children, err := Members.FindMany(ctx, db, append([]MembersCondition{Members.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Members.findMany(ctx, db, append([]MembersCondition{Members.Where().IDIn(parentKeys...), partition[MembersTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Agent.Member: %w", err)
+			return fmt.Errorf("include Agent.Member: %w", err)
 		}
 		byKey := index(children, func(child *Member) *int { return &child.ID })
 		for _, parent := range parents {

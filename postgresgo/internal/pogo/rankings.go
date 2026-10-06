@@ -49,14 +49,16 @@ func (RankingsTable) Order() *RankingsOrder {
 	return &RankingsOrder{}
 }
 
-// Limit the number of rows that [RankingsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [RankingsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (RankingsTable) Limit(n int) RankingsCondition {
 	return limit[RankingsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [RankingsTable.Find] and [RankingsTable.FindMany]
-// find. Use it with [RankingsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [RankingsTable.Order], so the rows are in a stable order.
 func (RankingsTable) Offset(n int) RankingsCondition {
 	return limit[RankingsTable]{"OFFSET", n}
 }
@@ -98,12 +100,7 @@ func (t RankingsTable) Find(ctx context.Context, db DB, conds ...RankingsConditi
 // FindMany rows in the `rankings` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t RankingsTable) FindMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find ranking: %w", err)
-	}
-	sql := `SELECT "id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key" FROM "rankings"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Ranking](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find ranking: %w", err)
 	}
@@ -285,6 +282,17 @@ func (t RankingsTable) UpsertWithByCrawledAtAndHost(ctx context.Context, db DB, 
 // own values, which fires UPDATE triggers. Create must set `crawled_at` and `host`.
 func (t RankingsTable) FindOrCreateByCrawledAtAndHost(ctx context.Context, db DB, create *RankingsInput) (*Ranking, error) {
 	return t.upsert(ctx, db, []int{6, 1}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t RankingsTable) findMany(ctx context.Context, db DB, conds ...RankingsCondition) ([]*Ranking, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"rankings"`, `"id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`)
+	return query[Ranking](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `rankings` table in the order of the row's fields

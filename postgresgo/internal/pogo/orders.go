@@ -40,14 +40,16 @@ func (OrdersTable) Order() *OrdersOrder {
 	return &OrdersOrder{}
 }
 
-// Limit the number of rows that [OrdersTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [OrdersTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (OrdersTable) Limit(n int) OrdersCondition {
 	return limit[OrdersTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [OrdersTable.Find] and [OrdersTable.FindMany]
-// find. Use it with [OrdersTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [OrdersTable.Order], so the rows are in a stable order.
 func (OrdersTable) Offset(n int) OrdersCondition {
 	return limit[OrdersTable]{"OFFSET", n}
 }
@@ -89,12 +91,7 @@ func (t OrdersTable) Find(ctx context.Context, db DB, conds ...OrdersCondition) 
 // FindMany rows in the `orders` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t OrdersTable) FindMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find order: %w", err)
-	}
-	sql := `SELECT "id", "n" FROM "orders"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Order](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find order: %w", err)
 	}
@@ -164,6 +161,17 @@ func (t OrdersTable) UpdateByID(ctx context.Context, db DB, id int, input *Order
 // isn't one.
 func (t OrdersTable) DeleteByID(ctx context.Context, db DB, id int) (*Order, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t OrdersTable) findMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"orders"`, `"id", "n"`)
+	return query[Order](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `orders` table in the order of the row's fields

@@ -40,14 +40,16 @@ func (BackgroundsTable) Order() *BackgroundsOrder {
 	return &BackgroundsOrder{}
 }
 
-// Limit the number of rows that [BackgroundsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [BackgroundsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (BackgroundsTable) Limit(n int) BackgroundsCondition {
 	return limit[BackgroundsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [BackgroundsTable.Find] and [BackgroundsTable.FindMany]
-// find. Use it with [BackgroundsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [BackgroundsTable.Order], so the rows are in a stable order.
 func (BackgroundsTable) Offset(n int) BackgroundsCondition {
 	return limit[BackgroundsTable]{"OFFSET", n}
 }
@@ -89,12 +91,7 @@ func (t BackgroundsTable) Find(ctx context.Context, db DB, conds ...BackgroundsC
 // FindMany rows in the `backgrounds` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t BackgroundsTable) FindMany(ctx context.Context, db DB, conds ...BackgroundsCondition) ([]*Background, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find background: %w", err)
-	}
-	sql := `SELECT "id", "background_id" FROM "backgrounds"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Background](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find background: %w", err)
 	}
@@ -220,6 +217,17 @@ func (t BackgroundsTable) UpsertWithByBackgroundID(ctx context.Context, db DB, c
 // own values, which fires UPDATE triggers. Create must set `background_id`.
 func (t BackgroundsTable) FindOrCreateByBackgroundID(ctx context.Context, db DB, create *BackgroundsInput) (*Background, error) {
 	return t.upsert(ctx, db, []int{1}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t BackgroundsTable) findMany(ctx context.Context, db DB, conds ...BackgroundsCondition) ([]*Background, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"backgrounds"`, `"id", "background_id"`)
+	return query[Background](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `backgrounds` table in the order of the row's fields

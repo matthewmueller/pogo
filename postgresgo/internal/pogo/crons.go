@@ -41,14 +41,16 @@ func (CronsTable) Order() *CronsOrder {
 	return &CronsOrder{}
 }
 
-// Limit the number of rows that [CronsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [CronsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (CronsTable) Limit(n int) CronsCondition {
 	return limit[CronsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [CronsTable.Find] and [CronsTable.FindMany]
-// find. Use it with [CronsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [CronsTable.Order], so the rows are in a stable order.
 func (CronsTable) Offset(n int) CronsCondition {
 	return limit[CronsTable]{"OFFSET", n}
 }
@@ -90,12 +92,7 @@ func (t CronsTable) Find(ctx context.Context, db DB, conds ...CronsCondition) (*
 // FindMany rows in the `crons` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t CronsTable) FindMany(ctx context.Context, db DB, conds ...CronsCondition) ([]*Cron, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find cron: %w", err)
-	}
-	sql := `SELECT "id", "job", "frequency" FROM "crons"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Cron](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find cron: %w", err)
 	}
@@ -221,6 +218,17 @@ func (t CronsTable) UpsertWithByJob(ctx context.Context, db DB, create, update *
 // own values, which fires UPDATE triggers. Create must set `job`.
 func (t CronsTable) FindOrCreateByJob(ctx context.Context, db DB, create *CronsInput) (*Cron, error) {
 	return t.upsert(ctx, db, []int{1}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t CronsTable) findMany(ctx context.Context, db DB, conds ...CronsCondition) ([]*Cron, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"crons"`, `"id", "job", "frequency"`)
+	return query[Cron](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `crons` table in the order of the row's fields

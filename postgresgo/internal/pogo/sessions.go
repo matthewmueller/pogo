@@ -41,14 +41,16 @@ func (SessionsTable) Order() *SessionsOrder {
 	return &SessionsOrder{}
 }
 
-// Limit the number of rows that [SessionsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [SessionsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (SessionsTable) Limit(n int) SessionsCondition {
 	return limit[SessionsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [SessionsTable.Find] and [SessionsTable.FindMany]
-// find. Use it with [SessionsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [SessionsTable.Order], so the rows are in a stable order.
 func (SessionsTable) Offset(n int) SessionsCondition {
 	return limit[SessionsTable]{"OFFSET", n}
 }
@@ -90,12 +92,7 @@ func (t SessionsTable) Find(ctx context.Context, db DB, conds ...SessionsConditi
 // FindMany rows in the `sessions` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t SessionsTable) FindMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find session: %w", err)
-	}
-	sql := `SELECT "id", "data", "expiry" FROM "sessions"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Session](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find session: %w", err)
 	}
@@ -200,6 +197,17 @@ func (t SessionsTable) UpsertWithByID(ctx context.Context, db DB, create, update
 // own values, which fires UPDATE triggers. Create must set `id`.
 func (t SessionsTable) FindOrCreateByID(ctx context.Context, db DB, create *SessionsInput) (*Session, error) {
 	return t.upsert(ctx, db, []int{0}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t SessionsTable) findMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"sessions"`, `"id", "data", "expiry"`)
+	return query[Session](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `sessions` table in the order of the row's fields

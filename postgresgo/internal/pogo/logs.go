@@ -41,14 +41,16 @@ func (LogsTable) Order() *LogsOrder {
 	return &LogsOrder{}
 }
 
-// Limit the number of rows that [LogsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [LogsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (LogsTable) Limit(n int) LogsCondition {
 	return limit[LogsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [LogsTable.Find] and [LogsTable.FindMany]
-// find. Use it with [LogsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [LogsTable.Order], so the rows are in a stable order.
 func (LogsTable) Offset(n int) LogsCondition {
 	return limit[LogsTable]{"OFFSET", n}
 }
@@ -90,12 +92,7 @@ func (t LogsTable) Find(ctx context.Context, db DB, conds ...LogsCondition) (*Lo
 // FindMany rows in the `logs` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t LogsTable) FindMany(ctx context.Context, db DB, conds ...LogsCondition) ([]*Log, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find log: %w", err)
-	}
-	sql := `SELECT "id", "logged_on" FROM "logs"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Log](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find log: %w", err)
 	}
@@ -200,6 +197,17 @@ func (t LogsTable) UpsertWithByIDAndLoggedOn(ctx context.Context, db DB, create,
 // own values, which fires UPDATE triggers. Create must set `id` and `logged_on`.
 func (t LogsTable) FindOrCreateByIDAndLoggedOn(ctx context.Context, db DB, create *LogsInput) (*Log, error) {
 	return t.upsert(ctx, db, []int{0, 1}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t LogsTable) findMany(ctx context.Context, db DB, conds ...LogsCondition) ([]*Log, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"logs"`, `"id", "logged_on"`)
+	return query[Log](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `logs` table in the order of the row's fields

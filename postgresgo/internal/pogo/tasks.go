@@ -42,14 +42,16 @@ func (TasksTable) Order() *TasksOrder {
 	return &TasksOrder{}
 }
 
-// Limit the number of rows that [TasksTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [TasksTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (TasksTable) Limit(n int) TasksCondition {
 	return limit[TasksTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [TasksTable.Find] and [TasksTable.FindMany]
-// find. Use it with [TasksTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [TasksTable.Order], so the rows are in a stable order.
 func (TasksTable) Offset(n int) TasksCondition {
 	return limit[TasksTable]{"OFFSET", n}
 }
@@ -91,12 +93,7 @@ func (t TasksTable) Find(ctx context.Context, db DB, conds ...TasksCondition) (*
 // FindMany rows in the `tasks` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t TasksTable) FindMany(ctx context.Context, db DB, conds ...TasksCondition) ([]*Task, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find task: %w", err)
-	}
-	sql := `SELECT "id", "state", "color"::text, "owner_id" FROM "tasks"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Task](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find task: %w", err)
 	}
@@ -166,6 +163,17 @@ func (t TasksTable) UpdateByID(ctx context.Context, db DB, id int, input *TasksI
 // isn't one.
 func (t TasksTable) DeleteByID(ctx context.Context, db DB, id int) (*Task, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t TasksTable) findMany(ctx context.Context, db DB, conds ...TasksCondition) ([]*Task, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"tasks"`, `"id", "state", "color"::text, "owner_id"`)
+	return query[Task](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `tasks` table in the order of the row's fields

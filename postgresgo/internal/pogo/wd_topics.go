@@ -40,14 +40,16 @@ func (WdTopicsTable) Order() *WdTopicsOrder {
 	return &WdTopicsOrder{}
 }
 
-// Limit the number of rows that [WdTopicsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [WdTopicsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (WdTopicsTable) Limit(n int) WdTopicsCondition {
 	return limit[WdTopicsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [WdTopicsTable.Find] and [WdTopicsTable.FindMany]
-// find. Use it with [WdTopicsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [WdTopicsTable.Order], so the rows are in a stable order.
 func (WdTopicsTable) Offset(n int) WdTopicsCondition {
 	return limit[WdTopicsTable]{"OFFSET", n}
 }
@@ -89,12 +91,7 @@ func (t WdTopicsTable) Find(ctx context.Context, db DB, conds ...WdTopicsConditi
 // FindMany rows in the `wd_topics` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t WdTopicsTable) FindMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find wdTopic: %w", err)
-	}
-	sql := `SELECT "id", "aliases" FROM "wd_topics"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[WdTopic](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find wdTopic: %w", err)
 	}
@@ -199,6 +196,17 @@ func (t WdTopicsTable) UpsertWithByID(ctx context.Context, db DB, create, update
 // own values, which fires UPDATE triggers. Create must set `id`.
 func (t WdTopicsTable) FindOrCreateByID(ctx context.Context, db DB, create *WdTopicsInput) (*WdTopic, error) {
 	return t.upsert(ctx, db, []int{0}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t WdTopicsTable) findMany(ctx context.Context, db DB, conds ...WdTopicsCondition) ([]*WdTopic, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"wd_topics"`, `"id", "aliases"`)
+	return query[WdTopic](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `wd_topics` table in the order of the row's fields

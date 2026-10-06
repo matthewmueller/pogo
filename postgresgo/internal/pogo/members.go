@@ -62,14 +62,16 @@ func (MembersTable) Order() *MembersOrder {
 	return &MembersOrder{}
 }
 
-// Limit the number of rows that [MembersTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [MembersTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (MembersTable) Limit(n int) MembersCondition {
 	return limit[MembersTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [MembersTable.Find] and [MembersTable.FindMany]
-// find. Use it with [MembersTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [MembersTable.Order], so the rows are in a stable order.
 func (MembersTable) Offset(n int) MembersCondition {
 	return limit[MembersTable]{"OFFSET", n}
 }
@@ -118,18 +120,7 @@ func (t MembersTable) Find(ctx context.Context, db DB, conds ...MembersCondition
 // FindMany rows in the `members` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t MembersTable) FindMany(ctx context.Context, db DB, conds ...MembersCondition) ([]*Member, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find member: %w", err)
-	}
-	sql := `SELECT "id", "org_id", "name" FROM "members"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*Member) error
-	for _, cond := range conds {
-		if include, ok := cond.(*MembersInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find member: %w", err)
 	}
@@ -199,6 +190,23 @@ func (t MembersTable) UpdateByID(ctx context.Context, db DB, id int, input *Memb
 // isn't one.
 func (t MembersTable) DeleteByID(ctx context.Context, db DB, id int) (*Member, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t MembersTable) findMany(ctx context.Context, db DB, conds ...MembersCondition) ([]*Member, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"members"`, `"id", "org_id", "name"`)
+	var preloads []func(context.Context, DB, []*Member) error
+	for _, cond := range conds {
+		if include, ok := cond.(*MembersInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `members` table in the order of the row's fields
@@ -618,15 +626,16 @@ func (i *MembersInclude) clause(MembersTable) *clause {
 }
 
 // Org includes the `orgs` row that `members.org_id` points to in
-// [Member.Org]. The conditions apply to the included rows, so they can
-// filter and sort them: Org(Orgs.Where()..., Orgs.Order()...).
+// [Member.Org]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Org(Orgs.Where()..., Orgs.Include()...).
 // To filter the `members` rows by them instead, use [MembersWhere.Org].
 func (i *MembersInclude) Org(conds ...OrgsCondition) *MembersInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Member) error {
 		parentKeys := keys(parents, func(parent *Member) *int { return &parent.OrgID })
-		children, err := Orgs.FindMany(ctx, db, append([]OrgsCondition{Orgs.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Orgs.findMany(ctx, db, append([]OrgsCondition{Orgs.Where().IDIn(parentKeys...), partition[OrgsTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Member.Org: %w", err)
+			return fmt.Errorf("include Member.Org: %w", err)
 		}
 		byKey := index(children, func(child *Org) *int { return &child.ID })
 		for _, parent := range parents {
@@ -638,15 +647,16 @@ func (i *MembersInclude) Org(conds ...OrgsCondition) *MembersInclude {
 }
 
 // Agent includes the `agents` row whose `agents.id` points to each `members` row in
-// [Member.Agent]. The conditions apply to the included rows, so they can
-// filter and sort them: Agent(Agents.Where()..., Agents.Order()...).
+// [Member.Agent]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Agent(Agents.Where()..., Agents.Include()...).
 // To filter the `members` rows by them instead, use [MembersWhere.Agent].
 func (i *MembersInclude) Agent(conds ...AgentsCondition) *MembersInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Member) error {
 		parentKeys := keys(parents, func(parent *Member) *int { return &parent.ID })
-		children, err := Agents.FindMany(ctx, db, append([]AgentsCondition{Agents.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Agents.findMany(ctx, db, append([]AgentsCondition{Agents.Where().IDIn(parentKeys...), partition[AgentsTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Member.Agent: %w", err)
+			return fmt.Errorf("include Member.Agent: %w", err)
 		}
 		byKey := index(children, func(child *Agent) *int { return &child.ID })
 		for _, parent := range parents {
@@ -658,15 +668,16 @@ func (i *MembersInclude) Agent(conds ...AgentsCondition) *MembersInclude {
 }
 
 // LanesByManager includes the `lanes` rows whose `lanes.manager_id` points to each `members` row in
-// [Member.LanesByManager]. The conditions apply to the included rows, so they can
-// filter and sort them: LanesByManager(Lanes.Where()..., Lanes.Order()...).
+// [Member.LanesByManager]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: LanesByManager(Lanes.Where()..., Lanes.Include()...).
 // To filter the `members` rows by them instead, use [MembersWhere.LanesByManager].
 func (i *MembersInclude) LanesByManager(conds ...LanesCondition) *MembersInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Member) error {
 		parentKeys := keys(parents, func(parent *Member) *int { return &parent.ID })
-		children, err := Lanes.FindMany(ctx, db, append([]LanesCondition{Lanes.Where().ManagerIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Lanes.findMany(ctx, db, append([]LanesCondition{Lanes.Where().ManagerIDIn(parentKeys...), partition[LanesTable]{`"manager_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Member.LanesByManager: %w", err)
+			return fmt.Errorf("include Member.LanesByManager: %w", err)
 		}
 		byKey := group(children, func(child *Lane) *int { return child.ManagerID })
 		for _, parent := range parents {
@@ -682,15 +693,16 @@ func (i *MembersInclude) LanesByManager(conds ...LanesCondition) *MembersInclude
 }
 
 // LanesByReviewer includes the `lanes` rows whose `lanes.reviewer_id` points to each `members` row in
-// [Member.LanesByReviewer]. The conditions apply to the included rows, so they can
-// filter and sort them: LanesByReviewer(Lanes.Where()..., Lanes.Order()...).
+// [Member.LanesByReviewer]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: LanesByReviewer(Lanes.Where()..., Lanes.Include()...).
 // To filter the `members` rows by them instead, use [MembersWhere.LanesByReviewer].
 func (i *MembersInclude) LanesByReviewer(conds ...LanesCondition) *MembersInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Member) error {
 		parentKeys := keys(parents, func(parent *Member) *int { return &parent.ID })
-		children, err := Lanes.FindMany(ctx, db, append([]LanesCondition{Lanes.Where().ReviewerIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Lanes.findMany(ctx, db, append([]LanesCondition{Lanes.Where().ReviewerIDIn(parentKeys...), partition[LanesTable]{`"reviewer_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Member.LanesByReviewer: %w", err)
+			return fmt.Errorf("include Member.LanesByReviewer: %w", err)
 		}
 		byKey := group(children, func(child *Lane) *int { return child.ReviewerID })
 		for _, parent := range parents {
@@ -706,15 +718,16 @@ func (i *MembersInclude) LanesByReviewer(conds ...LanesCondition) *MembersInclud
 }
 
 // MemberProjects includes the `members_projects` rows whose `members_projects.member_id` points to each `members` row in
-// [Member.MemberProjects]. The conditions apply to the included rows, so they can
-// filter and sort them: MemberProjects(MemberProjects.Where()..., MemberProjects.Order()...).
+// [Member.MemberProjects]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: MemberProjects(MemberProjects.Where()..., MemberProjects.Include()...).
 // To filter the `members` rows by them instead, use [MembersWhere.MemberProjects].
 func (i *MembersInclude) MemberProjects(conds ...MemberProjectsCondition) *MembersInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Member) error {
 		parentKeys := keys(parents, func(parent *Member) *int { return &parent.ID })
-		children, err := MemberProjects.FindMany(ctx, db, append([]MemberProjectsCondition{MemberProjects.Where().MemberIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := MemberProjects.findMany(ctx, db, append([]MemberProjectsCondition{MemberProjects.Where().MemberIDIn(parentKeys...), partition[MemberProjectsTable]{`"member_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Member.MemberProjects: %w", err)
+			return fmt.Errorf("include Member.MemberProjects: %w", err)
 		}
 		byKey := group(children, func(child *MemberProject) *int { return &child.MemberID })
 		for _, parent := range parents {
@@ -730,20 +743,21 @@ func (i *MembersInclude) MemberProjects(conds ...MemberProjectsCondition) *Membe
 }
 
 // Projects includes the `projects` rows linked to each `members` row through `members_projects` in
-// [Member.Projects]. The conditions apply to the included rows, so they can
-// filter and sort them: Projects(Projects.Where()..., Projects.Order()...).
+// [Member.Projects]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Projects(Projects.Where()..., Projects.Include()...).
 // To filter the `members` rows by them instead, use [MembersWhere.Projects].
 func (i *MembersInclude) Projects(conds ...ProjectsCondition) *MembersInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Member) error {
 		parentKeys := keys(parents, func(parent *Member) *int { return &parent.ID })
-		joins, err := MemberProjects.FindMany(ctx, db, MemberProjects.Where().MemberIDIn(parentKeys...))
+		joins, err := MemberProjects.findMany(ctx, db, MemberProjects.Where().MemberIDIn(parentKeys...))
 		if err != nil {
-			return fmt.Errorf("unable to include Member.Projects: %w", err)
+			return fmt.Errorf("include Member.Projects: %w", err)
 		}
 		childKeys := keys(joins, func(join *MemberProject) *int { return &join.ProjectID })
-		children, err := Projects.FindMany(ctx, db, append([]ProjectsCondition{Projects.Where().IDIn(childKeys...)}, conds...)...)
+		rest, page := paginate[Project](conds)
+		children, err := Projects.findMany(ctx, db, append([]ProjectsCondition{Projects.Where().IDIn(childKeys...)}, rest...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Member.Projects: %w", err)
+			return fmt.Errorf("include Member.Projects: %w", err)
 		}
 		// attach the children in the order they were found
 		byKey := index(parents, func(parent *Member) *int { return &parent.ID })
@@ -758,21 +772,26 @@ func (i *MembersInclude) Projects(conds ...ProjectsCondition) *MembersInclude {
 				}
 			}
 		}
+		// the limit and offset apply to each parent's rows
+		for _, parent := range parents {
+			parent.Projects = page(parent.Projects)
+		}
 		return nil
 	})
 	return i
 }
 
 // Profile includes the `profiles` row whose `profiles.member_id` points to each `members` row in
-// [Member.Profile]. The conditions apply to the included rows, so they can
-// filter and sort them: Profile(Profiles.Where()..., Profiles.Order()...).
+// [Member.Profile]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Profile(Profiles.Where()..., Profiles.Include()...).
 // To filter the `members` rows by them instead, use [MembersWhere.Profile].
 func (i *MembersInclude) Profile(conds ...ProfilesCondition) *MembersInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Member) error {
 		parentKeys := keys(parents, func(parent *Member) *int { return &parent.ID })
-		children, err := Profiles.FindMany(ctx, db, append([]ProfilesCondition{Profiles.Where().MemberIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Profiles.findMany(ctx, db, append([]ProfilesCondition{Profiles.Where().MemberIDIn(parentKeys...), partition[ProfilesTable]{`"member_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Member.Profile: %w", err)
+			return fmt.Errorf("include Member.Profile: %w", err)
 		}
 		byKey := index(children, func(child *Profile) *int { return &child.MemberID })
 		for _, parent := range parents {

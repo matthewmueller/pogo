@@ -41,14 +41,16 @@ func (EventsTable) Order() *EventsOrder {
 	return &EventsOrder{}
 }
 
-// Limit the number of rows that [EventsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [EventsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (EventsTable) Limit(n int) EventsCondition {
 	return limit[EventsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [EventsTable.Find] and [EventsTable.FindMany]
-// find. Use it with [EventsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [EventsTable.Order], so the rows are in a stable order.
 func (EventsTable) Offset(n int) EventsCondition {
 	return limit[EventsTable]{"OFFSET", n}
 }
@@ -90,12 +92,7 @@ func (t EventsTable) Find(ctx context.Context, db DB, conds ...EventsCondition) 
 // FindMany rows in the `events` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t EventsTable) FindMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find event: %w", err)
-	}
-	sql := `SELECT "id", "time" FROM "events"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Event](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find event: %w", err)
 	}
@@ -165,6 +162,17 @@ func (t EventsTable) UpdateByID(ctx context.Context, db DB, id int, input *Event
 // isn't one.
 func (t EventsTable) DeleteByID(ctx context.Context, db DB, id int) (*Event, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t EventsTable) findMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"events"`, `"id", "time"`)
+	return query[Event](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `events` table in the order of the row's fields

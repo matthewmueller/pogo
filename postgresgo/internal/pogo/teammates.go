@@ -56,14 +56,16 @@ func (TeammatesTable) Order() *TeammatesOrder {
 	return &TeammatesOrder{}
 }
 
-// Limit the number of rows that [TeammatesTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [TeammatesTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (TeammatesTable) Limit(n int) TeammatesCondition {
 	return limit[TeammatesTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [TeammatesTable.Find] and [TeammatesTable.FindMany]
-// find. Use it with [TeammatesTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [TeammatesTable.Order], so the rows are in a stable order.
 func (TeammatesTable) Offset(n int) TeammatesCondition {
 	return limit[TeammatesTable]{"OFFSET", n}
 }
@@ -112,18 +114,7 @@ func (t TeammatesTable) Find(ctx context.Context, db DB, conds ...TeammatesCondi
 // FindMany rows in the `teammates` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t TeammatesTable) FindMany(ctx context.Context, db DB, conds ...TeammatesCondition) ([]*Teammate, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find teammate: %w", err)
-	}
-	sql := `SELECT "id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone" FROM "teammates"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*Teammate) error
-	for _, cond := range conds {
-		if include, ok := cond.(*TeammatesInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find teammate: %w", err)
 	}
@@ -249,6 +240,23 @@ func (t TeammatesTable) UpsertWithBySlackID(ctx context.Context, db DB, create, 
 // own values, which fires UPDATE triggers. Create must set `slack_id`.
 func (t TeammatesTable) FindOrCreateBySlackID(ctx context.Context, db DB, create *TeammatesInput) (*Teammate, error) {
 	return t.upsert(ctx, db, []int{2}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t TeammatesTable) findMany(ctx context.Context, db DB, conds ...TeammatesCondition) ([]*Teammate, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"teammates"`, `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`)
+	var preloads []func(context.Context, DB, []*Teammate) error
+	for _, cond := range conds {
+		if include, ok := cond.(*TeammatesInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `teammates` table in the order of the row's fields
@@ -1494,15 +1502,16 @@ func (i *TeammatesInclude) clause(TeammatesTable) *clause {
 }
 
 // Team includes the `teams` row that `teammates.team_id` points to in
-// [Teammate.Team]. The conditions apply to the included rows, so they can
-// filter and sort them: Team(Teams.Where()..., Teams.Order()...).
+// [Teammate.Team]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Team(Teams.Where()..., Teams.Include()...).
 // To filter the `teammates` rows by them instead, use [TeammatesWhere.Team].
 func (i *TeammatesInclude) Team(conds ...TeamsCondition) *TeammatesInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Teammate) error {
 		parentKeys := keys(parents, func(parent *Teammate) *int { return &parent.TeamID })
-		children, err := Teams.FindMany(ctx, db, append([]TeamsCondition{Teams.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Teams.findMany(ctx, db, append([]TeamsCondition{Teams.Where().IDIn(parentKeys...), partition[TeamsTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Teammate.Team: %w", err)
+			return fmt.Errorf("include Teammate.Team: %w", err)
 		}
 		byKey := index(children, func(child *Team) *int { return &child.ID })
 		for _, parent := range parents {
@@ -1514,15 +1523,16 @@ func (i *TeammatesInclude) Team(conds ...TeamsCondition) *TeammatesInclude {
 }
 
 // Reports includes the `reports` rows whose `reports.teammate_id` points to each `teammates` row in
-// [Teammate.Reports]. The conditions apply to the included rows, so they can
-// filter and sort them: Reports(Reports.Where()..., Reports.Order()...).
+// [Teammate.Reports]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Reports(Reports.Where()..., Reports.Include()...).
 // To filter the `teammates` rows by them instead, use [TeammatesWhere.Reports].
 func (i *TeammatesInclude) Reports(conds ...ReportsCondition) *TeammatesInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Teammate) error {
 		parentKeys := keys(parents, func(parent *Teammate) *int { return &parent.ID })
-		children, err := Reports.FindMany(ctx, db, append([]ReportsCondition{Reports.Where().TeammateIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Reports.findMany(ctx, db, append([]ReportsCondition{Reports.Where().TeammateIDIn(parentKeys...), partition[ReportsTable]{`"teammate_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Teammate.Reports: %w", err)
+			return fmt.Errorf("include Teammate.Reports: %w", err)
 		}
 		byKey := group(children, func(child *Report) *int { return &child.TeammateID })
 		for _, parent := range parents {
@@ -1538,15 +1548,16 @@ func (i *TeammatesInclude) Reports(conds ...ReportsCondition) *TeammatesInclude 
 }
 
 // StandupTeammates includes the `standups_teammates` rows whose `standups_teammates.teammate_id` points to each `teammates` row in
-// [Teammate.StandupTeammates]. The conditions apply to the included rows, so they can
-// filter and sort them: StandupTeammates(StandupTeammates.Where()..., StandupTeammates.Order()...).
+// [Teammate.StandupTeammates]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: StandupTeammates(StandupTeammates.Where()..., StandupTeammates.Include()...).
 // To filter the `teammates` rows by them instead, use [TeammatesWhere.StandupTeammates].
 func (i *TeammatesInclude) StandupTeammates(conds ...StandupTeammatesCondition) *TeammatesInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Teammate) error {
 		parentKeys := keys(parents, func(parent *Teammate) *int { return &parent.ID })
-		children, err := StandupTeammates.FindMany(ctx, db, append([]StandupTeammatesCondition{StandupTeammates.Where().TeammateIDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := StandupTeammates.findMany(ctx, db, append([]StandupTeammatesCondition{StandupTeammates.Where().TeammateIDIn(parentKeys...), partition[StandupTeammatesTable]{`"teammate_id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Teammate.StandupTeammates: %w", err)
+			return fmt.Errorf("include Teammate.StandupTeammates: %w", err)
 		}
 		byKey := group(children, func(child *StandupTeammate) *int { return &child.TeammateID })
 		for _, parent := range parents {

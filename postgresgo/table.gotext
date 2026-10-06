@@ -58,14 +58,16 @@ func ({{ $.Table.Plural }}Table) Order() *{{ $.Table.Plural }}Order {
 	return &{{ $.Table.Plural }}Order{}
 }
 
-// Limit the number of rows that [{{ $.Table.Plural }}Table.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [{{ $.Table.Plural }}Table.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func ({{ $.Table.Plural }}Table) Limit(n int) {{ $.Table.Plural }}Condition {
 	return limit[{{ $.Table.Plural }}Table]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [{{ $.Table.Plural }}Table.Find] and [{{ $.Table.Plural }}Table.FindMany]
-// find. Use it with [{{ $.Table.Plural }}Table.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [{{ $.Table.Plural }}Table.Order], so the rows are in a stable order.
 func ({{ $.Table.Plural }}Table) Offset(n int) {{ $.Table.Plural }}Condition {
 	return limit[{{ $.Table.Plural }}Table]{"OFFSET", n}
 }
@@ -116,22 +118,7 @@ func (t {{ $.Table.Plural }}Table) Find(ctx context.Context, db DB, conds ...{{ 
 // FindMany rows in the {{ $.Table.Backticked }} table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t {{ $.Table.Plural }}Table) FindMany(ctx context.Context, db DB, conds ...{{ $.Table.Plural }}Condition) ([]*{{ $.Table.Pascal }}, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find {{ $.Table.Camel }}: %w", err)
-	}
-	sql := `SELECT {{ $.Table.Select }} FROM {{ $.Table.SQLName }}` + clauses.where + clauses.order + clauses.limit
-	{{- if $.Table.Includes }}
-	var preloads []func(context.Context, DB, []*{{ $.Table.Pascal }}) error
-	for _, cond := range conds {
-		if include, ok := cond.(*{{ $.Table.Plural }}Include); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
-	{{- else }}
-	rows, err := query[{{ $.Table.Pascal }}](ctx, db, sql, clauses.params...)
-	{{- end }}
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find {{ $.Table.Camel }}: %w", err)
 	}
@@ -241,6 +228,27 @@ func (t {{ $.Table.Plural }}Table) FindOrCreateBy{{ $key.Method }}(ctx context.C
 	return t.upsert(ctx, db, {{ $key.Positions }}, create, t.New())
 }
 {{- end }}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t {{ $.Table.Plural }}Table) findMany(ctx context.Context, db DB, conds ...{{ $.Table.Plural }}Condition) ([]*{{ $.Table.Pascal }}, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`{{ $.Table.SQLName }}`, `{{ $.Table.Select }}`)
+	{{- if $.Table.Includes }}
+	var preloads []func(context.Context, DB, []*{{ $.Table.Pascal }}) error
+	for _, cond := range conds {
+		if include, ok := cond.(*{{ $.Table.Plural }}Include); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
+	{{- else }}
+	return query[{{ $.Table.Pascal }}](ctx, db, sql, clauses.params...)
+	{{- end }}
+}
 
 // columns of the {{ $.Table.Backticked }} table in the order of the row's fields
 func ({{ $.Table.Plural }}Table) columns() []column {
@@ -398,25 +406,22 @@ func (i *{{ $.Table.Plural }}Include) clause({{ $.Table.Plural }}Table) *clause 
 {{- $target := $include.Target }}
 
 // {{ $include.Name }} includes {{ $include.Rows "each" }} in
-// [{{ $.Table.Pascal }}.{{ $include.Name }}]. The conditions apply to the included rows, so they can
-{{- if $target.Includes }}
-// filter, sort and include more of them: {{ $include.Name }}({{ $target.Plural }}.Where()..., {{ $target.Plural }}.Include()...).
-{{- else }}
-// filter and sort them: {{ $include.Name }}({{ $target.Plural }}.Where()..., {{ $target.Plural }}.Order()...).
-{{- end }}
+// [{{ $.Table.Pascal }}.{{ $include.Name }}]. Its conditions filter, sort and limit the rows included for
+// each row{{ if $target.Includes }}, and include more of them{{ end }}: {{ $include.Name }}({{ $target.Plural }}.Where()..., {{ $target.Plural }}.{{ if $target.Includes }}Include{{ else }}Order{{ end }}()...).
 // To filter the {{ $.Table.Backticked }} rows by them instead, use [{{ $.Table.Plural }}Where.{{ $include.Name }}].
 func (i *{{ $.Table.Plural }}Include) {{ $include.Name }}(conds ...{{ $target.Plural }}Condition) *{{ $.Table.Plural }}Include {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*{{ $.Table.Pascal }}) error {
 		parentKeys := keys(parents, func(parent *{{ $.Table.Pascal }}) *{{ $include.ParentKey.GoType }} { return {{ $include.ParentKey.Ref "parent" }} })
 		{{- with $join := $include.Join }}
-		joins, err := {{ $join.Table.Plural }}.FindMany(ctx, db, {{ $join.Table.Plural }}.Where().{{ $join.ParentKey.Pascal }}In(parentKeys...))
+		joins, err := {{ $join.Table.Plural }}.findMany(ctx, db, {{ $join.Table.Plural }}.Where().{{ $join.ParentKey.Pascal }}In(parentKeys...))
 		if err != nil {
-			return fmt.Errorf("unable to include {{ $.Table.Pascal }}.{{ $include.Name }}: %w", err)
+			return fmt.Errorf("include {{ $.Table.Pascal }}.{{ $include.Name }}: %w", err)
 		}
 		childKeys := keys(joins, func(join *{{ $join.Table.Pascal }}) *{{ $join.ChildKey.GoType }} { return {{ $join.ChildKey.Ref "join" }} })
-		children, err := {{ $target.Plural }}.FindMany(ctx, db, append([]{{ $target.Plural }}Condition{ {{- $target.Plural }}.Where().{{ $include.ChildKey.Pascal }}In(childKeys...)}, conds...)...)
+		rest, page := paginate[{{ $target.Pascal }}](conds)
+		children, err := {{ $target.Plural }}.findMany(ctx, db, append([]{{ $target.Plural }}Condition{ {{- $target.Plural }}.Where().{{ $include.ChildKey.Pascal }}In(childKeys...)}, rest...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include {{ $.Table.Pascal }}.{{ $include.Name }}: %w", err)
+			return fmt.Errorf("include {{ $.Table.Pascal }}.{{ $include.Name }}: %w", err)
 		}
 		// attach the children in the order they were found
 		byKey := index(parents, func(parent *{{ $.Table.Pascal }}) *{{ $include.ParentKey.GoType }} { return {{ $include.ParentKey.Ref "parent" }} })
@@ -431,10 +436,15 @@ func (i *{{ $.Table.Plural }}Include) {{ $include.Name }}(conds ...{{ $target.Pl
 				}
 			}
 		}
+		// the limit and offset apply to each parent's rows
+		for _, parent := range parents {
+			parent.{{ $include.Name }} = page(parent.{{ $include.Name }})
+		}
 		{{- else }}
-		children, err := {{ $target.Plural }}.FindMany(ctx, db, append([]{{ $target.Plural }}Condition{ {{- $target.Plural }}.Where().{{ $include.ChildKey.Pascal }}In(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := {{ $target.Plural }}.findMany(ctx, db, append([]{{ $target.Plural }}Condition{ {{- $target.Plural }}.Where().{{ $include.ChildKey.Pascal }}In(parentKeys...), partition[{{ $target.Plural }}Table]{`{{ $include.ChildKey.SQLName }}`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include {{ $.Table.Pascal }}.{{ $include.Name }}: %w", err)
+			return fmt.Errorf("include {{ $.Table.Pascal }}.{{ $include.Name }}: %w", err)
 		}
 		{{- if $include.Many }}
 		byKey := group(children, func(child *{{ $target.Pascal }}) *{{ $include.ChildKey.GoType }} { return {{ $include.ChildKey.Ref "child" }} })

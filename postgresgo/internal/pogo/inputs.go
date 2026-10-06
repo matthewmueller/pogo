@@ -45,14 +45,16 @@ func (InputsTable) Order() *InputsOrder {
 	return &InputsOrder{}
 }
 
-// Limit the number of rows that [InputsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [InputsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (InputsTable) Limit(n int) InputsCondition {
 	return limit[InputsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [InputsTable.Find] and [InputsTable.FindMany]
-// find. Use it with [InputsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [InputsTable.Order], so the rows are in a stable order.
 func (InputsTable) Offset(n int) InputsCondition {
 	return limit[InputsTable]{"OFFSET", n}
 }
@@ -94,12 +96,7 @@ func (t InputsTable) Find(ctx context.Context, db DB, conds ...InputsCondition) 
 // FindMany rows in the `inputs` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t InputsTable) FindMany(ctx context.Context, db DB, conds ...InputsCondition) ([]*Input, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find input: %w", err)
-	}
-	sql := `SELECT "id", "in", "columns", "values", "set", "row", "value" FROM "inputs"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Input](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find input: %w", err)
 	}
@@ -169,6 +166,17 @@ func (t InputsTable) UpdateByID(ctx context.Context, db DB, id int, input *Input
 // isn't one.
 func (t InputsTable) DeleteByID(ctx context.Context, db DB, id int) (*Input, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t InputsTable) findMany(ctx context.Context, db DB, conds ...InputsCondition) ([]*Input, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"inputs"`, `"id", "in", "columns", "values", "set", "row", "value"`)
+	return query[Input](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `inputs` table in the order of the row's fields

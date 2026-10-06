@@ -29,7 +29,8 @@
 // the fields of each row (e.g. [{{ $t.Pascal }}.{{ $include.Name }}]). Fields that weren't included
 // are nil. An included slice without rows is empty, so it renders as [] in
 // JSON. Each include runs one query, no matter how many rows were found, and
-// its conditions filter, sort and include more of the related rows. The
+// its conditions filter, sort and include more of the related rows. Its Limit
+// and Offset apply to each row's related rows (e.g. the newest 3 of each). The
 // queries read the same snapshot of the database in a read-only transaction,
 // unless db is already a transaction.
 {{- end }}
@@ -46,6 +47,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	{{- if $.Enums }}
@@ -81,11 +83,22 @@ func IsNotFound(err error) bool {
 // clauses are the SQL clauses built from conditions. Each one starts with a
 // space if it's set (e.g. ` WHERE "id" = $1`).
 type clauses struct {
-	where   string
-	order   string
-	limit   string // LIMIT and OFFSET
-	params  []any
-	include bool // FindMany runs the includes after the query
+	where     string
+	order     string
+	limit     string // LIMIT and OFFSET, or a WHERE on the row numbers with a partition
+	partition string // column whose rows are numbered, so the limit applies to each value
+	params    []any
+	include   bool // FindMany runs the includes after the query
+}
+
+// find is the SELECT of the columns from the table. With a partition, the rows
+// are numbered for each value of its column, so the LIMIT and OFFSET apply to
+// the rows with each value (e.g. the first 3 rows for each parent).
+func (c *clauses) find(table, columns string) string {
+	if c.partition == "" {
+		return "SELECT " + columns + " FROM " + table + c.where + c.order + c.limit
+	}
+	return "SELECT " + columns + " FROM (SELECT *, row_number() OVER (PARTITION BY " + c.partition + c.order + `) AS "_pogo_row" FROM ` + table + c.where + ") AS " + table + c.limit + c.order
 }
 
 // filter is the WHERE clause for an UPDATE or DELETE, which don't support
@@ -104,8 +117,13 @@ func (c *clauses) filter() (string, error) {
 // after start. When there's more than one LIMIT or OFFSET, the last one is used.
 func conditions[T any](table T, start int, conds ...condition[T]) (*clauses, error) {
 	c := new(clauses)
+	// param adds a param and returns its reference (e.g. $3)
+	param := func(value any) string {
+		c.params = append(c.params, value)
+		return "$" + strconv.Itoa(start+len(c.params))
+	}
 	var wheres, orders []string
-	var limit, offset *clause
+	var limit, offset, partition *clause
 	for _, cond := range conds {
 		part := cond.clause(table)
 		switch part.kind {
@@ -114,9 +132,8 @@ func conditions[T any](table T, start int, conds ...condition[T]) (*clauses, err
 				continue
 			}
 			refs := make([]any, len(part.params))
-			for i, param := range part.params {
-				c.params = append(c.params, param)
-				refs[i] = "$" + strconv.Itoa(start+len(c.params))
+			for i, value := range part.params {
+				refs[i] = param(value)
 			}
 			if part.kind == "WHERE" {
 				wheres = append(wheres, fmt.Sprintf(part.format, refs...))
@@ -127,6 +144,8 @@ func conditions[T any](table T, start int, conds ...condition[T]) (*clauses, err
 			limit = part
 		case "OFFSET":
 			offset = part
+		case "PARTITION BY":
+			partition = part
 		case "INCLUDE":
 			c.include = true
 		default:
@@ -140,12 +159,25 @@ func conditions[T any](table T, start int, conds ...condition[T]) (*clauses, err
 		c.order = " ORDER BY " + strings.Join(orders, ", ")
 	}
 	// number the limit and offset last, so overridden ones aren't params
-	for _, part := range []*clause{limit, offset} {
-		if part != nil {
-			c.params = append(c.params, part.params...)
-			c.limit += " " + part.kind + " $" + strconv.Itoa(start+len(c.params))
+	if partition == nil || (limit == nil && offset == nil) {
+		for _, part := range []*clause{limit, offset} {
+			if part != nil {
+				c.limit += " " + part.kind + " " + param(part.n)
+			}
 		}
+		return c, nil
 	}
+	// keep the rows numbered after the offset, up to the limit
+	var rows []string
+	skip := 0
+	if offset != nil {
+		skip = offset.n
+		rows = append(rows, `"_pogo_row" > `+param(skip))
+	}
+	if limit != nil {
+		rows = append(rows, `"_pogo_row" <= `+param(skip+limit.n))
+	}
+	c.partition, c.limit = partition.format, " WHERE "+strings.Join(rows, " AND ")
 	return c, nil
 }
 
@@ -332,9 +364,10 @@ type condition[T any] interface {
 
 // clause is a SQL fragment with params
 type clause struct {
-	kind   string // WHERE, ORDER BY, LIMIT, OFFSET or INCLUDE
+	kind   string // WHERE, ORDER BY, LIMIT, OFFSET, PARTITION BY or INCLUDE
 	format string
 	params []any
+	n      int // rows for LIMIT and OFFSET
 }
 
 // limit is a LIMIT or OFFSET for table T
@@ -344,7 +377,39 @@ type limit[T any] struct {
 }
 
 func (l limit[T]) clause(T) *clause {
-	return &clause{kind: l.kind, params: []any{l.n}}
+	return &clause{kind: l.kind, n: l.n}
+}
+
+// partition makes the LIMIT and OFFSET apply to the rows with each value of
+// the column, instead of all the rows. Includes partition by the parent's key.
+type partition[T any] struct {
+	column string
+}
+
+func (p partition[T]) clause(T) *clause {
+	return &clause{kind: "PARTITION BY", format: p.column}
+}
+
+// paginate takes the LIMIT and OFFSET out of the conditions and returns a page
+// function that applies them to a parent's rows instead. Many to many includes
+// use it, because a join table links their rows, so they can't be partitioned.
+func paginate[Row, T any](conds []condition[T]) (rest []condition[T], page func([]*Row) []*Row) {
+	n, skip := math.MaxInt, 0
+	for _, cond := range conds {
+		l, ok := cond.(limit[T])
+		switch {
+		case !ok:
+			rest = append(rest, cond)
+		case l.kind == "LIMIT":
+			n = max(l.n, 0)
+		default:
+			skip = max(l.n, 0)
+		}
+	}
+	return rest, func(rows []*Row) []*Row {
+		rows = rows[min(skip, len(rows)):]
+		return rows[:min(n, len(rows))]
+	}
 }
 
 // subquery adds the filter's WHERE to the sql, which selects the column that

@@ -46,14 +46,16 @@ func (CardLabelsTable) Order() *CardLabelsOrder {
 	return &CardLabelsOrder{}
 }
 
-// Limit the number of rows that [CardLabelsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [CardLabelsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (CardLabelsTable) Limit(n int) CardLabelsCondition {
 	return limit[CardLabelsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [CardLabelsTable.Find] and [CardLabelsTable.FindMany]
-// find. Use it with [CardLabelsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [CardLabelsTable.Order], so the rows are in a stable order.
 func (CardLabelsTable) Offset(n int) CardLabelsCondition {
 	return limit[CardLabelsTable]{"OFFSET", n}
 }
@@ -102,18 +104,7 @@ func (t CardLabelsTable) Find(ctx context.Context, db DB, conds ...CardLabelsCon
 // FindMany rows in the `cards_labels` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t CardLabelsTable) FindMany(ctx context.Context, db DB, conds ...CardLabelsCondition) ([]*CardLabel, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find cardLabel: %w", err)
-	}
-	sql := `SELECT "card_id", "label_id" FROM "cards_labels"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*CardLabel) error
-	for _, cond := range conds {
-		if include, ok := cond.(*CardLabelsInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find cardLabel: %w", err)
 	}
@@ -218,6 +209,23 @@ func (t CardLabelsTable) UpsertWithByCardIDAndLabelID(ctx context.Context, db DB
 // own values, which fires UPDATE triggers. Create must set `card_id` and `label_id`.
 func (t CardLabelsTable) FindOrCreateByCardIDAndLabelID(ctx context.Context, db DB, create *CardLabelsInput) (*CardLabel, error) {
 	return t.upsert(ctx, db, []int{0, 1}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t CardLabelsTable) findMany(ctx context.Context, db DB, conds ...CardLabelsCondition) ([]*CardLabel, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"cards_labels"`, `"card_id", "label_id"`)
+	var preloads []func(context.Context, DB, []*CardLabel) error
+	for _, cond := range conds {
+		if include, ok := cond.(*CardLabelsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `cards_labels` table in the order of the row's fields
@@ -475,15 +483,16 @@ func (i *CardLabelsInclude) clause(CardLabelsTable) *clause {
 }
 
 // Card includes the `cards` row that `cards_labels.card_id` points to in
-// [CardLabel.Card]. The conditions apply to the included rows, so they can
-// filter and sort them: Card(Cards.Where()..., Cards.Order()...).
+// [CardLabel.Card]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Card(Cards.Where()..., Cards.Include()...).
 // To filter the `cards_labels` rows by them instead, use [CardLabelsWhere.Card].
 func (i *CardLabelsInclude) Card(conds ...CardsCondition) *CardLabelsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*CardLabel) error {
 		parentKeys := keys(parents, func(parent *CardLabel) *int { return &parent.CardID })
-		children, err := Cards.FindMany(ctx, db, append([]CardsCondition{Cards.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Cards.findMany(ctx, db, append([]CardsCondition{Cards.Where().IDIn(parentKeys...), partition[CardsTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include CardLabel.Card: %w", err)
+			return fmt.Errorf("include CardLabel.Card: %w", err)
 		}
 		byKey := index(children, func(child *Card) *int { return &child.ID })
 		for _, parent := range parents {
@@ -495,15 +504,16 @@ func (i *CardLabelsInclude) Card(conds ...CardsCondition) *CardLabelsInclude {
 }
 
 // Label includes the `labels` row that `cards_labels.label_id` points to in
-// [CardLabel.Label]. The conditions apply to the included rows, so they can
-// filter and sort them: Label(Labels.Where()..., Labels.Order()...).
+// [CardLabel.Label]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Label(Labels.Where()..., Labels.Include()...).
 // To filter the `cards_labels` rows by them instead, use [CardLabelsWhere.Label].
 func (i *CardLabelsInclude) Label(conds ...LabelsCondition) *CardLabelsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*CardLabel) error {
 		parentKeys := keys(parents, func(parent *CardLabel) *int { return &parent.LabelID })
-		children, err := Labels.FindMany(ctx, db, append([]LabelsCondition{Labels.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Labels.findMany(ctx, db, append([]LabelsCondition{Labels.Where().IDIn(parentKeys...), partition[LabelsTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include CardLabel.Label: %w", err)
+			return fmt.Errorf("include CardLabel.Label: %w", err)
 		}
 		byKey := index(children, func(child *Label) *int { return &child.ID })
 		for _, parent := range parents {

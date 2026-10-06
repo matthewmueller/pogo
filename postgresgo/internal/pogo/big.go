@@ -40,14 +40,16 @@ func (BigsTable) Order() *BigsOrder {
 	return &BigsOrder{}
 }
 
-// Limit the number of rows that [BigsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [BigsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (BigsTable) Limit(n int) BigsCondition {
 	return limit[BigsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [BigsTable.Find] and [BigsTable.FindMany]
-// find. Use it with [BigsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [BigsTable.Order], so the rows are in a stable order.
 func (BigsTable) Offset(n int) BigsCondition {
 	return limit[BigsTable]{"OFFSET", n}
 }
@@ -89,12 +91,7 @@ func (t BigsTable) Find(ctx context.Context, db DB, conds ...BigsCondition) (*Bi
 // FindMany rows in the `big` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t BigsTable) FindMany(ctx context.Context, db DB, conds ...BigsCondition) ([]*Big, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find big: %w", err)
-	}
-	sql := `SELECT "id", "large" FROM "big"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Big](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find big: %w", err)
 	}
@@ -164,6 +161,17 @@ func (t BigsTable) UpdateByID(ctx context.Context, db DB, id int, input *BigsInp
 // isn't one.
 func (t BigsTable) DeleteByID(ctx context.Context, db DB, id int) (*Big, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t BigsTable) findMany(ctx context.Context, db DB, conds ...BigsCondition) ([]*Big, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"big"`, `"id", "large"`)
+	return query[Big](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `big` table in the order of the row's fields

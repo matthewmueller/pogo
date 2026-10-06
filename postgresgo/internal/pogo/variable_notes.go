@@ -42,14 +42,16 @@ func (VariableNotesTable) Order() *VariableNotesOrder {
 	return &VariableNotesOrder{}
 }
 
-// Limit the number of rows that [VariableNotesTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [VariableNotesTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (VariableNotesTable) Limit(n int) VariableNotesCondition {
 	return limit[VariableNotesTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [VariableNotesTable.Find] and [VariableNotesTable.FindMany]
-// find. Use it with [VariableNotesTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [VariableNotesTable.Order], so the rows are in a stable order.
 func (VariableNotesTable) Offset(n int) VariableNotesCondition {
 	return limit[VariableNotesTable]{"OFFSET", n}
 }
@@ -91,12 +93,7 @@ func (t VariableNotesTable) Find(ctx context.Context, db DB, conds ...VariableNo
 // FindMany rows in the `variable_notes` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t VariableNotesTable) FindMany(ctx context.Context, db DB, conds ...VariableNotesCondition) ([]*VariableNote, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find variableNote: %w", err)
-	}
-	sql := `SELECT "id", "variable_name", "variable_key", "note" FROM "variable_notes"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[VariableNote](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find variableNote: %w", err)
 	}
@@ -166,6 +163,17 @@ func (t VariableNotesTable) UpdateByID(ctx context.Context, db DB, id int, input
 // isn't one.
 func (t VariableNotesTable) DeleteByID(ctx context.Context, db DB, id int) (*VariableNote, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t VariableNotesTable) findMany(ctx context.Context, db DB, conds ...VariableNotesCondition) ([]*VariableNote, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"variable_notes"`, `"id", "variable_name", "variable_key", "note"`)
+	return query[VariableNote](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `variable_notes` table in the order of the row's fields

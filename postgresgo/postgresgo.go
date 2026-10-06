@@ -36,10 +36,10 @@ func (g *Generator) Generate(pkg string, catalog *pogo.Catalog) ([]*pogo.File, e
 	}
 	tables := make([]*Table, len(catalog.Tables))
 	for i, table := range catalog.Tables {
-		tables[i] = &Table{
-			table:    table,
-			Includes: includes(g.log, table, catalog.Tables),
-		}
+		tables[i] = &Table{table: table}
+	}
+	for _, table := range tables {
+		table.Includes = includes(g.log, table.table, tables)
 	}
 	templates.Add(&gotext.File{
 		Path:     "pogo.go",

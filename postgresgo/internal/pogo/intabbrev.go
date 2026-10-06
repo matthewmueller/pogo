@@ -40,14 +40,16 @@ func (IntabbrevsTable) Order() *IntabbrevsOrder {
 	return &IntabbrevsOrder{}
 }
 
-// Limit the number of rows that [IntabbrevsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [IntabbrevsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (IntabbrevsTable) Limit(n int) IntabbrevsCondition {
 	return limit[IntabbrevsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [IntabbrevsTable.Find] and [IntabbrevsTable.FindMany]
-// find. Use it with [IntabbrevsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [IntabbrevsTable.Order], so the rows are in a stable order.
 func (IntabbrevsTable) Offset(n int) IntabbrevsCondition {
 	return limit[IntabbrevsTable]{"OFFSET", n}
 }
@@ -89,12 +91,7 @@ func (t IntabbrevsTable) Find(ctx context.Context, db DB, conds ...IntabbrevsCon
 // FindMany rows in the `intabbrev` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t IntabbrevsTable) FindMany(ctx context.Context, db DB, conds ...IntabbrevsCondition) ([]*Intabbrev, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find intabbrev: %w", err)
-	}
-	sql := `SELECT "id", "n" FROM "intabbrev"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Intabbrev](ctx, db, sql, clauses.params...)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find intabbrev: %w", err)
 	}
@@ -164,6 +161,17 @@ func (t IntabbrevsTable) UpdateByID(ctx context.Context, db DB, id int, input *I
 // isn't one.
 func (t IntabbrevsTable) DeleteByID(ctx context.Context, db DB, id int) (*Intabbrev, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t IntabbrevsTable) findMany(ctx context.Context, db DB, conds ...IntabbrevsCondition) ([]*Intabbrev, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"intabbrev"`, `"id", "n"`)
+	return query[Intabbrev](ctx, db, sql, clauses.params...)
 }
 
 // columns of the `intabbrev` table in the order of the row's fields

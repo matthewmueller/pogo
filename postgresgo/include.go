@@ -141,7 +141,12 @@ func matches(key, column *Column) bool {
 // keys with more than one column are skipped, and so are includes whose keys
 // can't be matched or whose name collides with a column, a filter or another
 // include.
-func includes(log *slog.Logger, table *pogo.Table, tables []*pogo.Table) []*Include {
+func includes(log *slog.Logger, table *pogo.Table, tables []*Table) []*Include {
+	// tableOf a catalog table, which has the includes of an include's target
+	tableOf := make(map[*pogo.Table]*Table, len(tables))
+	for _, t := range tables {
+		tableOf[t.table] = t
+	}
 	var includes []*Include
 	for _, foreign := range table.ForeignKeys {
 		if len(foreign.Columns) != 1 {
@@ -150,14 +155,15 @@ func includes(log *slog.Logger, table *pogo.Table, tables []*pogo.Table) []*Incl
 		}
 		includes = append(includes, &Include{
 			Name:      role(foreign),
-			Target:    &Table{table: foreign.Reference.Table},
+			Target:    tableOf[foreign.Reference.Table],
 			ParentKey: &Column{table, foreign.Columns[0]},
 			ChildKey:  &Column{foreign.Reference.Table, foreign.Reference.Columns[0]},
 			kind:      belongsTo,
 			foreign:   foreign,
 		})
 	}
-	for _, child := range tables {
+	for _, target := range tables {
+		child := target.table
 		join := joins(child)
 		references := slices.DeleteFunc(slices.Clone(child.ForeignKeys), func(foreign *pogo.ForeignKey) bool {
 			return len(foreign.Columns) != 1 || foreign.Reference.Table != table
@@ -167,7 +173,6 @@ func includes(log *slog.Logger, table *pogo.Table, tables []*pogo.Table) []*Incl
 			references = nil
 		}
 		for _, foreign := range references {
-			target := &Table{table: child}
 			include := &Include{
 				Name:      target.Plural(),
 				Target:    target,
@@ -190,14 +195,13 @@ func includes(log *slog.Logger, table *pogo.Table, tables []*pogo.Table) []*Incl
 				continue
 			}
 			through := join[1-i]
-			target := &Table{table: through.Reference.Table}
 			includes = append(includes, &Include{
-				Name:      target.Plural(),
-				Target:    target,
+				Name:      tableOf[through.Reference.Table].Plural(),
+				Target:    tableOf[through.Reference.Table],
 				ParentKey: &Column{table, foreign.Reference.Columns[0]},
 				ChildKey:  &Column{through.Reference.Table, through.Reference.Columns[0]},
 				Join: &Join{
-					Table:     &Table{table: child},
+					Table:     target,
 					ParentKey: &Column{child, foreign.Columns[0]},
 					ChildKey:  &Column{child, through.Columns[0]},
 				},

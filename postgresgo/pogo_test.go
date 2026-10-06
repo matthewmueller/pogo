@@ -1287,3 +1287,80 @@ func TestWhereInclude(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(pluck(lanes, func(l *pogo.Lane) string { return l.Name }), []string{"todo"})
 }
+
+// limits and offsets in an include apply to each parent's rows
+func TestIncludeLimit(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	title := func(c *pogo.Card) string { return c.Title }
+	// the newest card in each lane
+	lanes, err := pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Include().Cards(pogo.Cards.Order().IDDesc(), pogo.Cards.Limit(1)))
+	is.NoErr(err)
+	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" DESC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1)) AS "cards" WHERE "_pogo_row" <= $2 ORDER BY "id" DESC`)
+	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
+	is.Equal(pluck(lanes[1].Cards, title), []string{"three"})
+	// params are numbered after the filters, and the offset is skipped first
+	db.queries = nil
+	lanes, err = pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Include().Cards(pogo.Cards.Where().TitleNot("zero"), pogo.Cards.Order().IDAsc(), pogo.Cards.Offset(1), pogo.Cards.Limit(1)))
+	is.NoErr(err)
+	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" ASC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1) AND "title" != $2) AS "cards" WHERE "_pogo_row" > $3 AND "_pogo_row" <= $4 ORDER BY "id" ASC`)
+	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
+	is.Equal(lanes[1].Cards, []*pogo.Card{})
+	// the rows found are still limited as a whole
+	lanes, err = pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Limit(1), pogo.Lanes.Include().Cards(pogo.Cards.Limit(5)))
+	is.NoErr(err)
+	is.Equal(len(lanes), 1)
+	is.Equal(len(lanes[0].Cards), 2)
+}
+
+// many to many includes apply limits and offsets to each parent's rows too
+func TestIncludeLimitManyToMany(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	name := func(l *pogo.Label) string { return l.Name }
+	include := pogo.Cards.Include().Labels(pogo.Labels.Order().NameAsc(), pogo.Labels.Limit(1))
+	cards, err := pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), include)
+	is.NoErr(err)
+	is.Equal(pluck(cards[0].Labels, name), []string{"bug"})
+	is.Equal(pluck(cards[1].Labels, name), []string{"feature"})
+	is.Equal(cards[2].Labels, []*pogo.Label{})
+	// the include can be reused
+	cards, err = pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), include)
+	is.NoErr(err)
+	is.Equal(pluck(cards[0].Labels, name), []string{"bug"})
+	cards, err = pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().Labels(pogo.Labels.Order().NameAsc(), pogo.Labels.Offset(1)))
+	is.NoErr(err)
+	is.Equal(pluck(cards[0].Labels, name), []string{"feature"})
+	is.Equal(cards[1].Labels, []*pogo.Label{})
+}
+
+// errors say which include failed
+func TestIncludeError(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	// Postgres rejects text that isn't UTF-8
+	_, err := pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Include().Projects(pogo.Projects.Include().Lanes(pogo.Lanes.Where().Name("\xff"))))
+	is.True(err != nil)
+	is.True(strings.HasPrefix(err.Error(), `pogo: unable to find org: include Org.Projects: include Project.Lanes: ERROR: invalid byte sequence for encoding "UTF8"`))
+}
+
+// negative limits and offsets in an include don't panic
+func TestIncludeLimitNegative(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	cards, err := pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().
+		Labels(pogo.Labels.Offset(-1)).
+		CardsByParent(pogo.Cards.Limit(-1)))
+	is.NoErr(err)
+	is.Equal(len(cards[0].Labels), 2)
+	is.Equal(cards[0].CardsByParent, []*pogo.Card{})
+	cards, err = pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().Labels(pogo.Labels.Limit(-1)))
+	is.NoErr(err)
+	is.Equal(cards[0].Labels, []*pogo.Label{})
+}

@@ -48,14 +48,16 @@ func (HostsTable) Order() *HostsOrder {
 	return &HostsOrder{}
 }
 
-// Limit the number of rows that [HostsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [HostsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (HostsTable) Limit(n int) HostsCondition {
 	return limit[HostsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [HostsTable.Find] and [HostsTable.FindMany]
-// find. Use it with [HostsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [HostsTable.Order], so the rows are in a stable order.
 func (HostsTable) Offset(n int) HostsCondition {
 	return limit[HostsTable]{"OFFSET", n}
 }
@@ -104,18 +106,7 @@ func (t HostsTable) Find(ctx context.Context, db DB, conds ...HostsCondition) (*
 // FindMany rows in the `hosts` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t HostsTable) FindMany(ctx context.Context, db DB, conds ...HostsCondition) ([]*Host, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find host: %w", err)
-	}
-	sql := `SELECT "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at" FROM "hosts"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*Host) error
-	for _, cond := range conds {
-		if include, ok := cond.(*HostsInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find host: %w", err)
 	}
@@ -297,6 +288,23 @@ func (t HostsTable) UpsertWithByName(ctx context.Context, db DB, create, update 
 // own values, which fires UPDATE triggers. Create must set `name`.
 func (t HostsTable) FindOrCreateByName(ctx context.Context, db DB, create *HostsInput) (*Host, error) {
 	return t.upsert(ctx, db, []int{1}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t HostsTable) findMany(ctx context.Context, db DB, conds ...HostsCondition) ([]*Host, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"hosts"`, `"id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`)
+	var preloads []func(context.Context, DB, []*Host) error
+	for _, cond := range conds {
+		if include, ok := cond.(*HostsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `hosts` table in the order of the row's fields
@@ -1009,15 +1017,16 @@ func (i *HostsInclude) clause(HostsTable) *clause {
 }
 
 // Rankings includes the `rankings` rows whose `rankings.host` points to each `hosts` row in
-// [Host.Rankings]. The conditions apply to the included rows, so they can
-// filter and sort them: Rankings(Rankings.Where()..., Rankings.Order()...).
+// [Host.Rankings]. Its conditions filter, sort and limit the rows included for
+// each row: Rankings(Rankings.Where()..., Rankings.Order()...).
 // To filter the `hosts` rows by them instead, use [HostsWhere.Rankings].
 func (i *HostsInclude) Rankings(conds ...RankingsCondition) *HostsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Host) error {
 		parentKeys := keys(parents, func(parent *Host) *int64 { return &parent.ID })
-		children, err := Rankings.FindMany(ctx, db, append([]RankingsCondition{Rankings.Where().HostIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Rankings.findMany(ctx, db, append([]RankingsCondition{Rankings.Where().HostIn(parentKeys...), partition[RankingsTable]{`"host"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include Host.Rankings: %w", err)
+			return fmt.Errorf("include Host.Rankings: %w", err)
 		}
 		byKey := group(children, func(child *Ranking) *int64 { return child.Host })
 		for _, parent := range parents {

@@ -47,14 +47,16 @@ func (MemberProjectsTable) Order() *MemberProjectsOrder {
 	return &MemberProjectsOrder{}
 }
 
-// Limit the number of rows that [MemberProjectsTable.FindMany] finds. When there's more
-// than one limit, the last one is used.
+// Limit the number of rows that [MemberProjectsTable.FindMany] finds. In an include, it
+// limits the rows included for each row instead (e.g. the newest 3 of each).
+// When there's more than one limit, the last one is used.
 func (MemberProjectsTable) Limit(n int) MemberProjectsCondition {
 	return limit[MemberProjectsTable]{"LIMIT", n}
 }
 
 // Offset skips the first n rows that [MemberProjectsTable.Find] and [MemberProjectsTable.FindMany]
-// find. Use it with [MemberProjectsTable.Order], so the rows are in a stable order.
+// find. In an include, it skips rows included for each row instead. Use it
+// with [MemberProjectsTable.Order], so the rows are in a stable order.
 func (MemberProjectsTable) Offset(n int) MemberProjectsCondition {
 	return limit[MemberProjectsTable]{"OFFSET", n}
 }
@@ -103,18 +105,7 @@ func (t MemberProjectsTable) Find(ctx context.Context, db DB, conds ...MemberPro
 // FindMany rows in the `members_projects` table that match the conditions. It returns an
 // empty slice when no rows match.
 func (t MemberProjectsTable) FindMany(ctx context.Context, db DB, conds ...MemberProjectsCondition) ([]*MemberProject, error) {
-	clauses, err := conditions(t, 0, conds...)
-	if err != nil {
-		return nil, fmt.Errorf("pogo: unable to find memberProject: %w", err)
-	}
-	sql := `SELECT "member_id", "project_id", "role" FROM "members_projects"` + clauses.where + clauses.order + clauses.limit
-	var preloads []func(context.Context, DB, []*MemberProject) error
-	for _, cond := range conds {
-		if include, ok := cond.(*MemberProjectsInclude); ok {
-			preloads = append(preloads, include.preloads...)
-		}
-	}
-	rows, err := preload(ctx, db, sql, clauses.params, preloads)
+	rows, err := t.findMany(ctx, db, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find memberProject: %w", err)
 	}
@@ -219,6 +210,23 @@ func (t MemberProjectsTable) UpsertWithByMemberIDAndProjectID(ctx context.Contex
 // own values, which fires UPDATE triggers. Create must set `member_id` and `project_id`.
 func (t MemberProjectsTable) FindOrCreateByMemberIDAndProjectID(ctx context.Context, db DB, create *MemberProjectsInput) (*MemberProject, error) {
 	return t.upsert(ctx, db, []int{0, 1}, create, t.New())
+}
+
+// findMany is FindMany without wrapping its errors, so includes can add which
+// include failed instead
+func (t MemberProjectsTable) findMany(ctx context.Context, db DB, conds ...MemberProjectsCondition) ([]*MemberProject, error) {
+	clauses, err := conditions(t, 0, conds...)
+	if err != nil {
+		return nil, err
+	}
+	sql := clauses.find(`"members_projects"`, `"member_id", "project_id", "role"`)
+	var preloads []func(context.Context, DB, []*MemberProject) error
+	for _, cond := range conds {
+		if include, ok := cond.(*MemberProjectsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	return preload(ctx, db, sql, clauses.params, preloads)
 }
 
 // columns of the `members_projects` table in the order of the row's fields
@@ -593,15 +601,16 @@ func (i *MemberProjectsInclude) clause(MemberProjectsTable) *clause {
 }
 
 // Member includes the `members` row that `members_projects.member_id` points to in
-// [MemberProject.Member]. The conditions apply to the included rows, so they can
-// filter and sort them: Member(Members.Where()..., Members.Order()...).
+// [MemberProject.Member]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Member(Members.Where()..., Members.Include()...).
 // To filter the `members_projects` rows by them instead, use [MemberProjectsWhere.Member].
 func (i *MemberProjectsInclude) Member(conds ...MembersCondition) *MemberProjectsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*MemberProject) error {
 		parentKeys := keys(parents, func(parent *MemberProject) *int { return &parent.MemberID })
-		children, err := Members.FindMany(ctx, db, append([]MembersCondition{Members.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Members.findMany(ctx, db, append([]MembersCondition{Members.Where().IDIn(parentKeys...), partition[MembersTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include MemberProject.Member: %w", err)
+			return fmt.Errorf("include MemberProject.Member: %w", err)
 		}
 		byKey := index(children, func(child *Member) *int { return &child.ID })
 		for _, parent := range parents {
@@ -613,15 +622,16 @@ func (i *MemberProjectsInclude) Member(conds ...MembersCondition) *MemberProject
 }
 
 // Project includes the `projects` row that `members_projects.project_id` points to in
-// [MemberProject.Project]. The conditions apply to the included rows, so they can
-// filter and sort them: Project(Projects.Where()..., Projects.Order()...).
+// [MemberProject.Project]. Its conditions filter, sort and limit the rows included for
+// each row, and include more of them: Project(Projects.Where()..., Projects.Include()...).
 // To filter the `members_projects` rows by them instead, use [MemberProjectsWhere.Project].
 func (i *MemberProjectsInclude) Project(conds ...ProjectsCondition) *MemberProjectsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*MemberProject) error {
 		parentKeys := keys(parents, func(parent *MemberProject) *int { return &parent.ProjectID })
-		children, err := Projects.FindMany(ctx, db, append([]ProjectsCondition{Projects.Where().IDIn(parentKeys...)}, conds...)...)
+		// partition by the parent's key, so the limit and offset apply to each parent's rows
+		children, err := Projects.findMany(ctx, db, append([]ProjectsCondition{Projects.Where().IDIn(parentKeys...), partition[ProjectsTable]{`"id"`}}, conds...)...)
 		if err != nil {
-			return fmt.Errorf("unable to include MemberProject.Project: %w", err)
+			return fmt.Errorf("include MemberProject.Project: %w", err)
 		}
 		byKey := index(children, func(child *Project) *int { return &child.ID })
 		for _, parent := range parents {
