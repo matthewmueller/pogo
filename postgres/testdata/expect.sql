@@ -256,6 +256,15 @@ create table public.teams (
   constraint teams_token_key unique(token)
 );
 
+create table public.variable_notes (
+  id int32 not null default nextval('variable_notes_id_seq'::regclass),
+  variable_name text not null,
+  variable_key text not null,
+  note text not null,
+  constraint variable_notes_pkey primary key(id),
+  constraint variable_notes_variable_name_variable_key_fkey foreign key(variable_name, variable_key) references public.variables(name, key) on delete cascade on update no action not deferrable
+);
+
 create table public.variables (
   name text not null,
   key text not null,

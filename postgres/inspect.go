@@ -364,9 +364,9 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 	const query = `
 		SELECT
 			con.conname                                                   AS name,
-			ARRAY_AGG(lc.attname ORDER BY ord_local.local_pos)            AS local_columns,
+			ARRAY_AGG(lc.attname ORDER BY k.pos)                          AS local_columns,
 			rc.oid                                                        AS reference_oid,
-			ARRAY_AGG(rca.attname ORDER BY ord_ref.ref_pos)               AS reference_columns,
+			ARRAY_AGG(rca.attname ORDER BY k.pos)                         AS reference_columns,
 			CASE con.confupdtype
 				WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL'
 				WHEN 'd' THEN 'SET DEFAULT' WHEN 'r' THEN 'RESTRICT'
@@ -385,10 +385,10 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 		FROM pg_constraint con
 		JOIN pg_class c  ON c.oid  = con.conrelid
 		JOIN pg_class rc ON rc.oid = con.confrelid
-		JOIN LATERAL unnest(con.conkey)  WITH ORDINALITY AS ord_local(attnum, local_pos) ON TRUE
-		JOIN pg_attribute lc  ON lc.attrelid  = c.oid  AND lc.attnum  = ord_local.attnum
-		JOIN LATERAL unnest(con.confkey) WITH ORDINALITY AS ord_ref(attnum, ref_pos) ON TRUE
-		JOIN pg_attribute rca ON rca.attrelid = rc.oid AND rca.attnum = ord_ref.attnum
+		-- unnest the local and referenced columns together, so they stay paired
+		JOIN LATERAL unnest(con.conkey, con.confkey) WITH ORDINALITY AS k(local_attnum, ref_attnum, pos) ON TRUE
+		JOIN pg_attribute lc  ON lc.attrelid  = c.oid  AND lc.attnum  = k.local_attnum
+		JOIN pg_attribute rca ON rca.attrelid = rc.oid AND rca.attnum = k.ref_attnum
 		WHERE con.contype = 'f'
 			AND con.conrelid = $1::oid
 		GROUP BY con.conname, rc.oid, con.confupdtype, con.confdeltype, con.condeferrable, con.condeferred
