@@ -779,32 +779,28 @@ func (i *CardsInclude) CardsByParent(conds ...CardsCondition) *CardsInclude {
 func (i *CardsInclude) Labels(conds ...LabelsCondition) *CardsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Card) error {
 		parentKeys := keys(parents, func(parent *Card) *int { return &parent.ID })
-		joins, err := CardLabels.findMany(ctx, db, CardLabels.Where().CardIDIn(parentKeys...))
+		// find the links first, so the conditions can filter, sort and limit each parent's rows
+		linked, err := links[int](ctx, db, Labels, through{`"labels"`, `"id"`, `"cards_labels"`, `"card_id"`, `"label_id"`}, parentKeys, conds)
 		if err != nil {
 			return fmt.Errorf("include Card.Labels: %w", err)
 		}
-		childKeys := keys(joins, func(join *CardLabel) *int { return &join.LabelID })
-		rest, page := paginate[Label](conds)
-		children, err := Labels.findMany(ctx, db, append([]LabelsCondition{Labels.Where().IDIn(childKeys...)}, rest...)...)
+		childKeys := keys(linked, func(link *pair[int, int]) *int { return &link.Child })
+		children, err := Labels.findMany(ctx, db, append([]LabelsCondition{Labels.Where().IDIn(childKeys...)}, unlimited(conds)...)...)
 		if err != nil {
 			return fmt.Errorf("include Card.Labels: %w", err)
 		}
 		// attach the children in the order they were found
 		byKey := index(parents, func(parent *Card) *int { return &parent.ID })
-		joinsByKey := group(joins, func(join *CardLabel) *int { return &join.LabelID })
+		linksByKey := group(linked, func(link *pair[int, int]) *int { return &link.Child })
 		for _, parent := range parents {
 			parent.Labels = []*Label{}
 		}
 		for _, child := range children {
-			for _, join := range lookup(joinsByKey, &child.ID) {
-				if parent := lookup(byKey, &join.CardID); parent != nil {
+			for _, link := range lookup(linksByKey, &child.ID) {
+				if parent := lookup(byKey, &link.Parent); parent != nil {
 					parent.Labels = append(parent.Labels, child)
 				}
 			}
-		}
-		// the limit and offset apply to each parent's rows
-		for _, parent := range parents {
-			parent.Labels = page(parent.Labels)
 		}
 		return nil
 	})

@@ -484,32 +484,28 @@ func (i *LabelsInclude) clause(LabelsTable) *clause {
 func (i *LabelsInclude) Cards(conds ...CardsCondition) *LabelsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Label) error {
 		parentKeys := keys(parents, func(parent *Label) *int { return &parent.ID })
-		joins, err := CardLabels.findMany(ctx, db, CardLabels.Where().LabelIDIn(parentKeys...))
+		// find the links first, so the conditions can filter, sort and limit each parent's rows
+		linked, err := links[int](ctx, db, Cards, through{`"cards"`, `"id"`, `"cards_labels"`, `"label_id"`, `"card_id"`}, parentKeys, conds)
 		if err != nil {
 			return fmt.Errorf("include Label.Cards: %w", err)
 		}
-		childKeys := keys(joins, func(join *CardLabel) *int { return &join.CardID })
-		rest, page := paginate[Card](conds)
-		children, err := Cards.findMany(ctx, db, append([]CardsCondition{Cards.Where().IDIn(childKeys...)}, rest...)...)
+		childKeys := keys(linked, func(link *pair[int, int]) *int { return &link.Child })
+		children, err := Cards.findMany(ctx, db, append([]CardsCondition{Cards.Where().IDIn(childKeys...)}, unlimited(conds)...)...)
 		if err != nil {
 			return fmt.Errorf("include Label.Cards: %w", err)
 		}
 		// attach the children in the order they were found
 		byKey := index(parents, func(parent *Label) *int { return &parent.ID })
-		joinsByKey := group(joins, func(join *CardLabel) *int { return &join.CardID })
+		linksByKey := group(linked, func(link *pair[int, int]) *int { return &link.Child })
 		for _, parent := range parents {
 			parent.Cards = []*Card{}
 		}
 		for _, child := range children {
-			for _, join := range lookup(joinsByKey, &child.ID) {
-				if parent := lookup(byKey, &join.LabelID); parent != nil {
+			for _, link := range lookup(linksByKey, &child.ID) {
+				if parent := lookup(byKey, &link.Parent); parent != nil {
 					parent.Cards = append(parent.Cards, child)
 				}
 			}
-		}
-		// the limit and offset apply to each parent's rows
-		for _, parent := range parents {
-			parent.Cards = page(parent.Cards)
 		}
 		return nil
 	})

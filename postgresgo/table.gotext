@@ -413,32 +413,28 @@ func (i *{{ $.Table.Plural }}Include) {{ $include.Name }}(conds ...{{ $target.Pl
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*{{ $.Table.Pascal }}) error {
 		parentKeys := keys(parents, func(parent *{{ $.Table.Pascal }}) *{{ $include.ParentKey.GoType }} { return {{ $include.ParentKey.Ref "parent" }} })
 		{{- with $join := $include.Join }}
-		joins, err := {{ $join.Table.Plural }}.findMany(ctx, db, {{ $join.Table.Plural }}.Where().{{ $join.ParentKey.Pascal }}In(parentKeys...))
+		// find the links first, so the conditions can filter, sort and limit each parent's rows
+		linked, err := links[{{ $join.ChildKey.GoType }}](ctx, db, {{ $target.Plural }}, through{`{{ $target.SQLName }}`, `{{ $include.ChildKey.SQLName }}`, `{{ $join.Table.SQLName }}`, `{{ $join.ParentKey.SQLName }}`, `{{ $join.ChildKey.SQLName }}`}, parentKeys, conds)
 		if err != nil {
 			return fmt.Errorf("include {{ $.Table.Pascal }}.{{ $include.Name }}: %w", err)
 		}
-		childKeys := keys(joins, func(join *{{ $join.Table.Pascal }}) *{{ $join.ChildKey.GoType }} { return {{ $join.ChildKey.Ref "join" }} })
-		rest, page := paginate[{{ $target.Pascal }}](conds)
-		children, err := {{ $target.Plural }}.findMany(ctx, db, append([]{{ $target.Plural }}Condition{ {{- $target.Plural }}.Where().{{ $include.ChildKey.Pascal }}In(childKeys...)}, rest...)...)
+		childKeys := keys(linked, func(link *pair[{{ $include.ParentKey.GoType }}, {{ $join.ChildKey.GoType }}]) *{{ $join.ChildKey.GoType }} { return &link.Child })
+		children, err := {{ $target.Plural }}.findMany(ctx, db, append([]{{ $target.Plural }}Condition{ {{- $target.Plural }}.Where().{{ $include.ChildKey.Pascal }}In(childKeys...)}, unlimited(conds)...)...)
 		if err != nil {
 			return fmt.Errorf("include {{ $.Table.Pascal }}.{{ $include.Name }}: %w", err)
 		}
 		// attach the children in the order they were found
 		byKey := index(parents, func(parent *{{ $.Table.Pascal }}) *{{ $include.ParentKey.GoType }} { return {{ $include.ParentKey.Ref "parent" }} })
-		joinsByKey := group(joins, func(join *{{ $join.Table.Pascal }}) *{{ $join.ChildKey.GoType }} { return {{ $join.ChildKey.Ref "join" }} })
+		linksByKey := group(linked, func(link *pair[{{ $include.ParentKey.GoType }}, {{ $join.ChildKey.GoType }}]) *{{ $join.ChildKey.GoType }} { return &link.Child })
 		for _, parent := range parents {
 			parent.{{ $include.Name }} = []*{{ $target.Pascal }}{}
 		}
 		for _, child := range children {
-			for _, join := range lookup(joinsByKey, {{ $include.ChildKey.Ref "child" }}) {
-				if parent := lookup(byKey, {{ $join.ParentKey.Ref "join" }}); parent != nil {
+			for _, link := range lookup(linksByKey, {{ $include.ChildKey.Ref "child" }}) {
+				if parent := lookup(byKey, &link.Parent); parent != nil {
 					parent.{{ $include.Name }} = append(parent.{{ $include.Name }}, child)
 				}
 			}
-		}
-		// the limit and offset apply to each parent's rows
-		for _, parent := range parents {
-			parent.{{ $include.Name }} = page(parent.{{ $include.Name }})
 		}
 		{{- else }}
 		// partition by the parent's key, so the limit and offset apply to each parent's rows

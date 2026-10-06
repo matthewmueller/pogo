@@ -1298,14 +1298,14 @@ func TestIncludeLimit(t *testing.T) {
 	// the newest card in each lane
 	lanes, err := pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Include().Cards(pogo.Cards.Order().IDDesc(), pogo.Cards.Limit(1)))
 	is.NoErr(err)
-	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" DESC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1)) AS "cards" WHERE "_pogo_row" <= $2 ORDER BY "id" DESC`)
+	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" DESC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1)) AS "_pogo_rows" WHERE "_pogo_row" <= $2 ORDER BY "id" DESC`)
 	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
 	is.Equal(pluck(lanes[1].Cards, title), []string{"three"})
 	// params are numbered after the filters, and the offset is skipped first
 	db.queries = nil
 	lanes, err = pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Include().Cards(pogo.Cards.Where().TitleNot("zero"), pogo.Cards.Order().IDAsc(), pogo.Cards.Offset(1), pogo.Cards.Limit(1)))
 	is.NoErr(err)
-	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" ASC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1) AND "title" != $2) AS "cards" WHERE "_pogo_row" > $3 AND "_pogo_row" <= $4 ORDER BY "id" ASC`)
+	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" ASC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1) AND "title" != $2) AS "_pogo_rows" WHERE "_pogo_row" > $3 AND "_pogo_row" <= $4 ORDER BY "id" ASC`)
 	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
 	is.Equal(lanes[1].Cards, []*pogo.Card{})
 	// the rows found are still limited as a whole
@@ -1322,9 +1322,12 @@ func TestIncludeLimitManyToMany(t *testing.T) {
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
 	name := func(l *pogo.Label) string { return l.Name }
-	include := pogo.Cards.Include().Labels(pogo.Labels.Order().NameAsc(), pogo.Labels.Limit(1))
+	include := pogo.Cards.Include().Labels(pogo.Labels.Where().NameNot("chore"), pogo.Labels.Order().NameAsc(), pogo.Labels.Limit(1))
 	cards, err := pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), include)
 	is.NoErr(err)
+	// the limit applies to each card's links, so only the labels in them are found
+	is.Equal(db.queries[2], `SELECT "_pogo_parent", "_pogo_child" FROM (SELECT *, row_number() OVER (PARTITION BY "_pogo_parent" ORDER BY "name" ASC) AS "_pogo_row" FROM "labels" JOIN (SELECT "card_id" AS "_pogo_parent", "label_id" AS "_pogo_child" FROM "cards_labels" WHERE "card_id" = ANY($1)) AS "_pogo_join" ON "_pogo_join"."_pogo_child" = "labels"."id" WHERE "name" != $2) AS "_pogo_rows" WHERE "_pogo_row" <= $3 ORDER BY "name" ASC`)
+	is.Equal(db.queries[3], `SELECT "id", "name" FROM "labels" WHERE "id" = ANY($1) AND "name" != $2 ORDER BY "name" ASC`)
 	is.Equal(pluck(cards[0].Labels, name), []string{"bug"})
 	is.Equal(pluck(cards[1].Labels, name), []string{"feature"})
 	is.Equal(cards[2].Labels, []*pogo.Label{})

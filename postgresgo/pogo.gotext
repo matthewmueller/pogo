@@ -47,7 +47,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
+	"slices"
 	"strconv"
 	"strings"
 	{{- if $.Enums }}
@@ -98,7 +98,7 @@ func (c *clauses) find(table, columns string) string {
 	if c.partition == "" {
 		return "SELECT " + columns + " FROM " + table + c.where + c.order + c.limit
 	}
-	return "SELECT " + columns + " FROM (SELECT *, row_number() OVER (PARTITION BY " + c.partition + c.order + `) AS "_pogo_row" FROM ` + table + c.where + ") AS " + table + c.limit + c.order
+	return "SELECT " + columns + " FROM (SELECT *, row_number() OVER (PARTITION BY " + c.partition + c.order + `) AS "_pogo_row" FROM ` + table + c.where + `) AS "_pogo_rows"` + c.limit + c.order
 }
 
 // filter is the WHERE clause for an UPDATE or DELETE, which don't support
@@ -390,26 +390,51 @@ func (p partition[T]) clause(T) *clause {
 	return &clause{kind: "PARTITION BY", format: p.column}
 }
 
-// paginate takes the LIMIT and OFFSET out of the conditions and returns a page
-// function that applies them to a parent's rows instead. Many to many includes
-// use it, because a join table links their rows, so they can't be partitioned.
-func paginate[Row, T any](conds []condition[T]) (rest []condition[T], page func([]*Row) []*Row) {
-	n, skip := math.MaxInt, 0
+// through is a join table that links parents to the rows of a target table
+type through struct {
+	target string // the target table (e.g. "labels")
+	key    string // the target's column that the join table references (e.g. "id")
+	table  string // the join table (e.g. "cards_labels")
+	parent string // the join table's column that references the parent (e.g. "card_id")
+	child  string // the join table's column that references the target (e.g. "label_id")
+}
+
+// pair is a parent's key and the key of a target row that a join table links
+// to the parent
+type pair[P, C any] struct {
+	Parent P
+	Child  C
+}
+
+// links finds the pairs that link the parents to the target's rows, for a many
+// to many include. With a LIMIT or OFFSET, it joins the target's rows that match
+// the conditions and numbers them for each parent, so the limit applies to
+// each parent's rows. The join table is in a subquery with only _pogo_ columns,
+// so the target's columns aren't ambiguous in the conditions.
+func links[C, P, T any](ctx context.Context, db DB, table T, join through, parents []P, conds []condition[T]) ([]*pair[P, C], error) {
+	clauses, err := conditions(table, 1, append(slices.Clip(conds), partition[T]{`"_pogo_parent"`})...)
+	if err != nil {
+		return nil, err
+	}
+	in := ` FROM ` + join.table + ` WHERE ` + join.parent + ` = ANY($1)`
+	// without a limit or offset, the target's own query filters and sorts its
+	// rows, so the join table's rows are enough
+	if clauses.partition == "" {
+		return query[pair[P, C]](ctx, db, `SELECT `+join.parent+`, `+join.child+in, parents)
+	}
+	from := join.target + ` JOIN (SELECT ` + join.parent + ` AS "_pogo_parent", ` + join.child + ` AS "_pogo_child"` + in +
+		`) AS "_pogo_join" ON "_pogo_join"."_pogo_child" = ` + join.target + `.` + join.key
+	return query[pair[P, C]](ctx, db, clauses.find(from, `"_pogo_parent", "_pogo_child"`), append([]any{parents}, clauses.params...)...)
+}
+
+// unlimited are the conditions without their LIMIT and OFFSET
+func unlimited[T any](conds []condition[T]) (rest []condition[T]) {
 	for _, cond := range conds {
-		l, ok := cond.(limit[T])
-		switch {
-		case !ok:
+		if _, ok := cond.(limit[T]); !ok {
 			rest = append(rest, cond)
-		case l.kind == "LIMIT":
-			n = max(l.n, 0)
-		default:
-			skip = max(l.n, 0)
 		}
 	}
-	return rest, func(rows []*Row) []*Row {
-		rows = rows[min(skip, len(rows)):]
-		return rows[:min(n, len(rows))]
-	}
+	return rest
 }
 
 // subquery adds the filter's WHERE to the sql, which selects the column that

@@ -668,32 +668,28 @@ func (i *ProjectsInclude) MemberProjects(conds ...MemberProjectsCondition) *Proj
 func (i *ProjectsInclude) Members(conds ...MembersCondition) *ProjectsInclude {
 	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Project) error {
 		parentKeys := keys(parents, func(parent *Project) *int { return &parent.ID })
-		joins, err := MemberProjects.findMany(ctx, db, MemberProjects.Where().ProjectIDIn(parentKeys...))
+		// find the links first, so the conditions can filter, sort and limit each parent's rows
+		linked, err := links[int](ctx, db, Members, through{`"members"`, `"id"`, `"members_projects"`, `"project_id"`, `"member_id"`}, parentKeys, conds)
 		if err != nil {
 			return fmt.Errorf("include Project.Members: %w", err)
 		}
-		childKeys := keys(joins, func(join *MemberProject) *int { return &join.MemberID })
-		rest, page := paginate[Member](conds)
-		children, err := Members.findMany(ctx, db, append([]MembersCondition{Members.Where().IDIn(childKeys...)}, rest...)...)
+		childKeys := keys(linked, func(link *pair[int, int]) *int { return &link.Child })
+		children, err := Members.findMany(ctx, db, append([]MembersCondition{Members.Where().IDIn(childKeys...)}, unlimited(conds)...)...)
 		if err != nil {
 			return fmt.Errorf("include Project.Members: %w", err)
 		}
 		// attach the children in the order they were found
 		byKey := index(parents, func(parent *Project) *int { return &parent.ID })
-		joinsByKey := group(joins, func(join *MemberProject) *int { return &join.MemberID })
+		linksByKey := group(linked, func(link *pair[int, int]) *int { return &link.Child })
 		for _, parent := range parents {
 			parent.Members = []*Member{}
 		}
 		for _, child := range children {
-			for _, join := range lookup(joinsByKey, &child.ID) {
-				if parent := lookup(byKey, &join.ProjectID); parent != nil {
+			for _, link := range lookup(linksByKey, &child.ID) {
+				if parent := lookup(byKey, &link.Parent); parent != nil {
 					parent.Members = append(parent.Members, child)
 				}
 			}
-		}
-		// the limit and offset apply to each parent's rows
-		for _, parent := range parents {
-			parent.Members = page(parent.Members)
 		}
 		return nil
 	})
