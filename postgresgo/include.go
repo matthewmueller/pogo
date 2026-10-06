@@ -1,0 +1,278 @@
+package postgresgo
+
+import (
+	"log/slog"
+	"slices"
+	"strings"
+
+	"github.com/matthewmueller/gotext"
+	"github.com/matthewmueller/pogo"
+	"github.com/matthewmueller/text"
+)
+
+// kind of include, named for the association it follows
+type kind int
+
+const (
+	belongsTo kind = iota
+	hasOne
+	hasMany
+	manyToMany
+)
+
+// Include is a method on the include builder and a field on the row for a
+// table whose rows can be included through a foreign key
+type Include struct {
+	Name      string  // field on the row (e.g. Projects)
+	Target    *Table  // table of the included rows
+	ParentKey *Column // column of the table that's matched with ChildKey or Join.ParentKey
+	ChildKey  *Column // column of the target that's matched with ParentKey or Join.ChildKey
+	Join      *Join   // join table for many to many, otherwise nil
+	kind      kind
+	foreign   *pogo.ForeignKey // foreign key the include follows from the table
+}
+
+// Join is a join table that links the rows of a many to many include
+type Join struct {
+	Table     *Table
+	ParentKey *Column // references the include's ParentKey
+	ChildKey  *Column // references the include's ChildKey
+}
+
+// Type of the include's field (e.g. []*Project)
+func (i *Include) Type() string {
+	if i.Many() {
+		return "[]*" + i.Target.Pascal()
+	}
+	return "*" + i.Target.Pascal()
+}
+
+// Many is true if the include has many rows for each row
+func (i *Include) Many() bool {
+	return i.kind == hasMany || i.kind == manyToMany
+}
+
+// JSON key of the include's field
+func (i *Include) JSON() string {
+	return strings.ToLower(text.Snake(i.Name))
+}
+
+// Rows describes the included rows for which parent row, like each or this
+// (e.g. the `cards` rows whose `cards.lane_id` points to each `lanes` row)
+func (i *Include) Rows(which string) string {
+	parent, target := backtick(i.ParentKey.table.Name), backtick(i.Target.table.Name)
+	switch i.kind {
+	case belongsTo:
+		return "the " + target + " row that " + backtick(i.ParentKey.Qualified()) + " points to"
+	case hasOne:
+		return "the " + target + " row whose " + backtick(i.ChildKey.Qualified()) + " points to " + which + " " + parent + " row"
+	case hasMany:
+		return "the " + target + " rows whose " + backtick(i.ChildKey.Qualified()) + " points to " + which + " " + parent + " row"
+	default:
+		return "the " + target + " rows linked to " + which + " " + parent + " row through " + backtick(i.Join.Table.table.Name)
+	}
+}
+
+// Field documents the include's field on the row, including when it's nil
+func (i *Include) Field() []string {
+	parent := &Table{table: i.ParentKey.table}
+	field := i.Name + " is " + i.Rows("this") + "."
+	unset := "It's nil unless included with [" + parent.Plural() + "Include." + i.Name + "]"
+	switch {
+	case i.Many():
+		field = i.Name + " are " + i.Rows("this") + "."
+		unset += ", and empty when there are none"
+	case i.kind == hasOne:
+		unset += ", or when there isn't one"
+	case i.ParentKey.Nullable():
+		unset += ", or when " + backtick(i.ParentKey.Qualified()) + " is NULL"
+	}
+	return []string{field, unset + "."}
+}
+
+// Keeps describes the rows that the include's filter keeps (e.g. the `lanes`
+// rows pointed to by `cards.lane_id` of a `cards` row that matches the filter)
+func (i *Include) Keeps() string {
+	parent, target := backtick(i.ParentKey.table.Name), article(i.Target.table.Name)+" "+backtick(i.Target.table.Name)
+	switch i.kind {
+	case belongsTo:
+		return "the " + parent + " rows whose " + backtick(i.ParentKey.Qualified()) + " points to " + target + " row that matches the filter"
+	case hasOne, hasMany:
+		return "the " + parent + " rows pointed to by " + backtick(i.ChildKey.Qualified()) + " of " + target + " row that matches the filter"
+	default:
+		return "the " + parent + " rows linked through " + backtick(i.Join.Table.table.Name) + " to " + target + " row that matches the filter"
+	}
+}
+
+// backtick formats a name as code in docs
+func backtick(name string) string {
+	return "`" + name + "`"
+}
+
+// article for the name, which is a or an
+func article(name string) string {
+	if strings.ContainsRune("aeiou", rune(name[0])) {
+		return "an"
+	}
+	return "a"
+}
+
+// keyable is true if rows can be matched by the include's keys. The keys need
+// the same Go type, which must be usable as a map key, and the columns that
+// are filtered need an In filter.
+func (i *Include) keyable() bool {
+	if i.Join != nil {
+		return matches(i.ParentKey, i.Join.ParentKey) && matches(i.Join.ChildKey, i.ChildKey)
+	}
+	return matches(i.ParentKey, i.ChildKey)
+}
+
+// matches is true if a row's key can find rows by the other column
+func matches(key, column *Column) bool {
+	in := column.Pascal() + "In"
+	return key.GoType() == column.GoType() &&
+		!strings.HasPrefix(key.GoType(), "[]") &&
+		slices.ContainsFunc(column.Wheres(), func(where *Where) bool { return where.Method == in })
+}
+
+// includes derives what the table's rows can include from the foreign keys of
+// the tables: belongs to from its own foreign keys, has one and has many from
+// foreign keys that reference it, and many to many from join tables. Foreign
+// keys with more than one column are skipped, and so are includes whose keys
+// can't be matched or whose name collides with a column, a filter or another
+// include.
+func includes(log *slog.Logger, table *pogo.Table, tables []*pogo.Table) []*Include {
+	var includes []*Include
+	for _, foreign := range table.ForeignKeys {
+		if len(foreign.Columns) != 1 {
+			log.Warn("postgresgo: skipping includes for a foreign key with more than one column", "table", table.Name, "foreign_key", foreign.Name)
+			continue
+		}
+		includes = append(includes, &Include{
+			Name:      role(foreign),
+			Target:    &Table{table: foreign.Reference.Table},
+			ParentKey: &Column{table, foreign.Columns[0]},
+			ChildKey:  &Column{foreign.Reference.Table, foreign.Reference.Columns[0]},
+			kind:      belongsTo,
+			foreign:   foreign,
+		})
+	}
+	for _, child := range tables {
+		join := joins(child)
+		references := slices.DeleteFunc(slices.Clone(child.ForeignKeys), func(foreign *pogo.ForeignKey) bool {
+			return len(foreign.Columns) != 1 || foreign.Reference.Table != table
+		})
+		// a join table's rows are only included when they have more than the join
+		if join != nil && len(child.Columns) == 2 {
+			references = nil
+		}
+		for _, foreign := range references {
+			target := &Table{table: child}
+			include := &Include{
+				Name:      target.Plural(),
+				Target:    target,
+				ParentKey: &Column{table, foreign.Reference.Columns[0]},
+				ChildKey:  &Column{child, foreign.Columns[0]},
+				kind:      hasMany,
+				foreign:   foreign,
+			}
+			if unique(child, foreign.Columns[0]) {
+				include.Name, include.kind = target.Pascal(), hasOne
+			}
+			// name the include for the role when it's ambiguous
+			if child == table || len(references) > 1 {
+				include.Name += "By" + role(foreign)
+			}
+			includes = append(includes, include)
+		}
+		for i, foreign := range join {
+			if foreign.Reference.Table != table {
+				continue
+			}
+			through := join[1-i]
+			target := &Table{table: through.Reference.Table}
+			includes = append(includes, &Include{
+				Name:      target.Plural(),
+				Target:    target,
+				ParentKey: &Column{table, foreign.Reference.Columns[0]},
+				ChildKey:  &Column{through.Reference.Table, through.Reference.Columns[0]},
+				Join: &Join{
+					Table:     &Table{table: child},
+					ParentKey: &Column{child, foreign.Columns[0]},
+					ChildKey:  &Column{child, through.Columns[0]},
+				},
+				kind:    manyToMany,
+				foreign: foreign,
+			})
+		}
+	}
+	includes = slices.DeleteFunc(includes, func(include *Include) bool {
+		if include.keyable() {
+			return false
+		}
+		log.Warn("postgresgo: skipping include whose keys can't be matched", "table", table.Name, "include", include.Name, "foreign_key", include.foreign.Name)
+		return true
+	})
+	// skip ambiguous names, rather than failing on schemas that worked before.
+	// Includes are fields on the row and filters on the where builder.
+	names := map[string]int{}
+	for _, column := range table.Columns {
+		column := &Column{table, column}
+		names[column.Pascal()]++
+		for _, where := range column.Wheres() {
+			if where.Method != column.Pascal() {
+				names[where.Method]++
+			}
+		}
+	}
+	for _, include := range includes {
+		names[include.Name]++
+	}
+	return slices.DeleteFunc(includes, func(include *Include) bool {
+		if names[include.Name] == 1 {
+			return false
+		}
+		log.Warn("postgresgo: skipping include whose name collides with a column, a filter or another include", "table", table.Name, "include", include.Name, "foreign_key", include.foreign.Name)
+		return true
+	})
+}
+
+// role is the name of what a foreign key's column references, which is the
+// column without its _id suffix (e.g. manager_id => Manager) or else the
+// referenced table (e.g. agents.id => Member)
+func role(foreign *pogo.ForeignKey) string {
+	if name, ok := strings.CutSuffix(gotext.Snake(foreign.Columns[0].Name), "_id"); ok && name != "" {
+		return gotext.Pascal(name)
+	}
+	return (&Table{table: foreign.Reference.Table}).Pascal()
+}
+
+// unique is true if the column alone is the table's primary key or a unique
+// constraint, so there's at most one row for each value
+func unique(table *pogo.Table, column *pogo.Column) bool {
+	if table.PrimaryKey != nil && slices.Equal(table.PrimaryKey.Columns, []*pogo.Column{column}) {
+		return true
+	}
+	return slices.ContainsFunc(table.UniqueConstraints, func(unique *pogo.UniqueConstraint) bool {
+		return slices.Equal(unique.Columns, []*pogo.Column{column})
+	})
+}
+
+// joins returns the two foreign keys of a join table, whose primary key is
+// exactly two single column foreign keys. It returns nil for other tables.
+func joins(table *pogo.Table) []*pogo.ForeignKey {
+	if table.PrimaryKey == nil || len(table.PrimaryKey.Columns) != 2 {
+		return nil
+	}
+	var join []*pogo.ForeignKey
+	for _, column := range table.PrimaryKey.Columns {
+		i := slices.IndexFunc(table.ForeignKeys, func(foreign *pogo.ForeignKey) bool {
+			return slices.Equal(foreign.Columns, []*pogo.Column{column})
+		})
+		if i < 0 {
+			return nil
+		}
+		join = append(join, table.ForeignKeys[i])
+	}
+	return join
+}

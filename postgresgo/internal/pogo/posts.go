@@ -10,46 +10,65 @@ import (
 	"time"
 )
 
-// Post is a row in the "posts" table
+// Post is a row in the `posts` table, which [Posts] queries.
 type Post struct {
 	ID        int        `json:"id,omitzero"`
 	StandupID int        `json:"standup_id,omitzero"`
 	CreatedAt *time.Time `json:"created_at,omitzero"`
+	// Standup is the `standups` row that `posts.standup_id` points to.
+	// It's nil unless included with [PostsInclude.Standup].
+	Standup *Standup `json:"standup,omitzero" db:"-"`
+	// Reports are the `reports` rows whose `reports.post_id` points to this `posts` row.
+	// It's nil unless included with [PostsInclude.Reports], and empty when there are none.
+	Reports []*Report `json:"reports,omitzero" db:"-"`
 }
 
-// Posts is the "posts" table
+// Posts queries the `posts` table, whose rows are [Post]
 var Posts = PostsTable{}
 
-// PostsTable has the methods for querying the "posts" table.
-// Embed it to add these methods to your own types.
+// PostsTable has the methods for querying the `posts` table. Use it
+// through [Posts], or embed it to add these methods to your own types.
 type PostsTable struct{}
 
-// New input for creating a row in the "posts" table
+// New starts an input that sets columns for [PostsTable.Create],
+// [PostsTable.UpdateMany] and the other methods that write rows
 func (PostsTable) New() *PostsInput {
 	return &PostsInput{}
 }
 
-// Where filters rows in the "posts" table
+// Where starts a filter for [PostsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (PostsTable) Where() *PostsWhere {
 	return &PostsWhere{}
 }
 
-// Order sorts rows in the "posts" table
+// Order starts a sort for [PostsTable.Find] and [PostsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (PostsTable) Order() *PostsOrder {
 	return &PostsOrder{}
 }
 
-// Limit the number of rows from the "posts" table
+// Limit the number of rows that [PostsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (PostsTable) Limit(n int) PostsCondition {
 	return limit[PostsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "posts" table
+// Offset skips the first n rows that [PostsTable.Find] and [PostsTable.FindMany]
+// find. Use it with [PostsTable.Order], so the rows are in a stable order.
 func (PostsTable) Offset(n int) PostsCondition {
 	return limit[PostsTable]{"OFFSET", n}
 }
 
-// Create a row in the "posts" table
+// Include starts an include for [PostsTable.FindMany] and the methods that find
+// rows, which loads rows from related tables into the fields of each
+// [Post] (e.g. [Post.Standup]). Fields that weren't included are nil.
+func (PostsTable) Include() *PostsInclude {
+	return &PostsInclude{}
+}
+
+// Create a row in the `posts` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t PostsTable) Create(ctx context.Context, db DB, input *PostsInput) (*Post, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -58,7 +77,8 @@ func (t PostsTable) Create(ctx context.Context, db DB, input *PostsInput) (*Post
 	return rows[0], nil
 }
 
-// CreateMany rows in the "posts" table with a single INSERT
+// CreateMany rows in the `posts` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput) ([]*Post, error) {
 	if len(inputs) == 0 {
 		return []*Post{}, nil
@@ -75,26 +95,36 @@ func (t PostsTable) CreateMany(ctx context.Context, db DB, inputs ...*PostsInput
 	return results, nil
 }
 
-// Find the first row in the "posts" table that matches the conditions
+// Find the first row in the `posts` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t PostsTable) Find(ctx context.Context, db DB, conds ...PostsCondition) (*Post, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "posts" table that match the conditions
+// FindMany rows in the `posts` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t PostsTable) FindMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find post: %w", err)
 	}
 	sql := `SELECT "id", "standup_id", "created_at" FROM "posts"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Post](ctx, db, sql, clauses.params...)
+	var preloads []func(context.Context, DB, []*Post) error
+	for _, cond := range conds {
+		if include, ok := cond.(*PostsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	rows, err := preload(ctx, db, sql, clauses.params, preloads)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find post: %w", err)
 	}
 	return rows, nil
 }
 
-// UpdateMany rows in the "posts" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `posts` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t PostsTable) UpdateMany(ctx context.Context, db DB, input *PostsInput, conds ...PostsCondition) ([]*Post, error) {
 	sql, params, err := update(`"posts"`, t.columns(), input.row())
 	if err != nil {
@@ -116,7 +146,9 @@ func (t PostsTable) UpdateMany(ctx context.Context, db DB, input *PostsInput, co
 	return rows, nil
 }
 
-// DeleteMany rows in the "posts" table that match the conditions
+// DeleteMany rows in the `posts` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t PostsTable) DeleteMany(ctx context.Context, db DB, conds ...PostsCondition) ([]*Post, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -134,22 +166,28 @@ func (t PostsTable) DeleteMany(ctx context.Context, db DB, conds ...PostsConditi
 	return rows, nil
 }
 
-// FindByID finds the row in the "posts" table by "id"
-func (t PostsTable) FindByID(ctx context.Context, db DB, id int) (*Post, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `posts` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t PostsTable) FindByID(ctx context.Context, db DB, id int, conds ...PostsCondition) (*Post, error) {
+	return t.one(t.FindMany(ctx, db, append([]PostsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "posts" table by "id"
+// UpdateByID sets the input's columns in the row of the `posts` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t PostsTable) UpdateByID(ctx context.Context, db DB, id int, input *PostsInput) (*Post, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "posts" table by "id"
+// DeleteByID deletes the row in the `posts` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t PostsTable) DeleteByID(ctx context.Context, db DB, id int) (*Post, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "posts" table in the order of the row's fields
+// columns of the `posts` table in the order of the row's fields
 func (PostsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -169,7 +207,7 @@ func (PostsTable) one(rows []*Post, err error) (*Post, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "posts" table or updates the row that conflicts
+// upsert creates a row in the `posts` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t PostsTable) upsert(ctx context.Context, db DB, key []int, create, update *PostsInput) (*Post, error) {
 	sql, params, err := upsert(`"posts"`, t.columns(), create.row(), key, update.row())
@@ -183,32 +221,33 @@ func (t PostsTable) upsert(ctx context.Context, db DB, key []int, create, update
 	return rows[0], nil
 }
 
-// PostsInput sets the columns of a row in the "posts" table.
-// Unset columns are left to the database.
+// PostsInput sets the columns of a row in the `posts` table. Start one
+// with [PostsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type PostsInput struct {
 	values [3]any
 	set    [3]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *PostsInput) ID(value int) *PostsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// StandupID sets the "standup_id" column
+// StandupID sets the `standup_id` column
 func (in *PostsInput) StandupID(value int) *PostsInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// CreatedAt sets the "created_at" column
+// CreatedAt sets the `created_at` column
 func (in *PostsInput) CreatedAt(value time.Time) *PostsInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// NullableCreatedAt sets the "created_at" column, which is NULL if value is nil
+// NullableCreatedAt sets the `created_at` column, which is NULL if value is nil
 func (in *PostsInput) NullableCreatedAt(value *time.Time) *PostsInput {
 	in.values[2], in.set[2] = value, true
 	return in
@@ -222,10 +261,13 @@ func (in *PostsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// PostsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "posts" table
+// PostsCondition is a condition for the `posts` table, made by
+// [PostsTable.Where], [PostsTable.Order], [PostsTable.Limit], [PostsTable.Offset] and
+// [PostsTable.Include]. Another table's conditions don't compile.
 type PostsCondition = condition[PostsTable]
 
-// PostsWhere filters rows in the "posts" table. Filters are combined with AND.
+// PostsWhere filters rows in the `posts` table. Start one with
+// [PostsTable.Where] and chain its filters, which are combined with AND.
 type PostsWhere struct {
 	formats []string
 	params  []any
@@ -235,175 +277,175 @@ func (w *PostsWhere) clause(PostsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *PostsWhere) ID(value int) *PostsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *PostsWhere) IDNot(value int) *PostsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *PostsWhere) IDLt(value int) *PostsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *PostsWhere) IDLte(value int) *PostsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *PostsWhere) IDGt(value int) *PostsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *PostsWhere) IDGte(value int) *PostsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *PostsWhere) IDIn(values ...int) *PostsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *PostsWhere) IDNotIn(values ...int) *PostsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// StandupID filters rows where "standup_id" equals value
+// StandupID filters rows where `standup_id` equals value
 func (w *PostsWhere) StandupID(value int) *PostsWhere {
 	w.formats = append(w.formats, `"standup_id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDNot filters rows where "standup_id" doesn't equal value
+// StandupIDNot filters rows where `standup_id` doesn't equal value
 func (w *PostsWhere) StandupIDNot(value int) *PostsWhere {
 	w.formats = append(w.formats, `"standup_id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDLt filters rows where "standup_id" is less than value
+// StandupIDLt filters rows where `standup_id` is less than value
 func (w *PostsWhere) StandupIDLt(value int) *PostsWhere {
 	w.formats = append(w.formats, `"standup_id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDLte filters rows where "standup_id" is less than or equal to value
+// StandupIDLte filters rows where `standup_id` is less than or equal to value
 func (w *PostsWhere) StandupIDLte(value int) *PostsWhere {
 	w.formats = append(w.formats, `"standup_id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDGt filters rows where "standup_id" is greater than value
+// StandupIDGt filters rows where `standup_id` is greater than value
 func (w *PostsWhere) StandupIDGt(value int) *PostsWhere {
 	w.formats = append(w.formats, `"standup_id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDGte filters rows where "standup_id" is greater than or equal to value
+// StandupIDGte filters rows where `standup_id` is greater than or equal to value
 func (w *PostsWhere) StandupIDGte(value int) *PostsWhere {
 	w.formats = append(w.formats, `"standup_id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDIn filters rows where "standup_id" is in values
+// StandupIDIn filters rows where `standup_id` is in values
 func (w *PostsWhere) StandupIDIn(values ...int) *PostsWhere {
 	w.formats = append(w.formats, `"standup_id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// StandupIDNotIn filters rows where "standup_id" is not in values
+// StandupIDNotIn filters rows where `standup_id` is not in values
 func (w *PostsWhere) StandupIDNotIn(values ...int) *PostsWhere {
 	w.formats = append(w.formats, `"standup_id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// CreatedAt filters rows where "created_at" equals value
+// CreatedAt filters rows where `created_at` equals value
 func (w *PostsWhere) CreatedAt(value time.Time) *PostsWhere {
 	w.formats = append(w.formats, `"created_at" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtNot filters rows where "created_at" doesn't equal value
+// CreatedAtNot filters rows where `created_at` doesn't equal value
 func (w *PostsWhere) CreatedAtNot(value time.Time) *PostsWhere {
 	w.formats = append(w.formats, `"created_at" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtLt filters rows where "created_at" is less than value
+// CreatedAtLt filters rows where `created_at` is less than value
 func (w *PostsWhere) CreatedAtLt(value time.Time) *PostsWhere {
 	w.formats = append(w.formats, `"created_at" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtLte filters rows where "created_at" is less than or equal to value
+// CreatedAtLte filters rows where `created_at` is less than or equal to value
 func (w *PostsWhere) CreatedAtLte(value time.Time) *PostsWhere {
 	w.formats = append(w.formats, `"created_at" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtGt filters rows where "created_at" is greater than value
+// CreatedAtGt filters rows where `created_at` is greater than value
 func (w *PostsWhere) CreatedAtGt(value time.Time) *PostsWhere {
 	w.formats = append(w.formats, `"created_at" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtGte filters rows where "created_at" is greater than or equal to value
+// CreatedAtGte filters rows where `created_at` is greater than or equal to value
 func (w *PostsWhere) CreatedAtGte(value time.Time) *PostsWhere {
 	w.formats = append(w.formats, `"created_at" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtIn filters rows where "created_at" is in values
+// CreatedAtIn filters rows where `created_at` is in values
 func (w *PostsWhere) CreatedAtIn(values ...time.Time) *PostsWhere {
 	w.formats = append(w.formats, `"created_at" = ANY(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// CreatedAtNotIn filters rows where "created_at" is not in values
+// CreatedAtNotIn filters rows where `created_at` is not in values
 func (w *PostsWhere) CreatedAtNotIn(values ...time.Time) *PostsWhere {
 	w.formats = append(w.formats, `"created_at" != ALL(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// NullableCreatedAt filters rows where "created_at" equals value or is NULL if value is nil
+// NullableCreatedAt filters rows where `created_at` equals value or is NULL if value is nil
 func (w *PostsWhere) NullableCreatedAt(value *time.Time) *PostsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"created_at" IS NULL`)
@@ -414,7 +456,7 @@ func (w *PostsWhere) NullableCreatedAt(value *time.Time) *PostsWhere {
 	return w
 }
 
-// NullableCreatedAtNot filters rows where "created_at" doesn't equal value or isn't NULL if value is nil
+// NullableCreatedAtNot filters rows where `created_at` doesn't equal value or isn't NULL if value is nil
 func (w *PostsWhere) NullableCreatedAtNot(value *time.Time) *PostsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"created_at" IS NOT NULL`)
@@ -425,7 +467,26 @@ func (w *PostsWhere) NullableCreatedAtNot(value *time.Time) *PostsWhere {
 	return w
 }
 
-// PostsOrder sorts rows in the "posts" table
+// Standup keeps the `posts` rows whose `posts.standup_id` points to a `standups` row that matches the filter.
+// It doesn't load the related rows, [PostsInclude.Standup] does.
+func (w *PostsWhere) Standup(where *StandupsWhere) *PostsWhere {
+	filter := where.clause(Standups)
+	w.formats = append(w.formats, `"standup_id" IN (`+subquery(`SELECT "id" FROM "standups"`, filter)+`)`)
+	w.params = append(w.params, filter.params...)
+	return w
+}
+
+// Reports keeps the `posts` rows pointed to by `reports.post_id` of a `reports` row that matches the filter.
+// It doesn't load the related rows, [PostsInclude.Reports] does.
+func (w *PostsWhere) Reports(where *ReportsWhere) *PostsWhere {
+	filter := where.clause(Reports)
+	w.formats = append(w.formats, `"id" IN (`+subquery(`SELECT "post_id" FROM "reports"`, filter)+`)`)
+	w.params = append(w.params, filter.params...)
+	return w
+}
+
+// PostsOrder sorts rows in the `posts` table. Start one with
+// [PostsTable.Order] and chain its sorts.
 type PostsOrder struct {
 	formats []string
 }
@@ -434,50 +495,107 @@ func (o *PostsOrder) clause(PostsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *PostsOrder) IDAsc() *PostsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *PostsOrder) IDDesc() *PostsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// StandupIDAsc sorts rows by "standup_id" ASC
+// StandupIDAsc sorts rows by `standup_id` ASC
 func (o *PostsOrder) StandupIDAsc() *PostsOrder {
 	o.formats = append(o.formats, `"standup_id" ASC`)
 	return o
 }
 
-// StandupIDDesc sorts rows by "standup_id" DESC
+// StandupIDDesc sorts rows by `standup_id` DESC
 func (o *PostsOrder) StandupIDDesc() *PostsOrder {
 	o.formats = append(o.formats, `"standup_id" DESC`)
 	return o
 }
 
-// CreatedAtAsc sorts rows by "created_at" ASC with NULLs last
+// CreatedAtAsc sorts rows by `created_at` ASC with NULLs last
 func (o *PostsOrder) CreatedAtAsc() *PostsOrder {
 	o.formats = append(o.formats, `"created_at" ASC`)
 	return o
 }
 
-// CreatedAtDesc sorts rows by "created_at" DESC with NULLs first
+// CreatedAtDesc sorts rows by `created_at` DESC with NULLs first
 func (o *PostsOrder) CreatedAtDesc() *PostsOrder {
 	o.formats = append(o.formats, `"created_at" DESC`)
 	return o
 }
 
-// CreatedAtAscNullsFirst sorts rows by "created_at" ASC with NULLs first
+// CreatedAtAscNullsFirst sorts rows by `created_at` ASC with NULLs first
 func (o *PostsOrder) CreatedAtAscNullsFirst() *PostsOrder {
 	o.formats = append(o.formats, `"created_at" ASC NULLS FIRST`)
 	return o
 }
 
-// CreatedAtDescNullsLast sorts rows by "created_at" DESC with NULLs last
+// CreatedAtDescNullsLast sorts rows by `created_at` DESC with NULLs last
 func (o *PostsOrder) CreatedAtDescNullsLast() *PostsOrder {
 	o.formats = append(o.formats, `"created_at" DESC NULLS LAST`)
 	return o
+}
+
+// PostsInclude picks the rows from related tables to include with the rows found
+// in the `posts` table. Start one with [PostsTable.Include] and chain
+// its includes. Each one runs a query after the rows are found, no matter how
+// many there are. The queries read the same snapshot of the database in a
+// read-only transaction, unless db is already a transaction.
+type PostsInclude struct {
+	preloads []func(ctx context.Context, db DB, parents []*Post) error
+}
+
+func (i *PostsInclude) clause(PostsTable) *clause {
+	return &clause{kind: "INCLUDE"}
+}
+
+// Standup includes the `standups` row that `posts.standup_id` points to in
+// [Post.Standup]. The conditions apply to the included rows, so they can
+// filter and sort them: Standup(Standups.Where()..., Standups.Order()...).
+// To filter the `posts` rows by them instead, use [PostsWhere.Standup].
+func (i *PostsInclude) Standup(conds ...StandupsCondition) *PostsInclude {
+	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Post) error {
+		parentKeys := keys(parents, func(parent *Post) *int { return &parent.StandupID })
+		children, err := Standups.FindMany(ctx, db, append([]StandupsCondition{Standups.Where().IDIn(parentKeys...)}, conds...)...)
+		if err != nil {
+			return fmt.Errorf("unable to include Post.Standup: %w", err)
+		}
+		byKey := index(children, func(child *Standup) *int { return &child.ID })
+		for _, parent := range parents {
+			parent.Standup = lookup(byKey, &parent.StandupID)
+		}
+		return nil
+	})
+	return i
+}
+
+// Reports includes the `reports` rows whose `reports.post_id` points to each `posts` row in
+// [Post.Reports]. The conditions apply to the included rows, so they can
+// filter and sort them: Reports(Reports.Where()..., Reports.Order()...).
+// To filter the `posts` rows by them instead, use [PostsWhere.Reports].
+func (i *PostsInclude) Reports(conds ...ReportsCondition) *PostsInclude {
+	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Post) error {
+		parentKeys := keys(parents, func(parent *Post) *int { return &parent.ID })
+		children, err := Reports.FindMany(ctx, db, append([]ReportsCondition{Reports.Where().PostIDIn(parentKeys...)}, conds...)...)
+		if err != nil {
+			return fmt.Errorf("unable to include Post.Reports: %w", err)
+		}
+		byKey := group(children, func(child *Report) *int { return child.PostID })
+		for _, parent := range parents {
+			parent.Reports = lookup(byKey, &parent.ID)
+			// included, but none renders as [] in JSON
+			if parent.Reports == nil {
+				parent.Reports = []*Report{}
+			}
+		}
+		return nil
+	})
+	return i
 }

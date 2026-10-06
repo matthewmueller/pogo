@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Team is a row in the "teams" table
+// Team is a row in the `teams` table, which [Teams] queries.
 type Team struct {
 	ID            int      `json:"id,omitzero"`
 	Token         int      `json:"token,omitzero"`
@@ -20,41 +20,60 @@ type Team struct {
 	Active        bool     `json:"active,omitzero"`
 	FreeTeammates int      `json:"free_teammates,omitzero"`
 	CostPerUser   int      `json:"cost_per_user,omitzero"`
+	// Standups are the `standups` rows whose `standups.team_id` points to this `teams` row.
+	// It's nil unless included with [TeamsInclude.Standups], and empty when there are none.
+	Standups []*Standup `json:"standups,omitzero" db:"-"`
+	// Teammates are the `teammates` rows whose `teammates.team_id` points to this `teams` row.
+	// It's nil unless included with [TeamsInclude.Teammates], and empty when there are none.
+	Teammates []*Teammate `json:"teammates,omitzero" db:"-"`
 }
 
-// Teams is the "teams" table
+// Teams queries the `teams` table, whose rows are [Team]
 var Teams = TeamsTable{}
 
-// TeamsTable has the methods for querying the "teams" table.
-// Embed it to add these methods to your own types.
+// TeamsTable has the methods for querying the `teams` table. Use it
+// through [Teams], or embed it to add these methods to your own types.
 type TeamsTable struct{}
 
-// New input for creating a row in the "teams" table
+// New starts an input that sets columns for [TeamsTable.Create],
+// [TeamsTable.UpdateMany] and the other methods that write rows
 func (TeamsTable) New() *TeamsInput {
 	return &TeamsInput{}
 }
 
-// Where filters rows in the "teams" table
+// Where starts a filter for [TeamsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (TeamsTable) Where() *TeamsWhere {
 	return &TeamsWhere{}
 }
 
-// Order sorts rows in the "teams" table
+// Order starts a sort for [TeamsTable.Find] and [TeamsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (TeamsTable) Order() *TeamsOrder {
 	return &TeamsOrder{}
 }
 
-// Limit the number of rows from the "teams" table
+// Limit the number of rows that [TeamsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (TeamsTable) Limit(n int) TeamsCondition {
 	return limit[TeamsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "teams" table
+// Offset skips the first n rows that [TeamsTable.Find] and [TeamsTable.FindMany]
+// find. Use it with [TeamsTable.Order], so the rows are in a stable order.
 func (TeamsTable) Offset(n int) TeamsCondition {
 	return limit[TeamsTable]{"OFFSET", n}
 }
 
-// Create a row in the "teams" table
+// Include starts an include for [TeamsTable.FindMany] and the methods that find
+// rows, which loads rows from related tables into the fields of each
+// [Team] (e.g. [Team.Standups]). Fields that weren't included are nil.
+func (TeamsTable) Include() *TeamsInclude {
+	return &TeamsInclude{}
+}
+
+// Create a row in the `teams` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t TeamsTable) Create(ctx context.Context, db DB, input *TeamsInput) (*Team, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -63,7 +82,8 @@ func (t TeamsTable) Create(ctx context.Context, db DB, input *TeamsInput) (*Team
 	return rows[0], nil
 }
 
-// CreateMany rows in the "teams" table with a single INSERT
+// CreateMany rows in the `teams` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t TeamsTable) CreateMany(ctx context.Context, db DB, inputs ...*TeamsInput) ([]*Team, error) {
 	if len(inputs) == 0 {
 		return []*Team{}, nil
@@ -80,26 +100,36 @@ func (t TeamsTable) CreateMany(ctx context.Context, db DB, inputs ...*TeamsInput
 	return results, nil
 }
 
-// Find the first row in the "teams" table that matches the conditions
+// Find the first row in the `teams` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t TeamsTable) Find(ctx context.Context, db DB, conds ...TeamsCondition) (*Team, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "teams" table that match the conditions
+// FindMany rows in the `teams` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t TeamsTable) FindMany(ctx context.Context, db DB, conds ...TeamsCondition) ([]*Team, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find team: %w", err)
 	}
 	sql := `SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Team](ctx, db, sql, clauses.params...)
+	var preloads []func(context.Context, DB, []*Team) error
+	for _, cond := range conds {
+		if include, ok := cond.(*TeamsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	rows, err := preload(ctx, db, sql, clauses.params, preloads)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find team: %w", err)
 	}
 	return rows, nil
 }
 
-// UpdateMany rows in the "teams" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `teams` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t TeamsTable) UpdateMany(ctx context.Context, db DB, input *TeamsInput, conds ...TeamsCondition) ([]*Team, error) {
 	sql, params, err := update(`"teams"`, t.columns(), input.row())
 	if err != nil {
@@ -121,7 +151,9 @@ func (t TeamsTable) UpdateMany(ctx context.Context, db DB, input *TeamsInput, co
 	return rows, nil
 }
 
-// DeleteMany rows in the "teams" table that match the conditions
+// DeleteMany rows in the `teams` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t TeamsTable) DeleteMany(ctx context.Context, db DB, conds ...TeamsCondition) ([]*Team, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -139,38 +171,50 @@ func (t TeamsTable) DeleteMany(ctx context.Context, db DB, conds ...TeamsConditi
 	return rows, nil
 }
 
-// FindByID finds the row in the "teams" table by "id"
-func (t TeamsTable) FindByID(ctx context.Context, db DB, id int) (*Team, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `teams` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t TeamsTable) FindByID(ctx context.Context, db DB, id int, conds ...TeamsCondition) (*Team, error) {
+	return t.one(t.FindMany(ctx, db, append([]TeamsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "teams" table by "id"
+// UpdateByID sets the input's columns in the row of the `teams` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t TeamsTable) UpdateByID(ctx context.Context, db DB, id int, input *TeamsInput) (*Team, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "teams" table by "id"
+// DeleteByID deletes the row in the `teams` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t TeamsTable) DeleteByID(ctx context.Context, db DB, id int) (*Team, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// FindByToken finds the row in the "teams" table by "token"
-func (t TeamsTable) FindByToken(ctx context.Context, db DB, token int) (*Team, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().Token(token)))
+// FindByToken finds the row in the `teams` table by `token`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t TeamsTable) FindByToken(ctx context.Context, db DB, token int, conds ...TeamsCondition) (*Team, error) {
+	return t.one(t.FindMany(ctx, db, append([]TeamsCondition{t.Where().Token(token)}, conds...)...))
 }
 
-// UpdateByToken updates the row in the "teams" table by "token"
+// UpdateByToken sets the input's columns in the row of the `teams` table
+// with `token` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t TeamsTable) UpdateByToken(ctx context.Context, db DB, token int, input *TeamsInput) (*Team, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().Token(token)))
 }
 
-// DeleteByToken deletes the row in the "teams" table by "token"
+// DeleteByToken deletes the row in the `teams` table with `token`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t TeamsTable) DeleteByToken(ctx context.Context, db DB, token int) (*Team, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().Token(token)))
 }
 
-// UpsertByToken creates a row in the "teams" table or, if a row with the input's
-// "token" exists, updates it with the created columns. The input must set "token".
+// UpsertByToken creates a row in the `teams` table or, if a row with the input's
+// `token` exists, updates it with the created columns. The input must set `token`.
 func (t TeamsTable) UpsertByToken(ctx context.Context, db DB, input *TeamsInput) (*Team, error) {
 	return t.upsert(ctx, db, []int{1}, input, nil)
 }
@@ -190,21 +234,21 @@ func (t TeamsTable) UpsertManyByToken(ctx context.Context, db DB, inputs ...*Tea
 	return upserted, nil
 }
 
-// UpsertWithByToken creates a row in the "teams" table or, if a row with
-// create's "token" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "token".
+// UpsertWithByToken creates a row in the `teams` table or, if a row with
+// create's `token` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `token`.
 func (t TeamsTable) UpsertWithByToken(ctx context.Context, db DB, create, update *TeamsInput) (*Team, error) {
 	return t.upsert(ctx, db, []int{1}, create, update)
 }
 
-// FindOrCreateByToken returns the row in the "teams" table with create's
-// "token" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "token".
+// FindOrCreateByToken returns the row in the `teams` table with create's
+// `token` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `token`.
 func (t TeamsTable) FindOrCreateByToken(ctx context.Context, db DB, create *TeamsInput) (*Team, error) {
 	return t.upsert(ctx, db, []int{1}, create, t.New())
 }
 
-// columns of the "teams" table in the order of the row's fields
+// columns of the `teams` table in the order of the row's fields
 func (TeamsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -230,7 +274,7 @@ func (TeamsTable) one(rows []*Team, err error) (*Team, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "teams" table or updates the row that conflicts
+// upsert creates a row in the `teams` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t TeamsTable) upsert(ctx context.Context, db DB, key []int, create, update *TeamsInput) (*Team, error) {
 	sql, params, err := upsert(`"teams"`, t.columns(), create.row(), key, update.row())
@@ -244,74 +288,75 @@ func (t TeamsTable) upsert(ctx context.Context, db DB, key []int, create, update
 	return rows[0], nil
 }
 
-// TeamsInput sets the columns of a row in the "teams" table.
-// Unset columns are left to the database.
+// TeamsInput sets the columns of a row in the `teams` table. Start one
+// with [TeamsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type TeamsInput struct {
 	values [9]any
 	set    [9]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *TeamsInput) ID(value int) *TeamsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Token sets the "token" column
+// Token sets the `token` column
 func (in *TeamsInput) Token(value int) *TeamsInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// TeamName sets the "team_name" column
+// TeamName sets the `team_name` column
 func (in *TeamsInput) TeamName(value string) *TeamsInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// Scope sets the "scope" column
+// Scope sets the `scope` column
 func (in *TeamsInput) Scope(value []string) *TeamsInput {
 	in.values[3], in.set[3] = value, true
 	return in
 }
 
-// Email sets the "email" column
+// Email sets the `email` column
 func (in *TeamsInput) Email(value string) *TeamsInput {
 	in.values[4], in.set[4] = value, true
 	return in
 }
 
-// NullableEmail sets the "email" column, which is NULL if value is nil
+// NullableEmail sets the `email` column, which is NULL if value is nil
 func (in *TeamsInput) NullableEmail(value *string) *TeamsInput {
 	in.values[4], in.set[4] = value, true
 	return in
 }
 
-// StripeID sets the "stripe_id" column
+// StripeID sets the `stripe_id` column
 func (in *TeamsInput) StripeID(value string) *TeamsInput {
 	in.values[5], in.set[5] = value, true
 	return in
 }
 
-// NullableStripeID sets the "stripe_id" column, which is NULL if value is nil
+// NullableStripeID sets the `stripe_id` column, which is NULL if value is nil
 func (in *TeamsInput) NullableStripeID(value *string) *TeamsInput {
 	in.values[5], in.set[5] = value, true
 	return in
 }
 
-// Active sets the "active" column
+// Active sets the `active` column
 func (in *TeamsInput) Active(value bool) *TeamsInput {
 	in.values[6], in.set[6] = value, true
 	return in
 }
 
-// FreeTeammates sets the "free_teammates" column
+// FreeTeammates sets the `free_teammates` column
 func (in *TeamsInput) FreeTeammates(value int) *TeamsInput {
 	in.values[7], in.set[7] = value, true
 	return in
 }
 
-// CostPerUser sets the "cost_per_user" column
+// CostPerUser sets the `cost_per_user` column
 func (in *TeamsInput) CostPerUser(value int) *TeamsInput {
 	in.values[8], in.set[8] = value, true
 	return in
@@ -325,10 +370,13 @@ func (in *TeamsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// TeamsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "teams" table
+// TeamsCondition is a condition for the `teams` table, made by
+// [TeamsTable.Where], [TeamsTable.Order], [TeamsTable.Limit], [TeamsTable.Offset] and
+// [TeamsTable.Include]. Another table's conditions don't compile.
 type TeamsCondition = condition[TeamsTable]
 
-// TeamsWhere filters rows in the "teams" table. Filters are combined with AND.
+// TeamsWhere filters rows in the `teams` table. Start one with
+// [TeamsTable.Where] and chain its filters, which are combined with AND.
 type TeamsWhere struct {
 	formats []string
 	params  []any
@@ -338,357 +386,357 @@ func (w *TeamsWhere) clause(TeamsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *TeamsWhere) ID(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *TeamsWhere) IDNot(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *TeamsWhere) IDLt(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *TeamsWhere) IDLte(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *TeamsWhere) IDGt(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *TeamsWhere) IDGte(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *TeamsWhere) IDIn(values ...int) *TeamsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *TeamsWhere) IDNotIn(values ...int) *TeamsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// Token filters rows where "token" equals value
+// Token filters rows where `token` equals value
 func (w *TeamsWhere) Token(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"token" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TokenNot filters rows where "token" doesn't equal value
+// TokenNot filters rows where `token` doesn't equal value
 func (w *TeamsWhere) TokenNot(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"token" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TokenLt filters rows where "token" is less than value
+// TokenLt filters rows where `token` is less than value
 func (w *TeamsWhere) TokenLt(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"token" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TokenLte filters rows where "token" is less than or equal to value
+// TokenLte filters rows where `token` is less than or equal to value
 func (w *TeamsWhere) TokenLte(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"token" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TokenGt filters rows where "token" is greater than value
+// TokenGt filters rows where `token` is greater than value
 func (w *TeamsWhere) TokenGt(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"token" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TokenGte filters rows where "token" is greater than or equal to value
+// TokenGte filters rows where `token` is greater than or equal to value
 func (w *TeamsWhere) TokenGte(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"token" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TokenIn filters rows where "token" is in values
+// TokenIn filters rows where `token` is in values
 func (w *TeamsWhere) TokenIn(values ...int) *TeamsWhere {
 	w.formats = append(w.formats, `"token" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// TokenNotIn filters rows where "token" is not in values
+// TokenNotIn filters rows where `token` is not in values
 func (w *TeamsWhere) TokenNotIn(values ...int) *TeamsWhere {
 	w.formats = append(w.formats, `"token" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// TeamName filters rows where "team_name" equals value
+// TeamName filters rows where `team_name` equals value
 func (w *TeamsWhere) TeamName(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameNot filters rows where "team_name" doesn't equal value
+// TeamNameNot filters rows where `team_name` doesn't equal value
 func (w *TeamsWhere) TeamNameNot(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameContains filters rows where "team_name" contains value
+// TeamNameContains filters rows where `team_name` contains value
 func (w *TeamsWhere) TeamNameContains(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameNotContains filters rows where "team_name" doesn't contain value
+// TeamNameNotContains filters rows where `team_name` doesn't contain value
 func (w *TeamsWhere) TeamNameNotContains(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameStartsWith filters rows where "team_name" starts with value
+// TeamNameStartsWith filters rows where `team_name` starts with value
 func (w *TeamsWhere) TeamNameStartsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameNotStartsWith filters rows where "team_name" doesn't start with value
+// TeamNameNotStartsWith filters rows where `team_name` doesn't start with value
 func (w *TeamsWhere) TeamNameNotStartsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameEndsWith filters rows where "team_name" ends with value
+// TeamNameEndsWith filters rows where `team_name` ends with value
 func (w *TeamsWhere) TeamNameEndsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameNotEndsWith filters rows where "team_name" doesn't end with value
+// TeamNameNotEndsWith filters rows where `team_name` doesn't end with value
 func (w *TeamsWhere) TeamNameNotEndsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameLt filters rows where "team_name" is less than value
+// TeamNameLt filters rows where `team_name` is less than value
 func (w *TeamsWhere) TeamNameLt(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameLte filters rows where "team_name" is less than or equal to value
+// TeamNameLte filters rows where `team_name` is less than or equal to value
 func (w *TeamsWhere) TeamNameLte(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameGt filters rows where "team_name" is greater than value
+// TeamNameGt filters rows where `team_name` is greater than value
 func (w *TeamsWhere) TeamNameGt(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameGte filters rows where "team_name" is greater than or equal to value
+// TeamNameGte filters rows where `team_name` is greater than or equal to value
 func (w *TeamsWhere) TeamNameGte(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TeamNameIn filters rows where "team_name" is in values
+// TeamNameIn filters rows where `team_name` is in values
 func (w *TeamsWhere) TeamNameIn(values ...string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// TeamNameNotIn filters rows where "team_name" is not in values
+// TeamNameNotIn filters rows where `team_name` is not in values
 func (w *TeamsWhere) TeamNameNotIn(values ...string) *TeamsWhere {
 	w.formats = append(w.formats, `"team_name" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// Scope filters rows where "scope" equals value
+// Scope filters rows where `scope` equals value
 func (w *TeamsWhere) Scope(value []string) *TeamsWhere {
 	w.formats = append(w.formats, `"scope" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ScopeNot filters rows where "scope" doesn't equal value
+// ScopeNot filters rows where `scope` doesn't equal value
 func (w *TeamsWhere) ScopeNot(value []string) *TeamsWhere {
 	w.formats = append(w.formats, `"scope" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ScopeAll filters rows where "scope" contains all of value
+// ScopeAll filters rows where `scope` contains all of value
 func (w *TeamsWhere) ScopeAll(value []string) *TeamsWhere {
 	w.formats = append(w.formats, `"scope" @> %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ScopeNotAll filters rows where "scope" doesn't contain all of value
+// ScopeNotAll filters rows where `scope` doesn't contain all of value
 func (w *TeamsWhere) ScopeNotAll(value []string) *TeamsWhere {
 	w.formats = append(w.formats, `NOT ("scope" @> %s)`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ScopeAny filters rows where "scope" contains any of value
+// ScopeAny filters rows where `scope` contains any of value
 func (w *TeamsWhere) ScopeAny(value []string) *TeamsWhere {
 	w.formats = append(w.formats, `"scope" && %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ScopeNotAny filters rows where "scope" doesn't contain any of value
+// ScopeNotAny filters rows where `scope` doesn't contain any of value
 func (w *TeamsWhere) ScopeNotAny(value []string) *TeamsWhere {
 	w.formats = append(w.formats, `NOT ("scope" && %s)`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// Email filters rows where "email" equals value
+// Email filters rows where `email` equals value
 func (w *TeamsWhere) Email(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailNot filters rows where "email" doesn't equal value
+// EmailNot filters rows where `email` doesn't equal value
 func (w *TeamsWhere) EmailNot(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailContains filters rows where "email" contains value
+// EmailContains filters rows where `email` contains value
 func (w *TeamsWhere) EmailContains(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailNotContains filters rows where "email" doesn't contain value
+// EmailNotContains filters rows where `email` doesn't contain value
 func (w *TeamsWhere) EmailNotContains(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailStartsWith filters rows where "email" starts with value
+// EmailStartsWith filters rows where `email` starts with value
 func (w *TeamsWhere) EmailStartsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailNotStartsWith filters rows where "email" doesn't start with value
+// EmailNotStartsWith filters rows where `email` doesn't start with value
 func (w *TeamsWhere) EmailNotStartsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailEndsWith filters rows where "email" ends with value
+// EmailEndsWith filters rows where `email` ends with value
 func (w *TeamsWhere) EmailEndsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailNotEndsWith filters rows where "email" doesn't end with value
+// EmailNotEndsWith filters rows where `email` doesn't end with value
 func (w *TeamsWhere) EmailNotEndsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailLt filters rows where "email" is less than value
+// EmailLt filters rows where `email` is less than value
 func (w *TeamsWhere) EmailLt(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailLte filters rows where "email" is less than or equal to value
+// EmailLte filters rows where `email` is less than or equal to value
 func (w *TeamsWhere) EmailLte(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailGt filters rows where "email" is greater than value
+// EmailGt filters rows where `email` is greater than value
 func (w *TeamsWhere) EmailGt(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailGte filters rows where "email" is greater than or equal to value
+// EmailGte filters rows where `email` is greater than or equal to value
 func (w *TeamsWhere) EmailGte(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailIn filters rows where "email" is in values
+// EmailIn filters rows where `email` is in values
 func (w *TeamsWhere) EmailIn(values ...string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// EmailNotIn filters rows where "email" is not in values
+// EmailNotIn filters rows where `email` is not in values
 func (w *TeamsWhere) EmailNotIn(values ...string) *TeamsWhere {
 	w.formats = append(w.formats, `"email" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// NullableEmail filters rows where "email" equals value or is NULL if value is nil
+// NullableEmail filters rows where `email` equals value or is NULL if value is nil
 func (w *TeamsWhere) NullableEmail(value *string) *TeamsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"email" IS NULL`)
@@ -699,7 +747,7 @@ func (w *TeamsWhere) NullableEmail(value *string) *TeamsWhere {
 	return w
 }
 
-// NullableEmailNot filters rows where "email" doesn't equal value or isn't NULL if value is nil
+// NullableEmailNot filters rows where `email` doesn't equal value or isn't NULL if value is nil
 func (w *TeamsWhere) NullableEmailNot(value *string) *TeamsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"email" IS NOT NULL`)
@@ -710,105 +758,105 @@ func (w *TeamsWhere) NullableEmailNot(value *string) *TeamsWhere {
 	return w
 }
 
-// StripeID filters rows where "stripe_id" equals value
+// StripeID filters rows where `stripe_id` equals value
 func (w *TeamsWhere) StripeID(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDNot filters rows where "stripe_id" doesn't equal value
+// StripeIDNot filters rows where `stripe_id` doesn't equal value
 func (w *TeamsWhere) StripeIDNot(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDContains filters rows where "stripe_id" contains value
+// StripeIDContains filters rows where `stripe_id` contains value
 func (w *TeamsWhere) StripeIDContains(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDNotContains filters rows where "stripe_id" doesn't contain value
+// StripeIDNotContains filters rows where `stripe_id` doesn't contain value
 func (w *TeamsWhere) StripeIDNotContains(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDStartsWith filters rows where "stripe_id" starts with value
+// StripeIDStartsWith filters rows where `stripe_id` starts with value
 func (w *TeamsWhere) StripeIDStartsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDNotStartsWith filters rows where "stripe_id" doesn't start with value
+// StripeIDNotStartsWith filters rows where `stripe_id` doesn't start with value
 func (w *TeamsWhere) StripeIDNotStartsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDEndsWith filters rows where "stripe_id" ends with value
+// StripeIDEndsWith filters rows where `stripe_id` ends with value
 func (w *TeamsWhere) StripeIDEndsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDNotEndsWith filters rows where "stripe_id" doesn't end with value
+// StripeIDNotEndsWith filters rows where `stripe_id` doesn't end with value
 func (w *TeamsWhere) StripeIDNotEndsWith(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDLt filters rows where "stripe_id" is less than value
+// StripeIDLt filters rows where `stripe_id` is less than value
 func (w *TeamsWhere) StripeIDLt(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDLte filters rows where "stripe_id" is less than or equal to value
+// StripeIDLte filters rows where `stripe_id` is less than or equal to value
 func (w *TeamsWhere) StripeIDLte(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDGt filters rows where "stripe_id" is greater than value
+// StripeIDGt filters rows where `stripe_id` is greater than value
 func (w *TeamsWhere) StripeIDGt(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDGte filters rows where "stripe_id" is greater than or equal to value
+// StripeIDGte filters rows where `stripe_id` is greater than or equal to value
 func (w *TeamsWhere) StripeIDGte(value string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StripeIDIn filters rows where "stripe_id" is in values
+// StripeIDIn filters rows where `stripe_id` is in values
 func (w *TeamsWhere) StripeIDIn(values ...string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// StripeIDNotIn filters rows where "stripe_id" is not in values
+// StripeIDNotIn filters rows where `stripe_id` is not in values
 func (w *TeamsWhere) StripeIDNotIn(values ...string) *TeamsWhere {
 	w.formats = append(w.formats, `"stripe_id" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// NullableStripeID filters rows where "stripe_id" equals value or is NULL if value is nil
+// NullableStripeID filters rows where `stripe_id` equals value or is NULL if value is nil
 func (w *TeamsWhere) NullableStripeID(value *string) *TeamsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"stripe_id" IS NULL`)
@@ -819,7 +867,7 @@ func (w *TeamsWhere) NullableStripeID(value *string) *TeamsWhere {
 	return w
 }
 
-// NullableStripeIDNot filters rows where "stripe_id" doesn't equal value or isn't NULL if value is nil
+// NullableStripeIDNot filters rows where `stripe_id` doesn't equal value or isn't NULL if value is nil
 func (w *TeamsWhere) NullableStripeIDNot(value *string) *TeamsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"stripe_id" IS NOT NULL`)
@@ -830,133 +878,152 @@ func (w *TeamsWhere) NullableStripeIDNot(value *string) *TeamsWhere {
 	return w
 }
 
-// Active filters rows where "active" equals value
+// Active filters rows where `active` equals value
 func (w *TeamsWhere) Active(value bool) *TeamsWhere {
 	w.formats = append(w.formats, `"active" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ActiveNot filters rows where "active" doesn't equal value
+// ActiveNot filters rows where `active` doesn't equal value
 func (w *TeamsWhere) ActiveNot(value bool) *TeamsWhere {
 	w.formats = append(w.formats, `"active" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// FreeTeammates filters rows where "free_teammates" equals value
+// FreeTeammates filters rows where `free_teammates` equals value
 func (w *TeamsWhere) FreeTeammates(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"free_teammates" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// FreeTeammatesNot filters rows where "free_teammates" doesn't equal value
+// FreeTeammatesNot filters rows where `free_teammates` doesn't equal value
 func (w *TeamsWhere) FreeTeammatesNot(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"free_teammates" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// FreeTeammatesLt filters rows where "free_teammates" is less than value
+// FreeTeammatesLt filters rows where `free_teammates` is less than value
 func (w *TeamsWhere) FreeTeammatesLt(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"free_teammates" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// FreeTeammatesLte filters rows where "free_teammates" is less than or equal to value
+// FreeTeammatesLte filters rows where `free_teammates` is less than or equal to value
 func (w *TeamsWhere) FreeTeammatesLte(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"free_teammates" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// FreeTeammatesGt filters rows where "free_teammates" is greater than value
+// FreeTeammatesGt filters rows where `free_teammates` is greater than value
 func (w *TeamsWhere) FreeTeammatesGt(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"free_teammates" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// FreeTeammatesGte filters rows where "free_teammates" is greater than or equal to value
+// FreeTeammatesGte filters rows where `free_teammates` is greater than or equal to value
 func (w *TeamsWhere) FreeTeammatesGte(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"free_teammates" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// FreeTeammatesIn filters rows where "free_teammates" is in values
+// FreeTeammatesIn filters rows where `free_teammates` is in values
 func (w *TeamsWhere) FreeTeammatesIn(values ...int) *TeamsWhere {
 	w.formats = append(w.formats, `"free_teammates" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// FreeTeammatesNotIn filters rows where "free_teammates" is not in values
+// FreeTeammatesNotIn filters rows where `free_teammates` is not in values
 func (w *TeamsWhere) FreeTeammatesNotIn(values ...int) *TeamsWhere {
 	w.formats = append(w.formats, `"free_teammates" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// CostPerUser filters rows where "cost_per_user" equals value
+// CostPerUser filters rows where `cost_per_user` equals value
 func (w *TeamsWhere) CostPerUser(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"cost_per_user" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CostPerUserNot filters rows where "cost_per_user" doesn't equal value
+// CostPerUserNot filters rows where `cost_per_user` doesn't equal value
 func (w *TeamsWhere) CostPerUserNot(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"cost_per_user" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CostPerUserLt filters rows where "cost_per_user" is less than value
+// CostPerUserLt filters rows where `cost_per_user` is less than value
 func (w *TeamsWhere) CostPerUserLt(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"cost_per_user" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CostPerUserLte filters rows where "cost_per_user" is less than or equal to value
+// CostPerUserLte filters rows where `cost_per_user` is less than or equal to value
 func (w *TeamsWhere) CostPerUserLte(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"cost_per_user" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CostPerUserGt filters rows where "cost_per_user" is greater than value
+// CostPerUserGt filters rows where `cost_per_user` is greater than value
 func (w *TeamsWhere) CostPerUserGt(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"cost_per_user" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CostPerUserGte filters rows where "cost_per_user" is greater than or equal to value
+// CostPerUserGte filters rows where `cost_per_user` is greater than or equal to value
 func (w *TeamsWhere) CostPerUserGte(value int) *TeamsWhere {
 	w.formats = append(w.formats, `"cost_per_user" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CostPerUserIn filters rows where "cost_per_user" is in values
+// CostPerUserIn filters rows where `cost_per_user` is in values
 func (w *TeamsWhere) CostPerUserIn(values ...int) *TeamsWhere {
 	w.formats = append(w.formats, `"cost_per_user" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// CostPerUserNotIn filters rows where "cost_per_user" is not in values
+// CostPerUserNotIn filters rows where `cost_per_user` is not in values
 func (w *TeamsWhere) CostPerUserNotIn(values ...int) *TeamsWhere {
 	w.formats = append(w.formats, `"cost_per_user" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// TeamsOrder sorts rows in the "teams" table
+// Standups keeps the `teams` rows pointed to by `standups.team_id` of a `standups` row that matches the filter.
+// It doesn't load the related rows, [TeamsInclude.Standups] does.
+func (w *TeamsWhere) Standups(where *StandupsWhere) *TeamsWhere {
+	filter := where.clause(Standups)
+	w.formats = append(w.formats, `"id" IN (`+subquery(`SELECT "team_id" FROM "standups"`, filter)+`)`)
+	w.params = append(w.params, filter.params...)
+	return w
+}
+
+// Teammates keeps the `teams` rows pointed to by `teammates.team_id` of a `teammates` row that matches the filter.
+// It doesn't load the related rows, [TeamsInclude.Teammates] does.
+func (w *TeamsWhere) Teammates(where *TeammatesWhere) *TeamsWhere {
+	filter := where.clause(Teammates)
+	w.formats = append(w.formats, `"id" IN (`+subquery(`SELECT "team_id" FROM "teammates"`, filter)+`)`)
+	w.params = append(w.params, filter.params...)
+	return w
+}
+
+// TeamsOrder sorts rows in the `teams` table. Start one with
+// [TeamsTable.Order] and chain its sorts.
 type TeamsOrder struct {
 	formats []string
 }
@@ -965,134 +1032,195 @@ func (o *TeamsOrder) clause(TeamsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *TeamsOrder) IDAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *TeamsOrder) IDDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// TokenAsc sorts rows by "token" ASC
+// TokenAsc sorts rows by `token` ASC
 func (o *TeamsOrder) TokenAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"token" ASC`)
 	return o
 }
 
-// TokenDesc sorts rows by "token" DESC
+// TokenDesc sorts rows by `token` DESC
 func (o *TeamsOrder) TokenDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"token" DESC`)
 	return o
 }
 
-// TeamNameAsc sorts rows by "team_name" ASC
+// TeamNameAsc sorts rows by `team_name` ASC
 func (o *TeamsOrder) TeamNameAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"team_name" ASC`)
 	return o
 }
 
-// TeamNameDesc sorts rows by "team_name" DESC
+// TeamNameDesc sorts rows by `team_name` DESC
 func (o *TeamsOrder) TeamNameDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"team_name" DESC`)
 	return o
 }
 
-// ScopeAsc sorts rows by "scope" ASC
+// ScopeAsc sorts rows by `scope` ASC
 func (o *TeamsOrder) ScopeAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"scope" ASC`)
 	return o
 }
 
-// ScopeDesc sorts rows by "scope" DESC
+// ScopeDesc sorts rows by `scope` DESC
 func (o *TeamsOrder) ScopeDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"scope" DESC`)
 	return o
 }
 
-// EmailAsc sorts rows by "email" ASC with NULLs last
+// EmailAsc sorts rows by `email` ASC with NULLs last
 func (o *TeamsOrder) EmailAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"email" ASC`)
 	return o
 }
 
-// EmailDesc sorts rows by "email" DESC with NULLs first
+// EmailDesc sorts rows by `email` DESC with NULLs first
 func (o *TeamsOrder) EmailDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"email" DESC`)
 	return o
 }
 
-// EmailAscNullsFirst sorts rows by "email" ASC with NULLs first
+// EmailAscNullsFirst sorts rows by `email` ASC with NULLs first
 func (o *TeamsOrder) EmailAscNullsFirst() *TeamsOrder {
 	o.formats = append(o.formats, `"email" ASC NULLS FIRST`)
 	return o
 }
 
-// EmailDescNullsLast sorts rows by "email" DESC with NULLs last
+// EmailDescNullsLast sorts rows by `email` DESC with NULLs last
 func (o *TeamsOrder) EmailDescNullsLast() *TeamsOrder {
 	o.formats = append(o.formats, `"email" DESC NULLS LAST`)
 	return o
 }
 
-// StripeIDAsc sorts rows by "stripe_id" ASC with NULLs last
+// StripeIDAsc sorts rows by `stripe_id` ASC with NULLs last
 func (o *TeamsOrder) StripeIDAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"stripe_id" ASC`)
 	return o
 }
 
-// StripeIDDesc sorts rows by "stripe_id" DESC with NULLs first
+// StripeIDDesc sorts rows by `stripe_id` DESC with NULLs first
 func (o *TeamsOrder) StripeIDDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"stripe_id" DESC`)
 	return o
 }
 
-// StripeIDAscNullsFirst sorts rows by "stripe_id" ASC with NULLs first
+// StripeIDAscNullsFirst sorts rows by `stripe_id` ASC with NULLs first
 func (o *TeamsOrder) StripeIDAscNullsFirst() *TeamsOrder {
 	o.formats = append(o.formats, `"stripe_id" ASC NULLS FIRST`)
 	return o
 }
 
-// StripeIDDescNullsLast sorts rows by "stripe_id" DESC with NULLs last
+// StripeIDDescNullsLast sorts rows by `stripe_id` DESC with NULLs last
 func (o *TeamsOrder) StripeIDDescNullsLast() *TeamsOrder {
 	o.formats = append(o.formats, `"stripe_id" DESC NULLS LAST`)
 	return o
 }
 
-// ActiveAsc sorts rows by "active" ASC
+// ActiveAsc sorts rows by `active` ASC
 func (o *TeamsOrder) ActiveAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"active" ASC`)
 	return o
 }
 
-// ActiveDesc sorts rows by "active" DESC
+// ActiveDesc sorts rows by `active` DESC
 func (o *TeamsOrder) ActiveDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"active" DESC`)
 	return o
 }
 
-// FreeTeammatesAsc sorts rows by "free_teammates" ASC
+// FreeTeammatesAsc sorts rows by `free_teammates` ASC
 func (o *TeamsOrder) FreeTeammatesAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"free_teammates" ASC`)
 	return o
 }
 
-// FreeTeammatesDesc sorts rows by "free_teammates" DESC
+// FreeTeammatesDesc sorts rows by `free_teammates` DESC
 func (o *TeamsOrder) FreeTeammatesDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"free_teammates" DESC`)
 	return o
 }
 
-// CostPerUserAsc sorts rows by "cost_per_user" ASC
+// CostPerUserAsc sorts rows by `cost_per_user` ASC
 func (o *TeamsOrder) CostPerUserAsc() *TeamsOrder {
 	o.formats = append(o.formats, `"cost_per_user" ASC`)
 	return o
 }
 
-// CostPerUserDesc sorts rows by "cost_per_user" DESC
+// CostPerUserDesc sorts rows by `cost_per_user` DESC
 func (o *TeamsOrder) CostPerUserDesc() *TeamsOrder {
 	o.formats = append(o.formats, `"cost_per_user" DESC`)
 	return o
+}
+
+// TeamsInclude picks the rows from related tables to include with the rows found
+// in the `teams` table. Start one with [TeamsTable.Include] and chain
+// its includes. Each one runs a query after the rows are found, no matter how
+// many there are. The queries read the same snapshot of the database in a
+// read-only transaction, unless db is already a transaction.
+type TeamsInclude struct {
+	preloads []func(ctx context.Context, db DB, parents []*Team) error
+}
+
+func (i *TeamsInclude) clause(TeamsTable) *clause {
+	return &clause{kind: "INCLUDE"}
+}
+
+// Standups includes the `standups` rows whose `standups.team_id` points to each `teams` row in
+// [Team.Standups]. The conditions apply to the included rows, so they can
+// filter and sort them: Standups(Standups.Where()..., Standups.Order()...).
+// To filter the `teams` rows by them instead, use [TeamsWhere.Standups].
+func (i *TeamsInclude) Standups(conds ...StandupsCondition) *TeamsInclude {
+	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Team) error {
+		parentKeys := keys(parents, func(parent *Team) *int { return &parent.ID })
+		children, err := Standups.FindMany(ctx, db, append([]StandupsCondition{Standups.Where().TeamIDIn(parentKeys...)}, conds...)...)
+		if err != nil {
+			return fmt.Errorf("unable to include Team.Standups: %w", err)
+		}
+		byKey := group(children, func(child *Standup) *int { return &child.TeamID })
+		for _, parent := range parents {
+			parent.Standups = lookup(byKey, &parent.ID)
+			// included, but none renders as [] in JSON
+			if parent.Standups == nil {
+				parent.Standups = []*Standup{}
+			}
+		}
+		return nil
+	})
+	return i
+}
+
+// Teammates includes the `teammates` rows whose `teammates.team_id` points to each `teams` row in
+// [Team.Teammates]. The conditions apply to the included rows, so they can
+// filter and sort them: Teammates(Teammates.Where()..., Teammates.Order()...).
+// To filter the `teams` rows by them instead, use [TeamsWhere.Teammates].
+func (i *TeamsInclude) Teammates(conds ...TeammatesCondition) *TeamsInclude {
+	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Team) error {
+		parentKeys := keys(parents, func(parent *Team) *int { return &parent.ID })
+		children, err := Teammates.FindMany(ctx, db, append([]TeammatesCondition{Teammates.Where().TeamIDIn(parentKeys...)}, conds...)...)
+		if err != nil {
+			return fmt.Errorf("unable to include Team.Teammates: %w", err)
+		}
+		byKey := group(children, func(child *Teammate) *int { return &child.TeamID })
+		for _, parent := range parents {
+			parent.Teammates = lookup(byKey, &parent.ID)
+			// included, but none renders as [] in JSON
+			if parent.Teammates == nil {
+				parent.Teammates = []*Teammate{}
+			}
+		}
+		return nil
+	})
+	return i
 }

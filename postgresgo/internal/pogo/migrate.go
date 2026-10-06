@@ -9,44 +9,50 @@ import (
 	"strings"
 )
 
-// Migrate is a row in the "migrate" table
+// Migrate is a row in the `migrate` table, which [Migrates] queries.
 type Migrate struct {
 	Version int64 `json:"version,omitzero"`
 }
 
-// Migrates is the "migrate" table
+// Migrates queries the `migrate` table, whose rows are [Migrate]
 var Migrates = MigratesTable{}
 
-// MigratesTable has the methods for querying the "migrate" table.
-// Embed it to add these methods to your own types.
+// MigratesTable has the methods for querying the `migrate` table. Use it
+// through [Migrates], or embed it to add these methods to your own types.
 type MigratesTable struct{}
 
-// New input for creating a row in the "migrate" table
+// New starts an input that sets columns for [MigratesTable.Create],
+// [MigratesTable.UpdateMany] and the other methods that write rows
 func (MigratesTable) New() *MigratesInput {
 	return &MigratesInput{}
 }
 
-// Where filters rows in the "migrate" table
+// Where starts a filter for [MigratesTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (MigratesTable) Where() *MigratesWhere {
 	return &MigratesWhere{}
 }
 
-// Order sorts rows in the "migrate" table
+// Order starts a sort for [MigratesTable.Find] and [MigratesTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (MigratesTable) Order() *MigratesOrder {
 	return &MigratesOrder{}
 }
 
-// Limit the number of rows from the "migrate" table
+// Limit the number of rows that [MigratesTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (MigratesTable) Limit(n int) MigratesCondition {
 	return limit[MigratesTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "migrate" table
+// Offset skips the first n rows that [MigratesTable.Find] and [MigratesTable.FindMany]
+// find. Use it with [MigratesTable.Order], so the rows are in a stable order.
 func (MigratesTable) Offset(n int) MigratesCondition {
 	return limit[MigratesTable]{"OFFSET", n}
 }
 
-// Create a row in the "migrate" table
+// Create a row in the `migrate` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t MigratesTable) Create(ctx context.Context, db DB, input *MigratesInput) (*Migrate, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -55,7 +61,8 @@ func (t MigratesTable) Create(ctx context.Context, db DB, input *MigratesInput) 
 	return rows[0], nil
 }
 
-// CreateMany rows in the "migrate" table with a single INSERT
+// CreateMany rows in the `migrate` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t MigratesTable) CreateMany(ctx context.Context, db DB, inputs ...*MigratesInput) ([]*Migrate, error) {
 	if len(inputs) == 0 {
 		return []*Migrate{}, nil
@@ -72,12 +79,14 @@ func (t MigratesTable) CreateMany(ctx context.Context, db DB, inputs ...*Migrate
 	return results, nil
 }
 
-// Find the first row in the "migrate" table that matches the conditions
+// Find the first row in the `migrate` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t MigratesTable) Find(ctx context.Context, db DB, conds ...MigratesCondition) (*Migrate, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "migrate" table that match the conditions
+// FindMany rows in the `migrate` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t MigratesTable) FindMany(ctx context.Context, db DB, conds ...MigratesCondition) ([]*Migrate, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -91,7 +100,9 @@ func (t MigratesTable) FindMany(ctx context.Context, db DB, conds ...MigratesCon
 	return rows, nil
 }
 
-// UpdateMany rows in the "migrate" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `migrate` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t MigratesTable) UpdateMany(ctx context.Context, db DB, input *MigratesInput, conds ...MigratesCondition) ([]*Migrate, error) {
 	sql, params, err := update(`"migrate"`, t.columns(), input.row())
 	if err != nil {
@@ -113,7 +124,9 @@ func (t MigratesTable) UpdateMany(ctx context.Context, db DB, input *MigratesInp
 	return rows, nil
 }
 
-// DeleteMany rows in the "migrate" table that match the conditions
+// DeleteMany rows in the `migrate` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t MigratesTable) DeleteMany(ctx context.Context, db DB, conds ...MigratesCondition) ([]*Migrate, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -131,23 +144,29 @@ func (t MigratesTable) DeleteMany(ctx context.Context, db DB, conds ...MigratesC
 	return rows, nil
 }
 
-// FindByVersion finds the row in the "migrate" table by "version"
-func (t MigratesTable) FindByVersion(ctx context.Context, db DB, version int64) (*Migrate, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().Version(version)))
+// FindByVersion finds the row in the `migrate` table by `version`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t MigratesTable) FindByVersion(ctx context.Context, db DB, version int64, conds ...MigratesCondition) (*Migrate, error) {
+	return t.one(t.FindMany(ctx, db, append([]MigratesCondition{t.Where().Version(version)}, conds...)...))
 }
 
-// UpdateByVersion updates the row in the "migrate" table by "version"
+// UpdateByVersion sets the input's columns in the row of the `migrate` table
+// with `version` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t MigratesTable) UpdateByVersion(ctx context.Context, db DB, version int64, input *MigratesInput) (*Migrate, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().Version(version)))
 }
 
-// DeleteByVersion deletes the row in the "migrate" table by "version"
+// DeleteByVersion deletes the row in the `migrate` table with `version`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t MigratesTable) DeleteByVersion(ctx context.Context, db DB, version int64) (*Migrate, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().Version(version)))
 }
 
-// UpsertByVersion creates a row in the "migrate" table or, if a row with the input's
-// "version" exists, updates it with the created columns. The input must set "version".
+// UpsertByVersion creates a row in the `migrate` table or, if a row with the input's
+// `version` exists, updates it with the created columns. The input must set `version`.
 func (t MigratesTable) UpsertByVersion(ctx context.Context, db DB, input *MigratesInput) (*Migrate, error) {
 	return t.upsert(ctx, db, []int{0}, input, nil)
 }
@@ -167,21 +186,21 @@ func (t MigratesTable) UpsertManyByVersion(ctx context.Context, db DB, inputs ..
 	return upserted, nil
 }
 
-// UpsertWithByVersion creates a row in the "migrate" table or, if a row with
-// create's "version" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "version".
+// UpsertWithByVersion creates a row in the `migrate` table or, if a row with
+// create's `version` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `version`.
 func (t MigratesTable) UpsertWithByVersion(ctx context.Context, db DB, create, update *MigratesInput) (*Migrate, error) {
 	return t.upsert(ctx, db, []int{0}, create, update)
 }
 
-// FindOrCreateByVersion returns the row in the "migrate" table with create's
-// "version" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "version".
+// FindOrCreateByVersion returns the row in the `migrate` table with create's
+// `version` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `version`.
 func (t MigratesTable) FindOrCreateByVersion(ctx context.Context, db DB, create *MigratesInput) (*Migrate, error) {
 	return t.upsert(ctx, db, []int{0}, create, t.New())
 }
 
-// columns of the "migrate" table in the order of the row's fields
+// columns of the `migrate` table in the order of the row's fields
 func (MigratesTable) columns() []column {
 	return []column{
 		{`"version"`, ``},
@@ -199,7 +218,7 @@ func (MigratesTable) one(rows []*Migrate, err error) (*Migrate, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "migrate" table or updates the row that conflicts
+// upsert creates a row in the `migrate` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t MigratesTable) upsert(ctx context.Context, db DB, key []int, create, update *MigratesInput) (*Migrate, error) {
 	sql, params, err := upsert(`"migrate"`, t.columns(), create.row(), key, update.row())
@@ -213,14 +232,15 @@ func (t MigratesTable) upsert(ctx context.Context, db DB, key []int, create, upd
 	return rows[0], nil
 }
 
-// MigratesInput sets the columns of a row in the "migrate" table.
-// Unset columns are left to the database.
+// MigratesInput sets the columns of a row in the `migrate` table. Start one
+// with [MigratesTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type MigratesInput struct {
 	values [1]any
 	set    [1]bool
 }
 
-// Version sets the "version" column
+// Version sets the `version` column
 func (in *MigratesInput) Version(value int64) *MigratesInput {
 	in.values[0], in.set[0] = value, true
 	return in
@@ -234,10 +254,12 @@ func (in *MigratesInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// MigratesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "migrate" table
+// MigratesCondition is a condition for the `migrate` table, made by
+// [MigratesTable.Where], [MigratesTable.Order], [MigratesTable.Limit] and [MigratesTable.Offset]. Another table's conditions don't compile.
 type MigratesCondition = condition[MigratesTable]
 
-// MigratesWhere filters rows in the "migrate" table. Filters are combined with AND.
+// MigratesWhere filters rows in the `migrate` table. Start one with
+// [MigratesTable.Where] and chain its filters, which are combined with AND.
 type MigratesWhere struct {
 	formats []string
 	params  []any
@@ -247,63 +269,64 @@ func (w *MigratesWhere) clause(MigratesTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// Version filters rows where "version" equals value
+// Version filters rows where `version` equals value
 func (w *MigratesWhere) Version(value int64) *MigratesWhere {
 	w.formats = append(w.formats, `"version" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VersionNot filters rows where "version" doesn't equal value
+// VersionNot filters rows where `version` doesn't equal value
 func (w *MigratesWhere) VersionNot(value int64) *MigratesWhere {
 	w.formats = append(w.formats, `"version" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VersionLt filters rows where "version" is less than value
+// VersionLt filters rows where `version` is less than value
 func (w *MigratesWhere) VersionLt(value int64) *MigratesWhere {
 	w.formats = append(w.formats, `"version" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VersionLte filters rows where "version" is less than or equal to value
+// VersionLte filters rows where `version` is less than or equal to value
 func (w *MigratesWhere) VersionLte(value int64) *MigratesWhere {
 	w.formats = append(w.formats, `"version" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VersionGt filters rows where "version" is greater than value
+// VersionGt filters rows where `version` is greater than value
 func (w *MigratesWhere) VersionGt(value int64) *MigratesWhere {
 	w.formats = append(w.formats, `"version" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VersionGte filters rows where "version" is greater than or equal to value
+// VersionGte filters rows where `version` is greater than or equal to value
 func (w *MigratesWhere) VersionGte(value int64) *MigratesWhere {
 	w.formats = append(w.formats, `"version" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VersionIn filters rows where "version" is in values
+// VersionIn filters rows where `version` is in values
 func (w *MigratesWhere) VersionIn(values ...int64) *MigratesWhere {
 	w.formats = append(w.formats, `"version" = ANY(%s)`)
 	w.params = append(w.params, append([]int64{}, values...))
 	return w
 }
 
-// VersionNotIn filters rows where "version" is not in values
+// VersionNotIn filters rows where `version` is not in values
 func (w *MigratesWhere) VersionNotIn(values ...int64) *MigratesWhere {
 	w.formats = append(w.formats, `"version" != ALL(%s)`)
 	w.params = append(w.params, append([]int64{}, values...))
 	return w
 }
 
-// MigratesOrder sorts rows in the "migrate" table
+// MigratesOrder sorts rows in the `migrate` table. Start one with
+// [MigratesTable.Order] and chain its sorts.
 type MigratesOrder struct {
 	formats []string
 }
@@ -312,13 +335,13 @@ func (o *MigratesOrder) clause(MigratesTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// VersionAsc sorts rows by "version" ASC
+// VersionAsc sorts rows by `version` ASC
 func (o *MigratesOrder) VersionAsc() *MigratesOrder {
 	o.formats = append(o.formats, `"version" ASC`)
 	return o
 }
 
-// VersionDesc sorts rows by "version" DESC
+// VersionDesc sorts rows by `version` DESC
 func (o *MigratesOrder) VersionDesc() *MigratesOrder {
 	o.formats = append(o.formats, `"version" DESC`)
 	return o

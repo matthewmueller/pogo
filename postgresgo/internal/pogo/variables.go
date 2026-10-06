@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Variable is a row in the "variables" table
+// Variable is a row in the `variables` table, which [Variables] queries.
 type Variable struct {
 	Name  string `json:"name,omitzero"`
 	Key   string `json:"key,omitzero"`
@@ -18,39 +18,45 @@ type Variable struct {
 	Count int    `json:"count,omitzero"`
 }
 
-// Variables is the "variables" table
+// Variables queries the `variables` table, whose rows are [Variable]
 var Variables = VariablesTable{}
 
-// VariablesTable has the methods for querying the "variables" table.
-// Embed it to add these methods to your own types.
+// VariablesTable has the methods for querying the `variables` table. Use it
+// through [Variables], or embed it to add these methods to your own types.
 type VariablesTable struct{}
 
-// New input for creating a row in the "variables" table
+// New starts an input that sets columns for [VariablesTable.Create],
+// [VariablesTable.UpdateMany] and the other methods that write rows
 func (VariablesTable) New() *VariablesInput {
 	return &VariablesInput{}
 }
 
-// Where filters rows in the "variables" table
+// Where starts a filter for [VariablesTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (VariablesTable) Where() *VariablesWhere {
 	return &VariablesWhere{}
 }
 
-// Order sorts rows in the "variables" table
+// Order starts a sort for [VariablesTable.Find] and [VariablesTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (VariablesTable) Order() *VariablesOrder {
 	return &VariablesOrder{}
 }
 
-// Limit the number of rows from the "variables" table
+// Limit the number of rows that [VariablesTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (VariablesTable) Limit(n int) VariablesCondition {
 	return limit[VariablesTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "variables" table
+// Offset skips the first n rows that [VariablesTable.Find] and [VariablesTable.FindMany]
+// find. Use it with [VariablesTable.Order], so the rows are in a stable order.
 func (VariablesTable) Offset(n int) VariablesCondition {
 	return limit[VariablesTable]{"OFFSET", n}
 }
 
-// Create a row in the "variables" table
+// Create a row in the `variables` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t VariablesTable) Create(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -59,7 +65,8 @@ func (t VariablesTable) Create(ctx context.Context, db DB, input *VariablesInput
 	return rows[0], nil
 }
 
-// CreateMany rows in the "variables" table with a single INSERT
+// CreateMany rows in the `variables` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t VariablesTable) CreateMany(ctx context.Context, db DB, inputs ...*VariablesInput) ([]*Variable, error) {
 	if len(inputs) == 0 {
 		return []*Variable{}, nil
@@ -76,12 +83,14 @@ func (t VariablesTable) CreateMany(ctx context.Context, db DB, inputs ...*Variab
 	return results, nil
 }
 
-// Find the first row in the "variables" table that matches the conditions
+// Find the first row in the `variables` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t VariablesTable) Find(ctx context.Context, db DB, conds ...VariablesCondition) (*Variable, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "variables" table that match the conditions
+// FindMany rows in the `variables` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t VariablesTable) FindMany(ctx context.Context, db DB, conds ...VariablesCondition) ([]*Variable, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -95,7 +104,9 @@ func (t VariablesTable) FindMany(ctx context.Context, db DB, conds ...VariablesC
 	return rows, nil
 }
 
-// UpdateMany rows in the "variables" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `variables` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t VariablesTable) UpdateMany(ctx context.Context, db DB, input *VariablesInput, conds ...VariablesCondition) ([]*Variable, error) {
 	sql, params, err := update(`"variables"`, t.columns(), input.row())
 	if err != nil {
@@ -117,7 +128,9 @@ func (t VariablesTable) UpdateMany(ctx context.Context, db DB, input *VariablesI
 	return rows, nil
 }
 
-// DeleteMany rows in the "variables" table that match the conditions
+// DeleteMany rows in the `variables` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t VariablesTable) DeleteMany(ctx context.Context, db DB, conds ...VariablesCondition) ([]*Variable, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -135,38 +148,50 @@ func (t VariablesTable) DeleteMany(ctx context.Context, db DB, conds ...Variable
 	return rows, nil
 }
 
-// FindByNameAndKey finds the row in the "variables" table by "name", "key"
-func (t VariablesTable) FindByNameAndKey(ctx context.Context, db DB, name string, key string) (*Variable, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().Name(name).Key(key)))
+// FindByNameAndKey finds the row in the `variables` table by `name` and `key`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t VariablesTable) FindByNameAndKey(ctx context.Context, db DB, name string, key string, conds ...VariablesCondition) (*Variable, error) {
+	return t.one(t.FindMany(ctx, db, append([]VariablesCondition{t.Where().Name(name).Key(key)}, conds...)...))
 }
 
-// UpdateByNameAndKey updates the row in the "variables" table by "name", "key"
+// UpdateByNameAndKey sets the input's columns in the row of the `variables` table
+// with `name` and `key` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t VariablesTable) UpdateByNameAndKey(ctx context.Context, db DB, name string, key string, input *VariablesInput) (*Variable, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().Name(name).Key(key)))
 }
 
-// DeleteByNameAndKey deletes the row in the "variables" table by "name", "key"
+// DeleteByNameAndKey deletes the row in the `variables` table with `name` and `key`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t VariablesTable) DeleteByNameAndKey(ctx context.Context, db DB, name string, key string) (*Variable, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().Name(name).Key(key)))
 }
 
-// FindByValueAndEmail finds the row in the "variables" table by "value", "email"
-func (t VariablesTable) FindByValueAndEmail(ctx context.Context, db DB, value string, email string) (*Variable, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().Value(value).Email(email)))
+// FindByValueAndEmail finds the row in the `variables` table by `value` and `email`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t VariablesTable) FindByValueAndEmail(ctx context.Context, db DB, value string, email string, conds ...VariablesCondition) (*Variable, error) {
+	return t.one(t.FindMany(ctx, db, append([]VariablesCondition{t.Where().Value(value).Email(email)}, conds...)...))
 }
 
-// UpdateByValueAndEmail updates the row in the "variables" table by "value", "email"
+// UpdateByValueAndEmail sets the input's columns in the row of the `variables` table
+// with `value` and `email` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t VariablesTable) UpdateByValueAndEmail(ctx context.Context, db DB, value string, email string, input *VariablesInput) (*Variable, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().Value(value).Email(email)))
 }
 
-// DeleteByValueAndEmail deletes the row in the "variables" table by "value", "email"
+// DeleteByValueAndEmail deletes the row in the `variables` table with `value` and `email`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t VariablesTable) DeleteByValueAndEmail(ctx context.Context, db DB, value string, email string) (*Variable, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().Value(value).Email(email)))
 }
 
-// UpsertByNameAndKey creates a row in the "variables" table or, if a row with the input's
-// "name", "key" exists, updates it with the created columns. The input must set "name", "key".
+// UpsertByNameAndKey creates a row in the `variables` table or, if a row with the input's
+// `name` and `key` exists, updates it with the created columns. The input must set `name` and `key`.
 func (t VariablesTable) UpsertByNameAndKey(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
 	return t.upsert(ctx, db, []int{0, 1}, input, nil)
 }
@@ -186,22 +211,22 @@ func (t VariablesTable) UpsertManyByNameAndKey(ctx context.Context, db DB, input
 	return upserted, nil
 }
 
-// UpsertWithByNameAndKey creates a row in the "variables" table or, if a row with
-// create's "name", "key" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "name", "key".
+// UpsertWithByNameAndKey creates a row in the `variables` table or, if a row with
+// create's `name` and `key` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `name` and `key`.
 func (t VariablesTable) UpsertWithByNameAndKey(ctx context.Context, db DB, create, update *VariablesInput) (*Variable, error) {
 	return t.upsert(ctx, db, []int{0, 1}, create, update)
 }
 
-// FindOrCreateByNameAndKey returns the row in the "variables" table with create's
-// "name", "key" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "name", "key".
+// FindOrCreateByNameAndKey returns the row in the `variables` table with create's
+// `name` and `key` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `name` and `key`.
 func (t VariablesTable) FindOrCreateByNameAndKey(ctx context.Context, db DB, create *VariablesInput) (*Variable, error) {
 	return t.upsert(ctx, db, []int{0, 1}, create, t.New())
 }
 
-// UpsertByValueAndEmail creates a row in the "variables" table or, if a row with the input's
-// "value", "email" exists, updates it with the created columns. The input must set "value", "email".
+// UpsertByValueAndEmail creates a row in the `variables` table or, if a row with the input's
+// `value` and `email` exists, updates it with the created columns. The input must set `value` and `email`.
 func (t VariablesTable) UpsertByValueAndEmail(ctx context.Context, db DB, input *VariablesInput) (*Variable, error) {
 	return t.upsert(ctx, db, []int{2, 3}, input, nil)
 }
@@ -221,21 +246,21 @@ func (t VariablesTable) UpsertManyByValueAndEmail(ctx context.Context, db DB, in
 	return upserted, nil
 }
 
-// UpsertWithByValueAndEmail creates a row in the "variables" table or, if a row with
-// create's "value", "email" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "value", "email".
+// UpsertWithByValueAndEmail creates a row in the `variables` table or, if a row with
+// create's `value` and `email` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `value` and `email`.
 func (t VariablesTable) UpsertWithByValueAndEmail(ctx context.Context, db DB, create, update *VariablesInput) (*Variable, error) {
 	return t.upsert(ctx, db, []int{2, 3}, create, update)
 }
 
-// FindOrCreateByValueAndEmail returns the row in the "variables" table with create's
-// "value", "email" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "value", "email".
+// FindOrCreateByValueAndEmail returns the row in the `variables` table with create's
+// `value` and `email` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `value` and `email`.
 func (t VariablesTable) FindOrCreateByValueAndEmail(ctx context.Context, db DB, create *VariablesInput) (*Variable, error) {
 	return t.upsert(ctx, db, []int{2, 3}, create, t.New())
 }
 
-// columns of the "variables" table in the order of the row's fields
+// columns of the `variables` table in the order of the row's fields
 func (VariablesTable) columns() []column {
 	return []column{
 		{`"name"`, ``},
@@ -257,7 +282,7 @@ func (VariablesTable) one(rows []*Variable, err error) (*Variable, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "variables" table or updates the row that conflicts
+// upsert creates a row in the `variables` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t VariablesTable) upsert(ctx context.Context, db DB, key []int, create, update *VariablesInput) (*Variable, error) {
 	sql, params, err := upsert(`"variables"`, t.columns(), create.row(), key, update.row())
@@ -271,38 +296,39 @@ func (t VariablesTable) upsert(ctx context.Context, db DB, key []int, create, up
 	return rows[0], nil
 }
 
-// VariablesInput sets the columns of a row in the "variables" table.
-// Unset columns are left to the database.
+// VariablesInput sets the columns of a row in the `variables` table. Start one
+// with [VariablesTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type VariablesInput struct {
 	values [5]any
 	set    [5]bool
 }
 
-// Name sets the "name" column
+// Name sets the `name` column
 func (in *VariablesInput) Name(value string) *VariablesInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Key sets the "key" column
+// Key sets the `key` column
 func (in *VariablesInput) Key(value string) *VariablesInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// Value sets the "value" column
+// Value sets the `value` column
 func (in *VariablesInput) Value(value string) *VariablesInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// Email sets the "email" column
+// Email sets the `email` column
 func (in *VariablesInput) Email(value string) *VariablesInput {
 	in.values[3], in.set[3] = value, true
 	return in
 }
 
-// Count sets the "count" column
+// Count sets the `count` column
 func (in *VariablesInput) Count(value int) *VariablesInput {
 	in.values[4], in.set[4] = value, true
 	return in
@@ -316,10 +342,12 @@ func (in *VariablesInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// VariablesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "variables" table
+// VariablesCondition is a condition for the `variables` table, made by
+// [VariablesTable.Where], [VariablesTable.Order], [VariablesTable.Limit] and [VariablesTable.Offset]. Another table's conditions don't compile.
 type VariablesCondition = condition[VariablesTable]
 
-// VariablesWhere filters rows in the "variables" table. Filters are combined with AND.
+// VariablesWhere filters rows in the `variables` table. Start one with
+// [VariablesTable.Where] and chain its filters, which are combined with AND.
 type VariablesWhere struct {
 	formats []string
 	params  []any
@@ -329,455 +357,456 @@ func (w *VariablesWhere) clause(VariablesTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// Name filters rows where "name" equals value
+// Name filters rows where `name` equals value
 func (w *VariablesWhere) Name(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNot filters rows where "name" doesn't equal value
+// NameNot filters rows where `name` doesn't equal value
 func (w *VariablesWhere) NameNot(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameContains filters rows where "name" contains value
+// NameContains filters rows where `name` contains value
 func (w *VariablesWhere) NameContains(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotContains filters rows where "name" doesn't contain value
+// NameNotContains filters rows where `name` doesn't contain value
 func (w *VariablesWhere) NameNotContains(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameStartsWith filters rows where "name" starts with value
+// NameStartsWith filters rows where `name` starts with value
 func (w *VariablesWhere) NameStartsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotStartsWith filters rows where "name" doesn't start with value
+// NameNotStartsWith filters rows where `name` doesn't start with value
 func (w *VariablesWhere) NameNotStartsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameEndsWith filters rows where "name" ends with value
+// NameEndsWith filters rows where `name` ends with value
 func (w *VariablesWhere) NameEndsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotEndsWith filters rows where "name" doesn't end with value
+// NameNotEndsWith filters rows where `name` doesn't end with value
 func (w *VariablesWhere) NameNotEndsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameLt filters rows where "name" is less than value
+// NameLt filters rows where `name` is less than value
 func (w *VariablesWhere) NameLt(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameLte filters rows where "name" is less than or equal to value
+// NameLte filters rows where `name` is less than or equal to value
 func (w *VariablesWhere) NameLte(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameGt filters rows where "name" is greater than value
+// NameGt filters rows where `name` is greater than value
 func (w *VariablesWhere) NameGt(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameGte filters rows where "name" is greater than or equal to value
+// NameGte filters rows where `name` is greater than or equal to value
 func (w *VariablesWhere) NameGte(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameIn filters rows where "name" is in values
+// NameIn filters rows where `name` is in values
 func (w *VariablesWhere) NameIn(values ...string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// NameNotIn filters rows where "name" is not in values
+// NameNotIn filters rows where `name` is not in values
 func (w *VariablesWhere) NameNotIn(values ...string) *VariablesWhere {
 	w.formats = append(w.formats, `"name" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// Key filters rows where "key" equals value
+// Key filters rows where `key` equals value
 func (w *VariablesWhere) Key(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyNot filters rows where "key" doesn't equal value
+// KeyNot filters rows where `key` doesn't equal value
 func (w *VariablesWhere) KeyNot(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyContains filters rows where "key" contains value
+// KeyContains filters rows where `key` contains value
 func (w *VariablesWhere) KeyContains(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyNotContains filters rows where "key" doesn't contain value
+// KeyNotContains filters rows where `key` doesn't contain value
 func (w *VariablesWhere) KeyNotContains(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyStartsWith filters rows where "key" starts with value
+// KeyStartsWith filters rows where `key` starts with value
 func (w *VariablesWhere) KeyStartsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyNotStartsWith filters rows where "key" doesn't start with value
+// KeyNotStartsWith filters rows where `key` doesn't start with value
 func (w *VariablesWhere) KeyNotStartsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyEndsWith filters rows where "key" ends with value
+// KeyEndsWith filters rows where `key` ends with value
 func (w *VariablesWhere) KeyEndsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyNotEndsWith filters rows where "key" doesn't end with value
+// KeyNotEndsWith filters rows where `key` doesn't end with value
 func (w *VariablesWhere) KeyNotEndsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyLt filters rows where "key" is less than value
+// KeyLt filters rows where `key` is less than value
 func (w *VariablesWhere) KeyLt(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyLte filters rows where "key" is less than or equal to value
+// KeyLte filters rows where `key` is less than or equal to value
 func (w *VariablesWhere) KeyLte(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyGt filters rows where "key" is greater than value
+// KeyGt filters rows where `key` is greater than value
 func (w *VariablesWhere) KeyGt(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyGte filters rows where "key" is greater than or equal to value
+// KeyGte filters rows where `key` is greater than or equal to value
 func (w *VariablesWhere) KeyGte(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// KeyIn filters rows where "key" is in values
+// KeyIn filters rows where `key` is in values
 func (w *VariablesWhere) KeyIn(values ...string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// KeyNotIn filters rows where "key" is not in values
+// KeyNotIn filters rows where `key` is not in values
 func (w *VariablesWhere) KeyNotIn(values ...string) *VariablesWhere {
 	w.formats = append(w.formats, `"key" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// Value filters rows where "value" equals value
+// Value filters rows where `value` equals value
 func (w *VariablesWhere) Value(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueNot filters rows where "value" doesn't equal value
+// ValueNot filters rows where `value` doesn't equal value
 func (w *VariablesWhere) ValueNot(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueContains filters rows where "value" contains value
+// ValueContains filters rows where `value` contains value
 func (w *VariablesWhere) ValueContains(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueNotContains filters rows where "value" doesn't contain value
+// ValueNotContains filters rows where `value` doesn't contain value
 func (w *VariablesWhere) ValueNotContains(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueStartsWith filters rows where "value" starts with value
+// ValueStartsWith filters rows where `value` starts with value
 func (w *VariablesWhere) ValueStartsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueNotStartsWith filters rows where "value" doesn't start with value
+// ValueNotStartsWith filters rows where `value` doesn't start with value
 func (w *VariablesWhere) ValueNotStartsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueEndsWith filters rows where "value" ends with value
+// ValueEndsWith filters rows where `value` ends with value
 func (w *VariablesWhere) ValueEndsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueNotEndsWith filters rows where "value" doesn't end with value
+// ValueNotEndsWith filters rows where `value` doesn't end with value
 func (w *VariablesWhere) ValueNotEndsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueLt filters rows where "value" is less than value
+// ValueLt filters rows where `value` is less than value
 func (w *VariablesWhere) ValueLt(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueLte filters rows where "value" is less than or equal to value
+// ValueLte filters rows where `value` is less than or equal to value
 func (w *VariablesWhere) ValueLte(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueGt filters rows where "value" is greater than value
+// ValueGt filters rows where `value` is greater than value
 func (w *VariablesWhere) ValueGt(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueGte filters rows where "value" is greater than or equal to value
+// ValueGte filters rows where `value` is greater than or equal to value
 func (w *VariablesWhere) ValueGte(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ValueIn filters rows where "value" is in values
+// ValueIn filters rows where `value` is in values
 func (w *VariablesWhere) ValueIn(values ...string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// ValueNotIn filters rows where "value" is not in values
+// ValueNotIn filters rows where `value` is not in values
 func (w *VariablesWhere) ValueNotIn(values ...string) *VariablesWhere {
 	w.formats = append(w.formats, `"value" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// Email filters rows where "email" equals value
+// Email filters rows where `email` equals value
 func (w *VariablesWhere) Email(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailNot filters rows where "email" doesn't equal value
+// EmailNot filters rows where `email` doesn't equal value
 func (w *VariablesWhere) EmailNot(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailContains filters rows where "email" contains value
+// EmailContains filters rows where `email` contains value
 func (w *VariablesWhere) EmailContains(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailNotContains filters rows where "email" doesn't contain value
+// EmailNotContains filters rows where `email` doesn't contain value
 func (w *VariablesWhere) EmailNotContains(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailStartsWith filters rows where "email" starts with value
+// EmailStartsWith filters rows where `email` starts with value
 func (w *VariablesWhere) EmailStartsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailNotStartsWith filters rows where "email" doesn't start with value
+// EmailNotStartsWith filters rows where `email` doesn't start with value
 func (w *VariablesWhere) EmailNotStartsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailEndsWith filters rows where "email" ends with value
+// EmailEndsWith filters rows where `email` ends with value
 func (w *VariablesWhere) EmailEndsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailNotEndsWith filters rows where "email" doesn't end with value
+// EmailNotEndsWith filters rows where `email` doesn't end with value
 func (w *VariablesWhere) EmailNotEndsWith(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailLt filters rows where "email" is less than value
+// EmailLt filters rows where `email` is less than value
 func (w *VariablesWhere) EmailLt(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailLte filters rows where "email" is less than or equal to value
+// EmailLte filters rows where `email` is less than or equal to value
 func (w *VariablesWhere) EmailLte(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailGt filters rows where "email" is greater than value
+// EmailGt filters rows where `email` is greater than value
 func (w *VariablesWhere) EmailGt(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailGte filters rows where "email" is greater than or equal to value
+// EmailGte filters rows where `email` is greater than or equal to value
 func (w *VariablesWhere) EmailGte(value string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// EmailIn filters rows where "email" is in values
+// EmailIn filters rows where `email` is in values
 func (w *VariablesWhere) EmailIn(values ...string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// EmailNotIn filters rows where "email" is not in values
+// EmailNotIn filters rows where `email` is not in values
 func (w *VariablesWhere) EmailNotIn(values ...string) *VariablesWhere {
 	w.formats = append(w.formats, `"email" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// Count filters rows where "count" equals value
+// Count filters rows where `count` equals value
 func (w *VariablesWhere) Count(value int) *VariablesWhere {
 	w.formats = append(w.formats, `"count" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CountNot filters rows where "count" doesn't equal value
+// CountNot filters rows where `count` doesn't equal value
 func (w *VariablesWhere) CountNot(value int) *VariablesWhere {
 	w.formats = append(w.formats, `"count" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CountLt filters rows where "count" is less than value
+// CountLt filters rows where `count` is less than value
 func (w *VariablesWhere) CountLt(value int) *VariablesWhere {
 	w.formats = append(w.formats, `"count" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CountLte filters rows where "count" is less than or equal to value
+// CountLte filters rows where `count` is less than or equal to value
 func (w *VariablesWhere) CountLte(value int) *VariablesWhere {
 	w.formats = append(w.formats, `"count" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CountGt filters rows where "count" is greater than value
+// CountGt filters rows where `count` is greater than value
 func (w *VariablesWhere) CountGt(value int) *VariablesWhere {
 	w.formats = append(w.formats, `"count" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CountGte filters rows where "count" is greater than or equal to value
+// CountGte filters rows where `count` is greater than or equal to value
 func (w *VariablesWhere) CountGte(value int) *VariablesWhere {
 	w.formats = append(w.formats, `"count" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CountIn filters rows where "count" is in values
+// CountIn filters rows where `count` is in values
 func (w *VariablesWhere) CountIn(values ...int) *VariablesWhere {
 	w.formats = append(w.formats, `"count" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// CountNotIn filters rows where "count" is not in values
+// CountNotIn filters rows where `count` is not in values
 func (w *VariablesWhere) CountNotIn(values ...int) *VariablesWhere {
 	w.formats = append(w.formats, `"count" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// VariablesOrder sorts rows in the "variables" table
+// VariablesOrder sorts rows in the `variables` table. Start one with
+// [VariablesTable.Order] and chain its sorts.
 type VariablesOrder struct {
 	formats []string
 }
@@ -786,61 +815,61 @@ func (o *VariablesOrder) clause(VariablesTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// NameAsc sorts rows by "name" ASC
+// NameAsc sorts rows by `name` ASC
 func (o *VariablesOrder) NameAsc() *VariablesOrder {
 	o.formats = append(o.formats, `"name" ASC`)
 	return o
 }
 
-// NameDesc sorts rows by "name" DESC
+// NameDesc sorts rows by `name` DESC
 func (o *VariablesOrder) NameDesc() *VariablesOrder {
 	o.formats = append(o.formats, `"name" DESC`)
 	return o
 }
 
-// KeyAsc sorts rows by "key" ASC
+// KeyAsc sorts rows by `key` ASC
 func (o *VariablesOrder) KeyAsc() *VariablesOrder {
 	o.formats = append(o.formats, `"key" ASC`)
 	return o
 }
 
-// KeyDesc sorts rows by "key" DESC
+// KeyDesc sorts rows by `key` DESC
 func (o *VariablesOrder) KeyDesc() *VariablesOrder {
 	o.formats = append(o.formats, `"key" DESC`)
 	return o
 }
 
-// ValueAsc sorts rows by "value" ASC
+// ValueAsc sorts rows by `value` ASC
 func (o *VariablesOrder) ValueAsc() *VariablesOrder {
 	o.formats = append(o.formats, `"value" ASC`)
 	return o
 }
 
-// ValueDesc sorts rows by "value" DESC
+// ValueDesc sorts rows by `value` DESC
 func (o *VariablesOrder) ValueDesc() *VariablesOrder {
 	o.formats = append(o.formats, `"value" DESC`)
 	return o
 }
 
-// EmailAsc sorts rows by "email" ASC
+// EmailAsc sorts rows by `email` ASC
 func (o *VariablesOrder) EmailAsc() *VariablesOrder {
 	o.formats = append(o.formats, `"email" ASC`)
 	return o
 }
 
-// EmailDesc sorts rows by "email" DESC
+// EmailDesc sorts rows by `email` DESC
 func (o *VariablesOrder) EmailDesc() *VariablesOrder {
 	o.formats = append(o.formats, `"email" DESC`)
 	return o
 }
 
-// CountAsc sorts rows by "count" ASC
+// CountAsc sorts rows by `count` ASC
 func (o *VariablesOrder) CountAsc() *VariablesOrder {
 	o.formats = append(o.formats, `"count" ASC`)
 	return o
 }
 
-// CountDesc sorts rows by "count" DESC
+// CountDesc sorts rows by `count` DESC
 func (o *VariablesOrder) CountDesc() *VariablesOrder {
 	o.formats = append(o.formats, `"count" DESC`)
 	return o

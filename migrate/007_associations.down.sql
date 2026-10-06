@@ -1,0 +1,10 @@
+drop table if exists members_projects;
+drop table if exists cards_labels;
+drop table if exists labels;
+drop table if exists cards;
+drop table if exists lanes;
+drop table if exists projects;
+drop table if exists profiles;
+drop table if exists agents;
+drop table if exists members;
+drop table if exists orgs;

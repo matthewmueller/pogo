@@ -10,46 +10,52 @@ import (
 	"time"
 )
 
-// LogNote is a row in the "log_notes" table
+// LogNote is a row in the `log_notes` table, which [LogNotes] queries.
 type LogNote struct {
 	ID       int       `json:"id,omitzero"`
 	LogID    int       `json:"log_id,omitzero"`
 	LoggedOn time.Time `json:"logged_on,omitzero"`
 }
 
-// LogNotes is the "log_notes" table
+// LogNotes queries the `log_notes` table, whose rows are [LogNote]
 var LogNotes = LogNotesTable{}
 
-// LogNotesTable has the methods for querying the "log_notes" table.
-// Embed it to add these methods to your own types.
+// LogNotesTable has the methods for querying the `log_notes` table. Use it
+// through [LogNotes], or embed it to add these methods to your own types.
 type LogNotesTable struct{}
 
-// New input for creating a row in the "log_notes" table
+// New starts an input that sets columns for [LogNotesTable.Create],
+// [LogNotesTable.UpdateMany] and the other methods that write rows
 func (LogNotesTable) New() *LogNotesInput {
 	return &LogNotesInput{}
 }
 
-// Where filters rows in the "log_notes" table
+// Where starts a filter for [LogNotesTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (LogNotesTable) Where() *LogNotesWhere {
 	return &LogNotesWhere{}
 }
 
-// Order sorts rows in the "log_notes" table
+// Order starts a sort for [LogNotesTable.Find] and [LogNotesTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (LogNotesTable) Order() *LogNotesOrder {
 	return &LogNotesOrder{}
 }
 
-// Limit the number of rows from the "log_notes" table
+// Limit the number of rows that [LogNotesTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (LogNotesTable) Limit(n int) LogNotesCondition {
 	return limit[LogNotesTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "log_notes" table
+// Offset skips the first n rows that [LogNotesTable.Find] and [LogNotesTable.FindMany]
+// find. Use it with [LogNotesTable.Order], so the rows are in a stable order.
 func (LogNotesTable) Offset(n int) LogNotesCondition {
 	return limit[LogNotesTable]{"OFFSET", n}
 }
 
-// Create a row in the "log_notes" table
+// Create a row in the `log_notes` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t LogNotesTable) Create(ctx context.Context, db DB, input *LogNotesInput) (*LogNote, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -58,7 +64,8 @@ func (t LogNotesTable) Create(ctx context.Context, db DB, input *LogNotesInput) 
 	return rows[0], nil
 }
 
-// CreateMany rows in the "log_notes" table with a single INSERT
+// CreateMany rows in the `log_notes` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t LogNotesTable) CreateMany(ctx context.Context, db DB, inputs ...*LogNotesInput) ([]*LogNote, error) {
 	if len(inputs) == 0 {
 		return []*LogNote{}, nil
@@ -75,12 +82,14 @@ func (t LogNotesTable) CreateMany(ctx context.Context, db DB, inputs ...*LogNote
 	return results, nil
 }
 
-// Find the first row in the "log_notes" table that matches the conditions
+// Find the first row in the `log_notes` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t LogNotesTable) Find(ctx context.Context, db DB, conds ...LogNotesCondition) (*LogNote, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "log_notes" table that match the conditions
+// FindMany rows in the `log_notes` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t LogNotesTable) FindMany(ctx context.Context, db DB, conds ...LogNotesCondition) ([]*LogNote, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -94,7 +103,9 @@ func (t LogNotesTable) FindMany(ctx context.Context, db DB, conds ...LogNotesCon
 	return rows, nil
 }
 
-// UpdateMany rows in the "log_notes" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `log_notes` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t LogNotesTable) UpdateMany(ctx context.Context, db DB, input *LogNotesInput, conds ...LogNotesCondition) ([]*LogNote, error) {
 	sql, params, err := update(`"log_notes"`, t.columns(), input.row())
 	if err != nil {
@@ -116,7 +127,9 @@ func (t LogNotesTable) UpdateMany(ctx context.Context, db DB, input *LogNotesInp
 	return rows, nil
 }
 
-// DeleteMany rows in the "log_notes" table that match the conditions
+// DeleteMany rows in the `log_notes` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t LogNotesTable) DeleteMany(ctx context.Context, db DB, conds ...LogNotesCondition) ([]*LogNote, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -134,22 +147,28 @@ func (t LogNotesTable) DeleteMany(ctx context.Context, db DB, conds ...LogNotesC
 	return rows, nil
 }
 
-// FindByID finds the row in the "log_notes" table by "id"
-func (t LogNotesTable) FindByID(ctx context.Context, db DB, id int) (*LogNote, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `log_notes` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t LogNotesTable) FindByID(ctx context.Context, db DB, id int, conds ...LogNotesCondition) (*LogNote, error) {
+	return t.one(t.FindMany(ctx, db, append([]LogNotesCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "log_notes" table by "id"
+// UpdateByID sets the input's columns in the row of the `log_notes` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t LogNotesTable) UpdateByID(ctx context.Context, db DB, id int, input *LogNotesInput) (*LogNote, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "log_notes" table by "id"
+// DeleteByID deletes the row in the `log_notes` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t LogNotesTable) DeleteByID(ctx context.Context, db DB, id int) (*LogNote, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "log_notes" table in the order of the row's fields
+// columns of the `log_notes` table in the order of the row's fields
 func (LogNotesTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -169,7 +188,7 @@ func (LogNotesTable) one(rows []*LogNote, err error) (*LogNote, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "log_notes" table or updates the row that conflicts
+// upsert creates a row in the `log_notes` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t LogNotesTable) upsert(ctx context.Context, db DB, key []int, create, update *LogNotesInput) (*LogNote, error) {
 	sql, params, err := upsert(`"log_notes"`, t.columns(), create.row(), key, update.row())
@@ -183,26 +202,27 @@ func (t LogNotesTable) upsert(ctx context.Context, db DB, key []int, create, upd
 	return rows[0], nil
 }
 
-// LogNotesInput sets the columns of a row in the "log_notes" table.
-// Unset columns are left to the database.
+// LogNotesInput sets the columns of a row in the `log_notes` table. Start one
+// with [LogNotesTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type LogNotesInput struct {
 	values [3]any
 	set    [3]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *LogNotesInput) ID(value int) *LogNotesInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// LogID sets the "log_id" column
+// LogID sets the `log_id` column
 func (in *LogNotesInput) LogID(value int) *LogNotesInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// LoggedOn sets the "logged_on" column
+// LoggedOn sets the `logged_on` column
 func (in *LogNotesInput) LoggedOn(value time.Time) *LogNotesInput {
 	in.values[2], in.set[2] = value, true
 	return in
@@ -216,10 +236,12 @@ func (in *LogNotesInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// LogNotesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "log_notes" table
+// LogNotesCondition is a condition for the `log_notes` table, made by
+// [LogNotesTable.Where], [LogNotesTable.Order], [LogNotesTable.Limit] and [LogNotesTable.Offset]. Another table's conditions don't compile.
 type LogNotesCondition = condition[LogNotesTable]
 
-// LogNotesWhere filters rows in the "log_notes" table. Filters are combined with AND.
+// LogNotesWhere filters rows in the `log_notes` table. Start one with
+// [LogNotesTable.Where] and chain its filters, which are combined with AND.
 type LogNotesWhere struct {
 	formats []string
 	params  []any
@@ -229,175 +251,176 @@ func (w *LogNotesWhere) clause(LogNotesTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *LogNotesWhere) ID(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *LogNotesWhere) IDNot(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *LogNotesWhere) IDLt(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *LogNotesWhere) IDLte(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *LogNotesWhere) IDGt(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *LogNotesWhere) IDGte(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *LogNotesWhere) IDIn(values ...int) *LogNotesWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *LogNotesWhere) IDNotIn(values ...int) *LogNotesWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// LogID filters rows where "log_id" equals value
+// LogID filters rows where `log_id` equals value
 func (w *LogNotesWhere) LogID(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"log_id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LogIDNot filters rows where "log_id" doesn't equal value
+// LogIDNot filters rows where `log_id` doesn't equal value
 func (w *LogNotesWhere) LogIDNot(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"log_id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LogIDLt filters rows where "log_id" is less than value
+// LogIDLt filters rows where `log_id` is less than value
 func (w *LogNotesWhere) LogIDLt(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"log_id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LogIDLte filters rows where "log_id" is less than or equal to value
+// LogIDLte filters rows where `log_id` is less than or equal to value
 func (w *LogNotesWhere) LogIDLte(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"log_id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LogIDGt filters rows where "log_id" is greater than value
+// LogIDGt filters rows where `log_id` is greater than value
 func (w *LogNotesWhere) LogIDGt(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"log_id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LogIDGte filters rows where "log_id" is greater than or equal to value
+// LogIDGte filters rows where `log_id` is greater than or equal to value
 func (w *LogNotesWhere) LogIDGte(value int) *LogNotesWhere {
 	w.formats = append(w.formats, `"log_id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LogIDIn filters rows where "log_id" is in values
+// LogIDIn filters rows where `log_id` is in values
 func (w *LogNotesWhere) LogIDIn(values ...int) *LogNotesWhere {
 	w.formats = append(w.formats, `"log_id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// LogIDNotIn filters rows where "log_id" is not in values
+// LogIDNotIn filters rows where `log_id` is not in values
 func (w *LogNotesWhere) LogIDNotIn(values ...int) *LogNotesWhere {
 	w.formats = append(w.formats, `"log_id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// LoggedOn filters rows where "logged_on" equals value
+// LoggedOn filters rows where `logged_on` equals value
 func (w *LogNotesWhere) LoggedOn(value time.Time) *LogNotesWhere {
 	w.formats = append(w.formats, `"logged_on" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LoggedOnNot filters rows where "logged_on" doesn't equal value
+// LoggedOnNot filters rows where `logged_on` doesn't equal value
 func (w *LogNotesWhere) LoggedOnNot(value time.Time) *LogNotesWhere {
 	w.formats = append(w.formats, `"logged_on" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LoggedOnLt filters rows where "logged_on" is less than value
+// LoggedOnLt filters rows where `logged_on` is less than value
 func (w *LogNotesWhere) LoggedOnLt(value time.Time) *LogNotesWhere {
 	w.formats = append(w.formats, `"logged_on" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LoggedOnLte filters rows where "logged_on" is less than or equal to value
+// LoggedOnLte filters rows where `logged_on` is less than or equal to value
 func (w *LogNotesWhere) LoggedOnLte(value time.Time) *LogNotesWhere {
 	w.formats = append(w.formats, `"logged_on" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LoggedOnGt filters rows where "logged_on" is greater than value
+// LoggedOnGt filters rows where `logged_on` is greater than value
 func (w *LogNotesWhere) LoggedOnGt(value time.Time) *LogNotesWhere {
 	w.formats = append(w.formats, `"logged_on" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LoggedOnGte filters rows where "logged_on" is greater than or equal to value
+// LoggedOnGte filters rows where `logged_on` is greater than or equal to value
 func (w *LogNotesWhere) LoggedOnGte(value time.Time) *LogNotesWhere {
 	w.formats = append(w.formats, `"logged_on" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LoggedOnIn filters rows where "logged_on" is in values
+// LoggedOnIn filters rows where `logged_on` is in values
 func (w *LogNotesWhere) LoggedOnIn(values ...time.Time) *LogNotesWhere {
 	w.formats = append(w.formats, `"logged_on" = ANY(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// LoggedOnNotIn filters rows where "logged_on" is not in values
+// LoggedOnNotIn filters rows where `logged_on` is not in values
 func (w *LogNotesWhere) LoggedOnNotIn(values ...time.Time) *LogNotesWhere {
 	w.formats = append(w.formats, `"logged_on" != ALL(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// LogNotesOrder sorts rows in the "log_notes" table
+// LogNotesOrder sorts rows in the `log_notes` table. Start one with
+// [LogNotesTable.Order] and chain its sorts.
 type LogNotesOrder struct {
 	formats []string
 }
@@ -406,37 +429,37 @@ func (o *LogNotesOrder) clause(LogNotesTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *LogNotesOrder) IDAsc() *LogNotesOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *LogNotesOrder) IDDesc() *LogNotesOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// LogIDAsc sorts rows by "log_id" ASC
+// LogIDAsc sorts rows by `log_id` ASC
 func (o *LogNotesOrder) LogIDAsc() *LogNotesOrder {
 	o.formats = append(o.formats, `"log_id" ASC`)
 	return o
 }
 
-// LogIDDesc sorts rows by "log_id" DESC
+// LogIDDesc sorts rows by `log_id` DESC
 func (o *LogNotesOrder) LogIDDesc() *LogNotesOrder {
 	o.formats = append(o.formats, `"log_id" DESC`)
 	return o
 }
 
-// LoggedOnAsc sorts rows by "logged_on" ASC
+// LoggedOnAsc sorts rows by `logged_on` ASC
 func (o *LogNotesOrder) LoggedOnAsc() *LogNotesOrder {
 	o.formats = append(o.formats, `"logged_on" ASC`)
 	return o
 }
 
-// LoggedOnDesc sorts rows by "logged_on" DESC
+// LoggedOnDesc sorts rows by `logged_on` DESC
 func (o *LogNotesOrder) LoggedOnDesc() *LogNotesOrder {
 	o.formats = append(o.formats, `"logged_on" DESC`)
 	return o

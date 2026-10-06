@@ -9,46 +9,52 @@ import (
 	"strings"
 )
 
-// ReportHistory is a row in the "report_histories" table
+// ReportHistory is a row in the `report_histories` table, which [ReportHistories] queries.
 type ReportHistory struct {
 	ID       int             `json:"id,omitzero"`
 	Statuses []ReportStatus  `json:"statuses,omitzero"`
 	Previous *[]ReportStatus `json:"previous,omitzero"`
 }
 
-// ReportHistories is the "report_histories" table
+// ReportHistories queries the `report_histories` table, whose rows are [ReportHistory]
 var ReportHistories = ReportHistoriesTable{}
 
-// ReportHistoriesTable has the methods for querying the "report_histories" table.
-// Embed it to add these methods to your own types.
+// ReportHistoriesTable has the methods for querying the `report_histories` table. Use it
+// through [ReportHistories], or embed it to add these methods to your own types.
 type ReportHistoriesTable struct{}
 
-// New input for creating a row in the "report_histories" table
+// New starts an input that sets columns for [ReportHistoriesTable.Create],
+// [ReportHistoriesTable.UpdateMany] and the other methods that write rows
 func (ReportHistoriesTable) New() *ReportHistoriesInput {
 	return &ReportHistoriesInput{}
 }
 
-// Where filters rows in the "report_histories" table
+// Where starts a filter for [ReportHistoriesTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (ReportHistoriesTable) Where() *ReportHistoriesWhere {
 	return &ReportHistoriesWhere{}
 }
 
-// Order sorts rows in the "report_histories" table
+// Order starts a sort for [ReportHistoriesTable.Find] and [ReportHistoriesTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (ReportHistoriesTable) Order() *ReportHistoriesOrder {
 	return &ReportHistoriesOrder{}
 }
 
-// Limit the number of rows from the "report_histories" table
+// Limit the number of rows that [ReportHistoriesTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (ReportHistoriesTable) Limit(n int) ReportHistoriesCondition {
 	return limit[ReportHistoriesTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "report_histories" table
+// Offset skips the first n rows that [ReportHistoriesTable.Find] and [ReportHistoriesTable.FindMany]
+// find. Use it with [ReportHistoriesTable.Order], so the rows are in a stable order.
 func (ReportHistoriesTable) Offset(n int) ReportHistoriesCondition {
 	return limit[ReportHistoriesTable]{"OFFSET", n}
 }
 
-// Create a row in the "report_histories" table
+// Create a row in the `report_histories` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t ReportHistoriesTable) Create(ctx context.Context, db DB, input *ReportHistoriesInput) (*ReportHistory, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -57,7 +63,8 @@ func (t ReportHistoriesTable) Create(ctx context.Context, db DB, input *ReportHi
 	return rows[0], nil
 }
 
-// CreateMany rows in the "report_histories" table with a single INSERT
+// CreateMany rows in the `report_histories` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t ReportHistoriesTable) CreateMany(ctx context.Context, db DB, inputs ...*ReportHistoriesInput) ([]*ReportHistory, error) {
 	if len(inputs) == 0 {
 		return []*ReportHistory{}, nil
@@ -74,12 +81,14 @@ func (t ReportHistoriesTable) CreateMany(ctx context.Context, db DB, inputs ...*
 	return results, nil
 }
 
-// Find the first row in the "report_histories" table that matches the conditions
+// Find the first row in the `report_histories` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t ReportHistoriesTable) Find(ctx context.Context, db DB, conds ...ReportHistoriesCondition) (*ReportHistory, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "report_histories" table that match the conditions
+// FindMany rows in the `report_histories` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t ReportHistoriesTable) FindMany(ctx context.Context, db DB, conds ...ReportHistoriesCondition) ([]*ReportHistory, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -93,7 +102,9 @@ func (t ReportHistoriesTable) FindMany(ctx context.Context, db DB, conds ...Repo
 	return rows, nil
 }
 
-// UpdateMany rows in the "report_histories" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `report_histories` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t ReportHistoriesTable) UpdateMany(ctx context.Context, db DB, input *ReportHistoriesInput, conds ...ReportHistoriesCondition) ([]*ReportHistory, error) {
 	sql, params, err := update(`"report_histories"`, t.columns(), input.row())
 	if err != nil {
@@ -115,7 +126,9 @@ func (t ReportHistoriesTable) UpdateMany(ctx context.Context, db DB, input *Repo
 	return rows, nil
 }
 
-// DeleteMany rows in the "report_histories" table that match the conditions
+// DeleteMany rows in the `report_histories` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t ReportHistoriesTable) DeleteMany(ctx context.Context, db DB, conds ...ReportHistoriesCondition) ([]*ReportHistory, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -133,22 +146,28 @@ func (t ReportHistoriesTable) DeleteMany(ctx context.Context, db DB, conds ...Re
 	return rows, nil
 }
 
-// FindByID finds the row in the "report_histories" table by "id"
-func (t ReportHistoriesTable) FindByID(ctx context.Context, db DB, id int) (*ReportHistory, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `report_histories` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t ReportHistoriesTable) FindByID(ctx context.Context, db DB, id int, conds ...ReportHistoriesCondition) (*ReportHistory, error) {
+	return t.one(t.FindMany(ctx, db, append([]ReportHistoriesCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "report_histories" table by "id"
+// UpdateByID sets the input's columns in the row of the `report_histories` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t ReportHistoriesTable) UpdateByID(ctx context.Context, db DB, id int, input *ReportHistoriesInput) (*ReportHistory, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "report_histories" table by "id"
+// DeleteByID deletes the row in the `report_histories` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t ReportHistoriesTable) DeleteByID(ctx context.Context, db DB, id int) (*ReportHistory, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "report_histories" table in the order of the row's fields
+// columns of the `report_histories` table in the order of the row's fields
 func (ReportHistoriesTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -168,7 +187,7 @@ func (ReportHistoriesTable) one(rows []*ReportHistory, err error) (*ReportHistor
 	return rows[0], nil
 }
 
-// upsert creates a row in the "report_histories" table or updates the row that conflicts
+// upsert creates a row in the `report_histories` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t ReportHistoriesTable) upsert(ctx context.Context, db DB, key []int, create, update *ReportHistoriesInput) (*ReportHistory, error) {
 	sql, params, err := upsert(`"report_histories"`, t.columns(), create.row(), key, update.row())
@@ -182,32 +201,33 @@ func (t ReportHistoriesTable) upsert(ctx context.Context, db DB, key []int, crea
 	return rows[0], nil
 }
 
-// ReportHistoriesInput sets the columns of a row in the "report_histories" table.
-// Unset columns are left to the database.
+// ReportHistoriesInput sets the columns of a row in the `report_histories` table. Start one
+// with [ReportHistoriesTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type ReportHistoriesInput struct {
 	values [3]any
 	set    [3]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *ReportHistoriesInput) ID(value int) *ReportHistoriesInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Statuses sets the "statuses" column
+// Statuses sets the `statuses` column
 func (in *ReportHistoriesInput) Statuses(value []ReportStatus) *ReportHistoriesInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// Previous sets the "previous" column
+// Previous sets the `previous` column
 func (in *ReportHistoriesInput) Previous(value []ReportStatus) *ReportHistoriesInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// NullablePrevious sets the "previous" column, which is NULL if value is nil
+// NullablePrevious sets the `previous` column, which is NULL if value is nil
 func (in *ReportHistoriesInput) NullablePrevious(value *[]ReportStatus) *ReportHistoriesInput {
 	in.values[2], in.set[2] = value, true
 	return in
@@ -221,10 +241,12 @@ func (in *ReportHistoriesInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// ReportHistoriesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "report_histories" table
+// ReportHistoriesCondition is a condition for the `report_histories` table, made by
+// [ReportHistoriesTable.Where], [ReportHistoriesTable.Order], [ReportHistoriesTable.Limit] and [ReportHistoriesTable.Offset]. Another table's conditions don't compile.
 type ReportHistoriesCondition = condition[ReportHistoriesTable]
 
-// ReportHistoriesWhere filters rows in the "report_histories" table. Filters are combined with AND.
+// ReportHistoriesWhere filters rows in the `report_histories` table. Start one with
+// [ReportHistoriesTable.Where] and chain its filters, which are combined with AND.
 type ReportHistoriesWhere struct {
 	formats []string
 	params  []any
@@ -234,147 +256,147 @@ func (w *ReportHistoriesWhere) clause(ReportHistoriesTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *ReportHistoriesWhere) ID(value int) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *ReportHistoriesWhere) IDNot(value int) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *ReportHistoriesWhere) IDLt(value int) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *ReportHistoriesWhere) IDLte(value int) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *ReportHistoriesWhere) IDGt(value int) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *ReportHistoriesWhere) IDGte(value int) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *ReportHistoriesWhere) IDIn(values ...int) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *ReportHistoriesWhere) IDNotIn(values ...int) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// Statuses filters rows where "statuses" equals value
+// Statuses filters rows where `statuses` equals value
 func (w *ReportHistoriesWhere) Statuses(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"statuses" = %s::text[]::"report_status"[]`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StatusesNot filters rows where "statuses" doesn't equal value
+// StatusesNot filters rows where `statuses` doesn't equal value
 func (w *ReportHistoriesWhere) StatusesNot(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"statuses" != %s::text[]::"report_status"[]`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StatusesAll filters rows where "statuses" contains all of value
+// StatusesAll filters rows where `statuses` contains all of value
 func (w *ReportHistoriesWhere) StatusesAll(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"statuses" @> %s::text[]::"report_status"[]`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StatusesNotAll filters rows where "statuses" doesn't contain all of value
+// StatusesNotAll filters rows where `statuses` doesn't contain all of value
 func (w *ReportHistoriesWhere) StatusesNotAll(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `NOT ("statuses" @> %s::text[]::"report_status"[])`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StatusesAny filters rows where "statuses" contains any of value
+// StatusesAny filters rows where `statuses` contains any of value
 func (w *ReportHistoriesWhere) StatusesAny(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"statuses" && %s::text[]::"report_status"[]`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StatusesNotAny filters rows where "statuses" doesn't contain any of value
+// StatusesNotAny filters rows where `statuses` doesn't contain any of value
 func (w *ReportHistoriesWhere) StatusesNotAny(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `NOT ("statuses" && %s::text[]::"report_status"[])`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// Previous filters rows where "previous" equals value
+// Previous filters rows where `previous` equals value
 func (w *ReportHistoriesWhere) Previous(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"previous" = %s::text[]::"report_status"[]`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// PreviousNot filters rows where "previous" doesn't equal value
+// PreviousNot filters rows where `previous` doesn't equal value
 func (w *ReportHistoriesWhere) PreviousNot(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"previous" != %s::text[]::"report_status"[]`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// PreviousAll filters rows where "previous" contains all of value
+// PreviousAll filters rows where `previous` contains all of value
 func (w *ReportHistoriesWhere) PreviousAll(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"previous" @> %s::text[]::"report_status"[]`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// PreviousNotAll filters rows where "previous" doesn't contain all of value
+// PreviousNotAll filters rows where `previous` doesn't contain all of value
 func (w *ReportHistoriesWhere) PreviousNotAll(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `NOT ("previous" @> %s::text[]::"report_status"[])`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// PreviousAny filters rows where "previous" contains any of value
+// PreviousAny filters rows where `previous` contains any of value
 func (w *ReportHistoriesWhere) PreviousAny(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `"previous" && %s::text[]::"report_status"[]`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// PreviousNotAny filters rows where "previous" doesn't contain any of value
+// PreviousNotAny filters rows where `previous` doesn't contain any of value
 func (w *ReportHistoriesWhere) PreviousNotAny(value []ReportStatus) *ReportHistoriesWhere {
 	w.formats = append(w.formats, `NOT ("previous" && %s::text[]::"report_status"[])`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NullablePrevious filters rows where "previous" equals value or is NULL if value is nil
+// NullablePrevious filters rows where `previous` equals value or is NULL if value is nil
 func (w *ReportHistoriesWhere) NullablePrevious(value *[]ReportStatus) *ReportHistoriesWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"previous" IS NULL`)
@@ -385,7 +407,7 @@ func (w *ReportHistoriesWhere) NullablePrevious(value *[]ReportStatus) *ReportHi
 	return w
 }
 
-// NullablePreviousNot filters rows where "previous" doesn't equal value or isn't NULL if value is nil
+// NullablePreviousNot filters rows where `previous` doesn't equal value or isn't NULL if value is nil
 func (w *ReportHistoriesWhere) NullablePreviousNot(value *[]ReportStatus) *ReportHistoriesWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"previous" IS NOT NULL`)
@@ -396,7 +418,8 @@ func (w *ReportHistoriesWhere) NullablePreviousNot(value *[]ReportStatus) *Repor
 	return w
 }
 
-// ReportHistoriesOrder sorts rows in the "report_histories" table
+// ReportHistoriesOrder sorts rows in the `report_histories` table. Start one with
+// [ReportHistoriesTable.Order] and chain its sorts.
 type ReportHistoriesOrder struct {
 	formats []string
 }
@@ -405,49 +428,49 @@ func (o *ReportHistoriesOrder) clause(ReportHistoriesTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *ReportHistoriesOrder) IDAsc() *ReportHistoriesOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *ReportHistoriesOrder) IDDesc() *ReportHistoriesOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// StatusesAsc sorts rows by "statuses" ASC
+// StatusesAsc sorts rows by `statuses` ASC
 func (o *ReportHistoriesOrder) StatusesAsc() *ReportHistoriesOrder {
 	o.formats = append(o.formats, `"statuses" ASC`)
 	return o
 }
 
-// StatusesDesc sorts rows by "statuses" DESC
+// StatusesDesc sorts rows by `statuses` DESC
 func (o *ReportHistoriesOrder) StatusesDesc() *ReportHistoriesOrder {
 	o.formats = append(o.formats, `"statuses" DESC`)
 	return o
 }
 
-// PreviousAsc sorts rows by "previous" ASC with NULLs last
+// PreviousAsc sorts rows by `previous` ASC with NULLs last
 func (o *ReportHistoriesOrder) PreviousAsc() *ReportHistoriesOrder {
 	o.formats = append(o.formats, `"previous" ASC`)
 	return o
 }
 
-// PreviousDesc sorts rows by "previous" DESC with NULLs first
+// PreviousDesc sorts rows by `previous` DESC with NULLs first
 func (o *ReportHistoriesOrder) PreviousDesc() *ReportHistoriesOrder {
 	o.formats = append(o.formats, `"previous" DESC`)
 	return o
 }
 
-// PreviousAscNullsFirst sorts rows by "previous" ASC with NULLs first
+// PreviousAscNullsFirst sorts rows by `previous` ASC with NULLs first
 func (o *ReportHistoriesOrder) PreviousAscNullsFirst() *ReportHistoriesOrder {
 	o.formats = append(o.formats, `"previous" ASC NULLS FIRST`)
 	return o
 }
 
-// PreviousDescNullsLast sorts rows by "previous" DESC with NULLs last
+// PreviousDescNullsLast sorts rows by `previous` DESC with NULLs last
 func (o *ReportHistoriesOrder) PreviousDescNullsLast() *ReportHistoriesOrder {
 	o.formats = append(o.formats, `"previous" DESC NULLS LAST`)
 	return o

@@ -14,7 +14,7 @@ type Where struct {
 	Arg         string // e.g. value or append([]int{}, values...)
 	Format      string // e.g. "name" LIKE '%%' || %s || '%%'
 	NullFormat  string // used when a nullable value is nil
-	Description string // e.g. "name" contains value
+	Description string // e.g. `name` contains value
 }
 
 // operator filters a column, where format has a %s for the column
@@ -110,7 +110,7 @@ func concat(operators ...[]*operator) (all []*operator) {
 // Wheres are the methods for filtering rows by the column
 func (c *Column) Wheres() []*Where {
 	inputType, goType := c.InputType(), c.GoType()
-	name, pascal := c.SQLName(), c.Pascal()
+	name, backticked, pascal := c.SQLName(), c.Backticked(), c.Pascal()
 	var wheres []*Where
 	for _, op := range operators(resolve(c.column.Type)) {
 		where := &Where{
@@ -118,12 +118,12 @@ func (c *Column) Wheres() []*Where {
 			Param:       "value " + inputType,
 			Arg:         "value",
 			Format:      fmt.Sprintf(op.format, name),
-			Description: name + " " + op.description + " value",
+			Description: backticked + " " + op.description + " value",
 		}
 		// copy the values so they're never nil (NULL) and can't change after
 		if op.variadic {
 			where.Param, where.Arg = "values ..."+inputType, "append([]"+inputType+"{}, values...)"
-			where.Description = name + " " + op.description + " values"
+			where.Description = backticked + " " + op.description + " values"
 		}
 		wheres = append(wheres, where)
 	}
@@ -135,14 +135,14 @@ func (c *Column) Wheres() []*Where {
 			Arg:         "value",
 			Format:      name + " = %s" + c.Cast(),
 			NullFormat:  name + " IS NULL",
-			Description: name + " equals value or is NULL if value is nil",
+			Description: backticked + " equals value or is NULL if value is nil",
 		}, &Where{
 			Method:      "Nullable" + pascal + "Not",
 			Param:       "value *" + goType,
 			Arg:         "value",
 			Format:      name + " != %s" + c.Cast(),
 			NullFormat:  name + " IS NOT NULL",
-			Description: name + " doesn't equal value or isn't NULL if value is nil",
+			Description: backticked + " doesn't equal value or isn't NULL if value is nil",
 		})
 	}
 	return wheres

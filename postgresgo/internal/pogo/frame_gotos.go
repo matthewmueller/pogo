@@ -9,44 +9,50 @@ import (
 	"strings"
 )
 
-// FrameGoto is a row in the "frame_gotos" table
+// FrameGoto is a row in the `frame_gotos` table, which [FrameGotos] queries.
 type FrameGoto struct {
 	ID int `json:"id,omitzero"`
 }
 
-// FrameGotos is the "frame_gotos" table
+// FrameGotos queries the `frame_gotos` table, whose rows are [FrameGoto]
 var FrameGotos = FrameGotosTable{}
 
-// FrameGotosTable has the methods for querying the "frame_gotos" table.
-// Embed it to add these methods to your own types.
+// FrameGotosTable has the methods for querying the `frame_gotos` table. Use it
+// through [FrameGotos], or embed it to add these methods to your own types.
 type FrameGotosTable struct{}
 
-// New input for creating a row in the "frame_gotos" table
+// New starts an input that sets columns for [FrameGotosTable.Create],
+// [FrameGotosTable.UpdateMany] and the other methods that write rows
 func (FrameGotosTable) New() *FrameGotosInput {
 	return &FrameGotosInput{}
 }
 
-// Where filters rows in the "frame_gotos" table
+// Where starts a filter for [FrameGotosTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (FrameGotosTable) Where() *FrameGotosWhere {
 	return &FrameGotosWhere{}
 }
 
-// Order sorts rows in the "frame_gotos" table
+// Order starts a sort for [FrameGotosTable.Find] and [FrameGotosTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (FrameGotosTable) Order() *FrameGotosOrder {
 	return &FrameGotosOrder{}
 }
 
-// Limit the number of rows from the "frame_gotos" table
+// Limit the number of rows that [FrameGotosTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (FrameGotosTable) Limit(n int) FrameGotosCondition {
 	return limit[FrameGotosTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "frame_gotos" table
+// Offset skips the first n rows that [FrameGotosTable.Find] and [FrameGotosTable.FindMany]
+// find. Use it with [FrameGotosTable.Order], so the rows are in a stable order.
 func (FrameGotosTable) Offset(n int) FrameGotosCondition {
 	return limit[FrameGotosTable]{"OFFSET", n}
 }
 
-// Create a row in the "frame_gotos" table
+// Create a row in the `frame_gotos` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t FrameGotosTable) Create(ctx context.Context, db DB, input *FrameGotosInput) (*FrameGoto, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -55,7 +61,8 @@ func (t FrameGotosTable) Create(ctx context.Context, db DB, input *FrameGotosInp
 	return rows[0], nil
 }
 
-// CreateMany rows in the "frame_gotos" table with a single INSERT
+// CreateMany rows in the `frame_gotos` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t FrameGotosTable) CreateMany(ctx context.Context, db DB, inputs ...*FrameGotosInput) ([]*FrameGoto, error) {
 	if len(inputs) == 0 {
 		return []*FrameGoto{}, nil
@@ -72,12 +79,14 @@ func (t FrameGotosTable) CreateMany(ctx context.Context, db DB, inputs ...*Frame
 	return results, nil
 }
 
-// Find the first row in the "frame_gotos" table that matches the conditions
+// Find the first row in the `frame_gotos` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t FrameGotosTable) Find(ctx context.Context, db DB, conds ...FrameGotosCondition) (*FrameGoto, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "frame_gotos" table that match the conditions
+// FindMany rows in the `frame_gotos` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t FrameGotosTable) FindMany(ctx context.Context, db DB, conds ...FrameGotosCondition) ([]*FrameGoto, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -91,7 +100,9 @@ func (t FrameGotosTable) FindMany(ctx context.Context, db DB, conds ...FrameGoto
 	return rows, nil
 }
 
-// UpdateMany rows in the "frame_gotos" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `frame_gotos` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t FrameGotosTable) UpdateMany(ctx context.Context, db DB, input *FrameGotosInput, conds ...FrameGotosCondition) ([]*FrameGoto, error) {
 	sql, params, err := update(`"frame_gotos"`, t.columns(), input.row())
 	if err != nil {
@@ -113,7 +124,9 @@ func (t FrameGotosTable) UpdateMany(ctx context.Context, db DB, input *FrameGoto
 	return rows, nil
 }
 
-// DeleteMany rows in the "frame_gotos" table that match the conditions
+// DeleteMany rows in the `frame_gotos` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t FrameGotosTable) DeleteMany(ctx context.Context, db DB, conds ...FrameGotosCondition) ([]*FrameGoto, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -131,22 +144,28 @@ func (t FrameGotosTable) DeleteMany(ctx context.Context, db DB, conds ...FrameGo
 	return rows, nil
 }
 
-// FindByID finds the row in the "frame_gotos" table by "id"
-func (t FrameGotosTable) FindByID(ctx context.Context, db DB, id int) (*FrameGoto, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `frame_gotos` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t FrameGotosTable) FindByID(ctx context.Context, db DB, id int, conds ...FrameGotosCondition) (*FrameGoto, error) {
+	return t.one(t.FindMany(ctx, db, append([]FrameGotosCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "frame_gotos" table by "id"
+// UpdateByID sets the input's columns in the row of the `frame_gotos` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t FrameGotosTable) UpdateByID(ctx context.Context, db DB, id int, input *FrameGotosInput) (*FrameGoto, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "frame_gotos" table by "id"
+// DeleteByID deletes the row in the `frame_gotos` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t FrameGotosTable) DeleteByID(ctx context.Context, db DB, id int) (*FrameGoto, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "frame_gotos" table in the order of the row's fields
+// columns of the `frame_gotos` table in the order of the row's fields
 func (FrameGotosTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -164,7 +183,7 @@ func (FrameGotosTable) one(rows []*FrameGoto, err error) (*FrameGoto, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "frame_gotos" table or updates the row that conflicts
+// upsert creates a row in the `frame_gotos` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t FrameGotosTable) upsert(ctx context.Context, db DB, key []int, create, update *FrameGotosInput) (*FrameGoto, error) {
 	sql, params, err := upsert(`"frame_gotos"`, t.columns(), create.row(), key, update.row())
@@ -178,14 +197,15 @@ func (t FrameGotosTable) upsert(ctx context.Context, db DB, key []int, create, u
 	return rows[0], nil
 }
 
-// FrameGotosInput sets the columns of a row in the "frame_gotos" table.
-// Unset columns are left to the database.
+// FrameGotosInput sets the columns of a row in the `frame_gotos` table. Start one
+// with [FrameGotosTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type FrameGotosInput struct {
 	values [1]any
 	set    [1]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *FrameGotosInput) ID(value int) *FrameGotosInput {
 	in.values[0], in.set[0] = value, true
 	return in
@@ -199,10 +219,12 @@ func (in *FrameGotosInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// FrameGotosCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "frame_gotos" table
+// FrameGotosCondition is a condition for the `frame_gotos` table, made by
+// [FrameGotosTable.Where], [FrameGotosTable.Order], [FrameGotosTable.Limit] and [FrameGotosTable.Offset]. Another table's conditions don't compile.
 type FrameGotosCondition = condition[FrameGotosTable]
 
-// FrameGotosWhere filters rows in the "frame_gotos" table. Filters are combined with AND.
+// FrameGotosWhere filters rows in the `frame_gotos` table. Start one with
+// [FrameGotosTable.Where] and chain its filters, which are combined with AND.
 type FrameGotosWhere struct {
 	formats []string
 	params  []any
@@ -212,63 +234,64 @@ func (w *FrameGotosWhere) clause(FrameGotosTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *FrameGotosWhere) ID(value int) *FrameGotosWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *FrameGotosWhere) IDNot(value int) *FrameGotosWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *FrameGotosWhere) IDLt(value int) *FrameGotosWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *FrameGotosWhere) IDLte(value int) *FrameGotosWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *FrameGotosWhere) IDGt(value int) *FrameGotosWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *FrameGotosWhere) IDGte(value int) *FrameGotosWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *FrameGotosWhere) IDIn(values ...int) *FrameGotosWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *FrameGotosWhere) IDNotIn(values ...int) *FrameGotosWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// FrameGotosOrder sorts rows in the "frame_gotos" table
+// FrameGotosOrder sorts rows in the `frame_gotos` table. Start one with
+// [FrameGotosTable.Order] and chain its sorts.
 type FrameGotosOrder struct {
 	formats []string
 }
@@ -277,13 +300,13 @@ func (o *FrameGotosOrder) clause(FrameGotosTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *FrameGotosOrder) IDAsc() *FrameGotosOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *FrameGotosOrder) IDDesc() *FrameGotosOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o

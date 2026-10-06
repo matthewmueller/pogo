@@ -10,45 +10,51 @@ import (
 	"time"
 )
 
-// Event is a row in the "events" table
+// Event is a row in the `events` table, which [Events] queries.
 type Event struct {
 	ID   int        `json:"id,omitzero"`
 	Time *time.Time `json:"time,omitzero"`
 }
 
-// Events is the "events" table
+// Events queries the `events` table, whose rows are [Event]
 var Events = EventsTable{}
 
-// EventsTable has the methods for querying the "events" table.
-// Embed it to add these methods to your own types.
+// EventsTable has the methods for querying the `events` table. Use it
+// through [Events], or embed it to add these methods to your own types.
 type EventsTable struct{}
 
-// New input for creating a row in the "events" table
+// New starts an input that sets columns for [EventsTable.Create],
+// [EventsTable.UpdateMany] and the other methods that write rows
 func (EventsTable) New() *EventsInput {
 	return &EventsInput{}
 }
 
-// Where filters rows in the "events" table
+// Where starts a filter for [EventsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (EventsTable) Where() *EventsWhere {
 	return &EventsWhere{}
 }
 
-// Order sorts rows in the "events" table
+// Order starts a sort for [EventsTable.Find] and [EventsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (EventsTable) Order() *EventsOrder {
 	return &EventsOrder{}
 }
 
-// Limit the number of rows from the "events" table
+// Limit the number of rows that [EventsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (EventsTable) Limit(n int) EventsCondition {
 	return limit[EventsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "events" table
+// Offset skips the first n rows that [EventsTable.Find] and [EventsTable.FindMany]
+// find. Use it with [EventsTable.Order], so the rows are in a stable order.
 func (EventsTable) Offset(n int) EventsCondition {
 	return limit[EventsTable]{"OFFSET", n}
 }
 
-// Create a row in the "events" table
+// Create a row in the `events` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t EventsTable) Create(ctx context.Context, db DB, input *EventsInput) (*Event, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -57,7 +63,8 @@ func (t EventsTable) Create(ctx context.Context, db DB, input *EventsInput) (*Ev
 	return rows[0], nil
 }
 
-// CreateMany rows in the "events" table with a single INSERT
+// CreateMany rows in the `events` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInput) ([]*Event, error) {
 	if len(inputs) == 0 {
 		return []*Event{}, nil
@@ -74,12 +81,14 @@ func (t EventsTable) CreateMany(ctx context.Context, db DB, inputs ...*EventsInp
 	return results, nil
 }
 
-// Find the first row in the "events" table that matches the conditions
+// Find the first row in the `events` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t EventsTable) Find(ctx context.Context, db DB, conds ...EventsCondition) (*Event, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "events" table that match the conditions
+// FindMany rows in the `events` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t EventsTable) FindMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -93,7 +102,9 @@ func (t EventsTable) FindMany(ctx context.Context, db DB, conds ...EventsConditi
 	return rows, nil
 }
 
-// UpdateMany rows in the "events" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `events` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t EventsTable) UpdateMany(ctx context.Context, db DB, input *EventsInput, conds ...EventsCondition) ([]*Event, error) {
 	sql, params, err := update(`"events"`, t.columns(), input.row())
 	if err != nil {
@@ -115,7 +126,9 @@ func (t EventsTable) UpdateMany(ctx context.Context, db DB, input *EventsInput, 
 	return rows, nil
 }
 
-// DeleteMany rows in the "events" table that match the conditions
+// DeleteMany rows in the `events` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t EventsTable) DeleteMany(ctx context.Context, db DB, conds ...EventsCondition) ([]*Event, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -133,22 +146,28 @@ func (t EventsTable) DeleteMany(ctx context.Context, db DB, conds ...EventsCondi
 	return rows, nil
 }
 
-// FindByID finds the row in the "events" table by "id"
-func (t EventsTable) FindByID(ctx context.Context, db DB, id int) (*Event, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `events` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t EventsTable) FindByID(ctx context.Context, db DB, id int, conds ...EventsCondition) (*Event, error) {
+	return t.one(t.FindMany(ctx, db, append([]EventsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "events" table by "id"
+// UpdateByID sets the input's columns in the row of the `events` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t EventsTable) UpdateByID(ctx context.Context, db DB, id int, input *EventsInput) (*Event, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "events" table by "id"
+// DeleteByID deletes the row in the `events` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t EventsTable) DeleteByID(ctx context.Context, db DB, id int) (*Event, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "events" table in the order of the row's fields
+// columns of the `events` table in the order of the row's fields
 func (EventsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -167,7 +186,7 @@ func (EventsTable) one(rows []*Event, err error) (*Event, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "events" table or updates the row that conflicts
+// upsert creates a row in the `events` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t EventsTable) upsert(ctx context.Context, db DB, key []int, create, update *EventsInput) (*Event, error) {
 	sql, params, err := upsert(`"events"`, t.columns(), create.row(), key, update.row())
@@ -181,26 +200,27 @@ func (t EventsTable) upsert(ctx context.Context, db DB, key []int, create, updat
 	return rows[0], nil
 }
 
-// EventsInput sets the columns of a row in the "events" table.
-// Unset columns are left to the database.
+// EventsInput sets the columns of a row in the `events` table. Start one
+// with [EventsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type EventsInput struct {
 	values [2]any
 	set    [2]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *EventsInput) ID(value int) *EventsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Time sets the "time" column
+// Time sets the `time` column
 func (in *EventsInput) Time(value time.Time) *EventsInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// NullableTime sets the "time" column, which is NULL if value is nil
+// NullableTime sets the `time` column, which is NULL if value is nil
 func (in *EventsInput) NullableTime(value *time.Time) *EventsInput {
 	in.values[1], in.set[1] = value, true
 	return in
@@ -214,10 +234,12 @@ func (in *EventsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// EventsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "events" table
+// EventsCondition is a condition for the `events` table, made by
+// [EventsTable.Where], [EventsTable.Order], [EventsTable.Limit] and [EventsTable.Offset]. Another table's conditions don't compile.
 type EventsCondition = condition[EventsTable]
 
-// EventsWhere filters rows in the "events" table. Filters are combined with AND.
+// EventsWhere filters rows in the `events` table. Start one with
+// [EventsTable.Where] and chain its filters, which are combined with AND.
 type EventsWhere struct {
 	formats []string
 	params  []any
@@ -227,119 +249,119 @@ func (w *EventsWhere) clause(EventsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *EventsWhere) ID(value int) *EventsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *EventsWhere) IDNot(value int) *EventsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *EventsWhere) IDLt(value int) *EventsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *EventsWhere) IDLte(value int) *EventsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *EventsWhere) IDGt(value int) *EventsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *EventsWhere) IDGte(value int) *EventsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *EventsWhere) IDIn(values ...int) *EventsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *EventsWhere) IDNotIn(values ...int) *EventsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// Time filters rows where "time" equals value
+// Time filters rows where `time` equals value
 func (w *EventsWhere) Time(value time.Time) *EventsWhere {
 	w.formats = append(w.formats, `"time" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TimeNot filters rows where "time" doesn't equal value
+// TimeNot filters rows where `time` doesn't equal value
 func (w *EventsWhere) TimeNot(value time.Time) *EventsWhere {
 	w.formats = append(w.formats, `"time" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TimeLt filters rows where "time" is less than value
+// TimeLt filters rows where `time` is less than value
 func (w *EventsWhere) TimeLt(value time.Time) *EventsWhere {
 	w.formats = append(w.formats, `"time" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TimeLte filters rows where "time" is less than or equal to value
+// TimeLte filters rows where `time` is less than or equal to value
 func (w *EventsWhere) TimeLte(value time.Time) *EventsWhere {
 	w.formats = append(w.formats, `"time" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TimeGt filters rows where "time" is greater than value
+// TimeGt filters rows where `time` is greater than value
 func (w *EventsWhere) TimeGt(value time.Time) *EventsWhere {
 	w.formats = append(w.formats, `"time" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TimeGte filters rows where "time" is greater than or equal to value
+// TimeGte filters rows where `time` is greater than or equal to value
 func (w *EventsWhere) TimeGte(value time.Time) *EventsWhere {
 	w.formats = append(w.formats, `"time" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// TimeIn filters rows where "time" is in values
+// TimeIn filters rows where `time` is in values
 func (w *EventsWhere) TimeIn(values ...time.Time) *EventsWhere {
 	w.formats = append(w.formats, `"time" = ANY(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// TimeNotIn filters rows where "time" is not in values
+// TimeNotIn filters rows where `time` is not in values
 func (w *EventsWhere) TimeNotIn(values ...time.Time) *EventsWhere {
 	w.formats = append(w.formats, `"time" != ALL(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// NullableTime filters rows where "time" equals value or is NULL if value is nil
+// NullableTime filters rows where `time` equals value or is NULL if value is nil
 func (w *EventsWhere) NullableTime(value *time.Time) *EventsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"time" IS NULL`)
@@ -350,7 +372,7 @@ func (w *EventsWhere) NullableTime(value *time.Time) *EventsWhere {
 	return w
 }
 
-// NullableTimeNot filters rows where "time" doesn't equal value or isn't NULL if value is nil
+// NullableTimeNot filters rows where `time` doesn't equal value or isn't NULL if value is nil
 func (w *EventsWhere) NullableTimeNot(value *time.Time) *EventsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"time" IS NOT NULL`)
@@ -361,7 +383,8 @@ func (w *EventsWhere) NullableTimeNot(value *time.Time) *EventsWhere {
 	return w
 }
 
-// EventsOrder sorts rows in the "events" table
+// EventsOrder sorts rows in the `events` table. Start one with
+// [EventsTable.Order] and chain its sorts.
 type EventsOrder struct {
 	formats []string
 }
@@ -370,37 +393,37 @@ func (o *EventsOrder) clause(EventsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *EventsOrder) IDAsc() *EventsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *EventsOrder) IDDesc() *EventsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// TimeAsc sorts rows by "time" ASC with NULLs last
+// TimeAsc sorts rows by `time` ASC with NULLs last
 func (o *EventsOrder) TimeAsc() *EventsOrder {
 	o.formats = append(o.formats, `"time" ASC`)
 	return o
 }
 
-// TimeDesc sorts rows by "time" DESC with NULLs first
+// TimeDesc sorts rows by `time` DESC with NULLs first
 func (o *EventsOrder) TimeDesc() *EventsOrder {
 	o.formats = append(o.formats, `"time" DESC`)
 	return o
 }
 
-// TimeAscNullsFirst sorts rows by "time" ASC with NULLs first
+// TimeAscNullsFirst sorts rows by `time` ASC with NULLs first
 func (o *EventsOrder) TimeAscNullsFirst() *EventsOrder {
 	o.formats = append(o.formats, `"time" ASC NULLS FIRST`)
 	return o
 }
 
-// TimeDescNullsLast sorts rows by "time" DESC with NULLs last
+// TimeDescNullsLast sorts rows by `time` DESC with NULLs last
 func (o *EventsOrder) TimeDescNullsLast() *EventsOrder {
 	o.formats = append(o.formats, `"time" DESC NULLS LAST`)
 	return o

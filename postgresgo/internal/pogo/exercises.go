@@ -9,45 +9,51 @@ import (
 	"strings"
 )
 
-// Exercise is a row in the "exercises" table
+// Exercise is a row in the `exercises` table, which [Exercises] queries.
 type Exercise struct {
 	ID       int     `json:"id,omitzero"`
 	Distance float64 `json:"distance,omitzero"`
 }
 
-// Exercises is the "exercises" table
+// Exercises queries the `exercises` table, whose rows are [Exercise]
 var Exercises = ExercisesTable{}
 
-// ExercisesTable has the methods for querying the "exercises" table.
-// Embed it to add these methods to your own types.
+// ExercisesTable has the methods for querying the `exercises` table. Use it
+// through [Exercises], or embed it to add these methods to your own types.
 type ExercisesTable struct{}
 
-// New input for creating a row in the "exercises" table
+// New starts an input that sets columns for [ExercisesTable.Create],
+// [ExercisesTable.UpdateMany] and the other methods that write rows
 func (ExercisesTable) New() *ExercisesInput {
 	return &ExercisesInput{}
 }
 
-// Where filters rows in the "exercises" table
+// Where starts a filter for [ExercisesTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (ExercisesTable) Where() *ExercisesWhere {
 	return &ExercisesWhere{}
 }
 
-// Order sorts rows in the "exercises" table
+// Order starts a sort for [ExercisesTable.Find] and [ExercisesTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (ExercisesTable) Order() *ExercisesOrder {
 	return &ExercisesOrder{}
 }
 
-// Limit the number of rows from the "exercises" table
+// Limit the number of rows that [ExercisesTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (ExercisesTable) Limit(n int) ExercisesCondition {
 	return limit[ExercisesTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "exercises" table
+// Offset skips the first n rows that [ExercisesTable.Find] and [ExercisesTable.FindMany]
+// find. Use it with [ExercisesTable.Order], so the rows are in a stable order.
 func (ExercisesTable) Offset(n int) ExercisesCondition {
 	return limit[ExercisesTable]{"OFFSET", n}
 }
 
-// Create a row in the "exercises" table
+// Create a row in the `exercises` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t ExercisesTable) Create(ctx context.Context, db DB, input *ExercisesInput) (*Exercise, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -56,7 +62,8 @@ func (t ExercisesTable) Create(ctx context.Context, db DB, input *ExercisesInput
 	return rows[0], nil
 }
 
-// CreateMany rows in the "exercises" table with a single INSERT
+// CreateMany rows in the `exercises` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*ExercisesInput) ([]*Exercise, error) {
 	if len(inputs) == 0 {
 		return []*Exercise{}, nil
@@ -73,12 +80,14 @@ func (t ExercisesTable) CreateMany(ctx context.Context, db DB, inputs ...*Exerci
 	return results, nil
 }
 
-// Find the first row in the "exercises" table that matches the conditions
+// Find the first row in the `exercises` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t ExercisesTable) Find(ctx context.Context, db DB, conds ...ExercisesCondition) (*Exercise, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "exercises" table that match the conditions
+// FindMany rows in the `exercises` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t ExercisesTable) FindMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -92,7 +101,9 @@ func (t ExercisesTable) FindMany(ctx context.Context, db DB, conds ...ExercisesC
 	return rows, nil
 }
 
-// UpdateMany rows in the "exercises" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `exercises` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t ExercisesTable) UpdateMany(ctx context.Context, db DB, input *ExercisesInput, conds ...ExercisesCondition) ([]*Exercise, error) {
 	sql, params, err := update(`"exercises"`, t.columns(), input.row())
 	if err != nil {
@@ -114,7 +125,9 @@ func (t ExercisesTable) UpdateMany(ctx context.Context, db DB, input *ExercisesI
 	return rows, nil
 }
 
-// DeleteMany rows in the "exercises" table that match the conditions
+// DeleteMany rows in the `exercises` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t ExercisesTable) DeleteMany(ctx context.Context, db DB, conds ...ExercisesCondition) ([]*Exercise, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -132,22 +145,28 @@ func (t ExercisesTable) DeleteMany(ctx context.Context, db DB, conds ...Exercise
 	return rows, nil
 }
 
-// FindByID finds the row in the "exercises" table by "id"
-func (t ExercisesTable) FindByID(ctx context.Context, db DB, id int) (*Exercise, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `exercises` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t ExercisesTable) FindByID(ctx context.Context, db DB, id int, conds ...ExercisesCondition) (*Exercise, error) {
+	return t.one(t.FindMany(ctx, db, append([]ExercisesCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "exercises" table by "id"
+// UpdateByID sets the input's columns in the row of the `exercises` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t ExercisesTable) UpdateByID(ctx context.Context, db DB, id int, input *ExercisesInput) (*Exercise, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "exercises" table by "id"
+// DeleteByID deletes the row in the `exercises` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t ExercisesTable) DeleteByID(ctx context.Context, db DB, id int) (*Exercise, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "exercises" table in the order of the row's fields
+// columns of the `exercises` table in the order of the row's fields
 func (ExercisesTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -166,7 +185,7 @@ func (ExercisesTable) one(rows []*Exercise, err error) (*Exercise, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "exercises" table or updates the row that conflicts
+// upsert creates a row in the `exercises` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t ExercisesTable) upsert(ctx context.Context, db DB, key []int, create, update *ExercisesInput) (*Exercise, error) {
 	sql, params, err := upsert(`"exercises"`, t.columns(), create.row(), key, update.row())
@@ -180,20 +199,21 @@ func (t ExercisesTable) upsert(ctx context.Context, db DB, key []int, create, up
 	return rows[0], nil
 }
 
-// ExercisesInput sets the columns of a row in the "exercises" table.
-// Unset columns are left to the database.
+// ExercisesInput sets the columns of a row in the `exercises` table. Start one
+// with [ExercisesTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type ExercisesInput struct {
 	values [2]any
 	set    [2]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *ExercisesInput) ID(value int) *ExercisesInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Distance sets the "distance" column
+// Distance sets the `distance` column
 func (in *ExercisesInput) Distance(value float64) *ExercisesInput {
 	in.values[1], in.set[1] = value, true
 	return in
@@ -207,10 +227,12 @@ func (in *ExercisesInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// ExercisesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "exercises" table
+// ExercisesCondition is a condition for the `exercises` table, made by
+// [ExercisesTable.Where], [ExercisesTable.Order], [ExercisesTable.Limit] and [ExercisesTable.Offset]. Another table's conditions don't compile.
 type ExercisesCondition = condition[ExercisesTable]
 
-// ExercisesWhere filters rows in the "exercises" table. Filters are combined with AND.
+// ExercisesWhere filters rows in the `exercises` table. Start one with
+// [ExercisesTable.Where] and chain its filters, which are combined with AND.
 type ExercisesWhere struct {
 	formats []string
 	params  []any
@@ -220,119 +242,120 @@ func (w *ExercisesWhere) clause(ExercisesTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *ExercisesWhere) ID(value int) *ExercisesWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *ExercisesWhere) IDNot(value int) *ExercisesWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *ExercisesWhere) IDLt(value int) *ExercisesWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *ExercisesWhere) IDLte(value int) *ExercisesWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *ExercisesWhere) IDGt(value int) *ExercisesWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *ExercisesWhere) IDGte(value int) *ExercisesWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *ExercisesWhere) IDIn(values ...int) *ExercisesWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *ExercisesWhere) IDNotIn(values ...int) *ExercisesWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// Distance filters rows where "distance" equals value
+// Distance filters rows where `distance` equals value
 func (w *ExercisesWhere) Distance(value float64) *ExercisesWhere {
 	w.formats = append(w.formats, `"distance" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// DistanceNot filters rows where "distance" doesn't equal value
+// DistanceNot filters rows where `distance` doesn't equal value
 func (w *ExercisesWhere) DistanceNot(value float64) *ExercisesWhere {
 	w.formats = append(w.formats, `"distance" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// DistanceLt filters rows where "distance" is less than value
+// DistanceLt filters rows where `distance` is less than value
 func (w *ExercisesWhere) DistanceLt(value float64) *ExercisesWhere {
 	w.formats = append(w.formats, `"distance" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// DistanceLte filters rows where "distance" is less than or equal to value
+// DistanceLte filters rows where `distance` is less than or equal to value
 func (w *ExercisesWhere) DistanceLte(value float64) *ExercisesWhere {
 	w.formats = append(w.formats, `"distance" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// DistanceGt filters rows where "distance" is greater than value
+// DistanceGt filters rows where `distance` is greater than value
 func (w *ExercisesWhere) DistanceGt(value float64) *ExercisesWhere {
 	w.formats = append(w.formats, `"distance" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// DistanceGte filters rows where "distance" is greater than or equal to value
+// DistanceGte filters rows where `distance` is greater than or equal to value
 func (w *ExercisesWhere) DistanceGte(value float64) *ExercisesWhere {
 	w.formats = append(w.formats, `"distance" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// DistanceIn filters rows where "distance" is in values
+// DistanceIn filters rows where `distance` is in values
 func (w *ExercisesWhere) DistanceIn(values ...float64) *ExercisesWhere {
 	w.formats = append(w.formats, `"distance" = ANY(%s)`)
 	w.params = append(w.params, append([]float64{}, values...))
 	return w
 }
 
-// DistanceNotIn filters rows where "distance" is not in values
+// DistanceNotIn filters rows where `distance` is not in values
 func (w *ExercisesWhere) DistanceNotIn(values ...float64) *ExercisesWhere {
 	w.formats = append(w.formats, `"distance" != ALL(%s)`)
 	w.params = append(w.params, append([]float64{}, values...))
 	return w
 }
 
-// ExercisesOrder sorts rows in the "exercises" table
+// ExercisesOrder sorts rows in the `exercises` table. Start one with
+// [ExercisesTable.Order] and chain its sorts.
 type ExercisesOrder struct {
 	formats []string
 }
@@ -341,25 +364,25 @@ func (o *ExercisesOrder) clause(ExercisesTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *ExercisesOrder) IDAsc() *ExercisesOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *ExercisesOrder) IDDesc() *ExercisesOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// DistanceAsc sorts rows by "distance" ASC
+// DistanceAsc sorts rows by `distance` ASC
 func (o *ExercisesOrder) DistanceAsc() *ExercisesOrder {
 	o.formats = append(o.formats, `"distance" ASC`)
 	return o
 }
 
-// DistanceDesc sorts rows by "distance" DESC
+// DistanceDesc sorts rows by `distance` DESC
 func (o *ExercisesOrder) DistanceDesc() *ExercisesOrder {
 	o.formats = append(o.formats, `"distance" DESC`)
 	return o

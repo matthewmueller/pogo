@@ -54,6 +54,13 @@ create function public.texticregexne(text, text) returns bool language internal;
 create function public.translate(text, text, text) returns text language sql;
 
 -- tables
+create table public.agents (
+  id int32 not null,
+  model text not null,
+  constraint agents_pkey primary key(id),
+  constraint agents_id_fkey foreign key(id) references public.members(id) on delete cascade on update no action not deferrable
+);
+
 create table public.backgrounds (
   id int32 not null default nextval('backgrounds_id_seq'::regclass),
   background_id text not null,
@@ -69,6 +76,24 @@ create table public.big (
 
 create table public.blogs (
   name text not null
+);
+
+create table public.cards (
+  id int32 not null default nextval('cards_id_seq'::regclass),
+  lane_id int32 not null,
+  parent_id int32,
+  title text not null,
+  constraint cards_pkey primary key(id),
+  constraint cards_lane_id_fkey foreign key(lane_id) references public.lanes(id) on delete cascade on update no action not deferrable,
+  constraint cards_parent_id_fkey foreign key(parent_id) references public.cards(id) on delete cascade on update no action not deferrable
+);
+
+create table public.cards_labels (
+  card_id int32 not null,
+  label_id int32 not null,
+  constraint cards_labels_pkey primary key(card_id, label_id),
+  constraint cards_labels_card_id_fkey foreign key(card_id) references public.cards(id) on delete cascade on update no action not deferrable,
+  constraint cards_labels_label_id_fkey foreign key(label_id) references public.labels(id) on delete cascade on update no action not deferrable
 );
 
 create table public.convos (
@@ -134,6 +159,24 @@ create table public.intabbrev (
   constraint intabbrev_pkey primary key(id)
 );
 
+create table public.labels (
+  id int32 not null default nextval('labels_id_seq'::regclass),
+  name text not null,
+  constraint labels_pkey primary key(id)
+);
+
+create table public.lanes (
+  id int32 not null default nextval('lanes_id_seq'::regclass),
+  project_id int32 not null,
+  manager_id int32,
+  reviewer_id int32,
+  name text not null,
+  constraint lanes_pkey primary key(id),
+  constraint lanes_manager_id_fkey foreign key(manager_id) references public.members(id) on delete set null on update no action not deferrable,
+  constraint lanes_project_id_fkey foreign key(project_id) references public.projects(id) on delete cascade on update no action not deferrable,
+  constraint lanes_reviewer_id_fkey foreign key(reviewer_id) references public.members(id) on delete set null on update no action not deferrable
+);
+
 create table public.log_notes (
   id int32 not null default nextval('log_notes_id_seq'::regclass),
   log_id int32 not null,
@@ -149,6 +192,23 @@ create table public.logs (
 );
 -- unresolved: public.measurements;
 
+create table public.members (
+  id int32 not null default nextval('members_id_seq'::regclass),
+  org_id int32 not null,
+  name text not null,
+  constraint members_pkey primary key(id),
+  constraint members_org_id_fkey foreign key(org_id) references public.orgs(id) on delete cascade on update no action not deferrable
+);
+
+create table public.members_projects (
+  member_id int32 not null,
+  project_id int32 not null,
+  role text not null,
+  constraint members_projects_pkey primary key(member_id, project_id),
+  constraint members_projects_member_id_fkey foreign key(member_id) references public.members(id) on delete cascade on update no action not deferrable,
+  constraint members_projects_project_id_fkey foreign key(project_id) references public.projects(id) on delete cascade on update no action not deferrable
+);
+
 create table public.migrate (
   version int64 not null,
   constraint migrate_pkey primary key(version)
@@ -160,12 +220,37 @@ create table public.orders (
   constraint orders_pkey primary key(id)
 );
 
+-- Organizations own projects and have members.
+create table public.orgs (
+  id int32 not null default nextval('orgs_id_seq'::regclass),
+  name text not null,
+  constraint orgs_pkey primary key(id)
+);
+
 create table public.posts (
   id int32 not null default nextval('posts_id_seq'::regclass),
   standup_id int32 not null,
   created_at timestamptz default (now() AT TIME ZONE 'utc'::text),
   constraint posts_pkey primary key(id),
   constraint posts_standup_id_fkey foreign key(standup_id) references public.standups(id) on delete cascade on update cascade not deferrable
+);
+
+create table public.profiles (
+  id int32 not null default nextval('profiles_id_seq'::regclass),
+  member_id int32 not null,
+  bio text not null,
+  constraint profiles_pkey primary key(id),
+  constraint profiles_member_id_key unique(member_id),
+  constraint profiles_member_id_fkey foreign key(member_id) references public.members(id) on delete cascade on update no action not deferrable
+);
+
+create table public.projects (
+  id int32 not null default nextval('projects_id_seq'::regclass),
+  org_id int32 not null,
+  -- Short name used in URLs.
+  slug text not null,
+  constraint projects_pkey primary key(id),
+  constraint projects_org_id_fkey foreign key(org_id) references public.orgs(id) on delete cascade on update no action not deferrable
 );
 
 create table public.questions (

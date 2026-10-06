@@ -9,45 +9,51 @@ import (
 	"strings"
 )
 
-// Order is a row in the "orders" table
+// Order is a row in the `orders` table, which [Orders] queries.
 type Order struct {
 	ID int `json:"id,omitzero"`
 	N  int `json:"n,omitzero"`
 }
 
-// Orders is the "orders" table
+// Orders queries the `orders` table, whose rows are [Order]
 var Orders = OrdersTable{}
 
-// OrdersTable has the methods for querying the "orders" table.
-// Embed it to add these methods to your own types.
+// OrdersTable has the methods for querying the `orders` table. Use it
+// through [Orders], or embed it to add these methods to your own types.
 type OrdersTable struct{}
 
-// New input for creating a row in the "orders" table
+// New starts an input that sets columns for [OrdersTable.Create],
+// [OrdersTable.UpdateMany] and the other methods that write rows
 func (OrdersTable) New() *OrdersInput {
 	return &OrdersInput{}
 }
 
-// Where filters rows in the "orders" table
+// Where starts a filter for [OrdersTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (OrdersTable) Where() *OrdersWhere {
 	return &OrdersWhere{}
 }
 
-// Order sorts rows in the "orders" table
+// Order starts a sort for [OrdersTable.Find] and [OrdersTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (OrdersTable) Order() *OrdersOrder {
 	return &OrdersOrder{}
 }
 
-// Limit the number of rows from the "orders" table
+// Limit the number of rows that [OrdersTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (OrdersTable) Limit(n int) OrdersCondition {
 	return limit[OrdersTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "orders" table
+// Offset skips the first n rows that [OrdersTable.Find] and [OrdersTable.FindMany]
+// find. Use it with [OrdersTable.Order], so the rows are in a stable order.
 func (OrdersTable) Offset(n int) OrdersCondition {
 	return limit[OrdersTable]{"OFFSET", n}
 }
 
-// Create a row in the "orders" table
+// Create a row in the `orders` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t OrdersTable) Create(ctx context.Context, db DB, input *OrdersInput) (*Order, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -56,7 +62,8 @@ func (t OrdersTable) Create(ctx context.Context, db DB, input *OrdersInput) (*Or
 	return rows[0], nil
 }
 
-// CreateMany rows in the "orders" table with a single INSERT
+// CreateMany rows in the `orders` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInput) ([]*Order, error) {
 	if len(inputs) == 0 {
 		return []*Order{}, nil
@@ -73,12 +80,14 @@ func (t OrdersTable) CreateMany(ctx context.Context, db DB, inputs ...*OrdersInp
 	return results, nil
 }
 
-// Find the first row in the "orders" table that matches the conditions
+// Find the first row in the `orders` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t OrdersTable) Find(ctx context.Context, db DB, conds ...OrdersCondition) (*Order, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "orders" table that match the conditions
+// FindMany rows in the `orders` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t OrdersTable) FindMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -92,7 +101,9 @@ func (t OrdersTable) FindMany(ctx context.Context, db DB, conds ...OrdersConditi
 	return rows, nil
 }
 
-// UpdateMany rows in the "orders" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `orders` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t OrdersTable) UpdateMany(ctx context.Context, db DB, input *OrdersInput, conds ...OrdersCondition) ([]*Order, error) {
 	sql, params, err := update(`"orders"`, t.columns(), input.row())
 	if err != nil {
@@ -114,7 +125,9 @@ func (t OrdersTable) UpdateMany(ctx context.Context, db DB, input *OrdersInput, 
 	return rows, nil
 }
 
-// DeleteMany rows in the "orders" table that match the conditions
+// DeleteMany rows in the `orders` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t OrdersTable) DeleteMany(ctx context.Context, db DB, conds ...OrdersCondition) ([]*Order, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -132,22 +145,28 @@ func (t OrdersTable) DeleteMany(ctx context.Context, db DB, conds ...OrdersCondi
 	return rows, nil
 }
 
-// FindByID finds the row in the "orders" table by "id"
-func (t OrdersTable) FindByID(ctx context.Context, db DB, id int) (*Order, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `orders` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t OrdersTable) FindByID(ctx context.Context, db DB, id int, conds ...OrdersCondition) (*Order, error) {
+	return t.one(t.FindMany(ctx, db, append([]OrdersCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "orders" table by "id"
+// UpdateByID sets the input's columns in the row of the `orders` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t OrdersTable) UpdateByID(ctx context.Context, db DB, id int, input *OrdersInput) (*Order, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "orders" table by "id"
+// DeleteByID deletes the row in the `orders` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t OrdersTable) DeleteByID(ctx context.Context, db DB, id int) (*Order, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "orders" table in the order of the row's fields
+// columns of the `orders` table in the order of the row's fields
 func (OrdersTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -166,7 +185,7 @@ func (OrdersTable) one(rows []*Order, err error) (*Order, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "orders" table or updates the row that conflicts
+// upsert creates a row in the `orders` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t OrdersTable) upsert(ctx context.Context, db DB, key []int, create, update *OrdersInput) (*Order, error) {
 	sql, params, err := upsert(`"orders"`, t.columns(), create.row(), key, update.row())
@@ -180,20 +199,21 @@ func (t OrdersTable) upsert(ctx context.Context, db DB, key []int, create, updat
 	return rows[0], nil
 }
 
-// OrdersInput sets the columns of a row in the "orders" table.
-// Unset columns are left to the database.
+// OrdersInput sets the columns of a row in the `orders` table. Start one
+// with [OrdersTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type OrdersInput struct {
 	values [2]any
 	set    [2]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *OrdersInput) ID(value int) *OrdersInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// N sets the "n" column
+// N sets the `n` column
 func (in *OrdersInput) N(value int) *OrdersInput {
 	in.values[1], in.set[1] = value, true
 	return in
@@ -207,10 +227,12 @@ func (in *OrdersInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// OrdersCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "orders" table
+// OrdersCondition is a condition for the `orders` table, made by
+// [OrdersTable.Where], [OrdersTable.Order], [OrdersTable.Limit] and [OrdersTable.Offset]. Another table's conditions don't compile.
 type OrdersCondition = condition[OrdersTable]
 
-// OrdersWhere filters rows in the "orders" table. Filters are combined with AND.
+// OrdersWhere filters rows in the `orders` table. Start one with
+// [OrdersTable.Where] and chain its filters, which are combined with AND.
 type OrdersWhere struct {
 	formats []string
 	params  []any
@@ -220,119 +242,120 @@ func (w *OrdersWhere) clause(OrdersTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *OrdersWhere) ID(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *OrdersWhere) IDNot(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *OrdersWhere) IDLt(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *OrdersWhere) IDLte(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *OrdersWhere) IDGt(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *OrdersWhere) IDGte(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *OrdersWhere) IDIn(values ...int) *OrdersWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *OrdersWhere) IDNotIn(values ...int) *OrdersWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// N filters rows where "n" equals value
+// N filters rows where `n` equals value
 func (w *OrdersWhere) N(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"n" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NNot filters rows where "n" doesn't equal value
+// NNot filters rows where `n` doesn't equal value
 func (w *OrdersWhere) NNot(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"n" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NLt filters rows where "n" is less than value
+// NLt filters rows where `n` is less than value
 func (w *OrdersWhere) NLt(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"n" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NLte filters rows where "n" is less than or equal to value
+// NLte filters rows where `n` is less than or equal to value
 func (w *OrdersWhere) NLte(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"n" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NGt filters rows where "n" is greater than value
+// NGt filters rows where `n` is greater than value
 func (w *OrdersWhere) NGt(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"n" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NGte filters rows where "n" is greater than or equal to value
+// NGte filters rows where `n` is greater than or equal to value
 func (w *OrdersWhere) NGte(value int) *OrdersWhere {
 	w.formats = append(w.formats, `"n" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NIn filters rows where "n" is in values
+// NIn filters rows where `n` is in values
 func (w *OrdersWhere) NIn(values ...int) *OrdersWhere {
 	w.formats = append(w.formats, `"n" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// NNotIn filters rows where "n" is not in values
+// NNotIn filters rows where `n` is not in values
 func (w *OrdersWhere) NNotIn(values ...int) *OrdersWhere {
 	w.formats = append(w.formats, `"n" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// OrdersOrder sorts rows in the "orders" table
+// OrdersOrder sorts rows in the `orders` table. Start one with
+// [OrdersTable.Order] and chain its sorts.
 type OrdersOrder struct {
 	formats []string
 }
@@ -341,25 +364,25 @@ func (o *OrdersOrder) clause(OrdersTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *OrdersOrder) IDAsc() *OrdersOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *OrdersOrder) IDDesc() *OrdersOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// NAsc sorts rows by "n" ASC
+// NAsc sorts rows by `n` ASC
 func (o *OrdersOrder) NAsc() *OrdersOrder {
 	o.formats = append(o.formats, `"n" ASC`)
 	return o
 }
 
-// NDesc sorts rows by "n" DESC
+// NDesc sorts rows by `n` DESC
 func (o *OrdersOrder) NDesc() *OrdersOrder {
 	o.formats = append(o.formats, `"n" DESC`)
 	return o

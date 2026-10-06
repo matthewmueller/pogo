@@ -9,46 +9,52 @@ import (
 	"strings"
 )
 
-// Session is a row in the "sessions" table
+// Session is a row in the `sessions` table, which [Sessions] queries.
 type Session struct {
 	ID     string `json:"id,omitzero"`
 	Data   []byte `json:"data,omitzero"`
 	Expiry int64  `json:"expiry,omitzero"`
 }
 
-// Sessions is the "sessions" table
+// Sessions queries the `sessions` table, whose rows are [Session]
 var Sessions = SessionsTable{}
 
-// SessionsTable has the methods for querying the "sessions" table.
-// Embed it to add these methods to your own types.
+// SessionsTable has the methods for querying the `sessions` table. Use it
+// through [Sessions], or embed it to add these methods to your own types.
 type SessionsTable struct{}
 
-// New input for creating a row in the "sessions" table
+// New starts an input that sets columns for [SessionsTable.Create],
+// [SessionsTable.UpdateMany] and the other methods that write rows
 func (SessionsTable) New() *SessionsInput {
 	return &SessionsInput{}
 }
 
-// Where filters rows in the "sessions" table
+// Where starts a filter for [SessionsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (SessionsTable) Where() *SessionsWhere {
 	return &SessionsWhere{}
 }
 
-// Order sorts rows in the "sessions" table
+// Order starts a sort for [SessionsTable.Find] and [SessionsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (SessionsTable) Order() *SessionsOrder {
 	return &SessionsOrder{}
 }
 
-// Limit the number of rows from the "sessions" table
+// Limit the number of rows that [SessionsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (SessionsTable) Limit(n int) SessionsCondition {
 	return limit[SessionsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "sessions" table
+// Offset skips the first n rows that [SessionsTable.Find] and [SessionsTable.FindMany]
+// find. Use it with [SessionsTable.Order], so the rows are in a stable order.
 func (SessionsTable) Offset(n int) SessionsCondition {
 	return limit[SessionsTable]{"OFFSET", n}
 }
 
-// Create a row in the "sessions" table
+// Create a row in the `sessions` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t SessionsTable) Create(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -57,7 +63,8 @@ func (t SessionsTable) Create(ctx context.Context, db DB, input *SessionsInput) 
 	return rows[0], nil
 }
 
-// CreateMany rows in the "sessions" table with a single INSERT
+// CreateMany rows in the `sessions` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*SessionsInput) ([]*Session, error) {
 	if len(inputs) == 0 {
 		return []*Session{}, nil
@@ -74,12 +81,14 @@ func (t SessionsTable) CreateMany(ctx context.Context, db DB, inputs ...*Session
 	return results, nil
 }
 
-// Find the first row in the "sessions" table that matches the conditions
+// Find the first row in the `sessions` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t SessionsTable) Find(ctx context.Context, db DB, conds ...SessionsCondition) (*Session, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "sessions" table that match the conditions
+// FindMany rows in the `sessions` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t SessionsTable) FindMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -93,7 +102,9 @@ func (t SessionsTable) FindMany(ctx context.Context, db DB, conds ...SessionsCon
 	return rows, nil
 }
 
-// UpdateMany rows in the "sessions" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `sessions` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t SessionsTable) UpdateMany(ctx context.Context, db DB, input *SessionsInput, conds ...SessionsCondition) ([]*Session, error) {
 	sql, params, err := update(`"sessions"`, t.columns(), input.row())
 	if err != nil {
@@ -115,7 +126,9 @@ func (t SessionsTable) UpdateMany(ctx context.Context, db DB, input *SessionsInp
 	return rows, nil
 }
 
-// DeleteMany rows in the "sessions" table that match the conditions
+// DeleteMany rows in the `sessions` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t SessionsTable) DeleteMany(ctx context.Context, db DB, conds ...SessionsCondition) ([]*Session, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -133,23 +146,29 @@ func (t SessionsTable) DeleteMany(ctx context.Context, db DB, conds ...SessionsC
 	return rows, nil
 }
 
-// FindByID finds the row in the "sessions" table by "id"
-func (t SessionsTable) FindByID(ctx context.Context, db DB, id string) (*Session, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `sessions` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t SessionsTable) FindByID(ctx context.Context, db DB, id string, conds ...SessionsCondition) (*Session, error) {
+	return t.one(t.FindMany(ctx, db, append([]SessionsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "sessions" table by "id"
+// UpdateByID sets the input's columns in the row of the `sessions` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t SessionsTable) UpdateByID(ctx context.Context, db DB, id string, input *SessionsInput) (*Session, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "sessions" table by "id"
+// DeleteByID deletes the row in the `sessions` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t SessionsTable) DeleteByID(ctx context.Context, db DB, id string) (*Session, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// UpsertByID creates a row in the "sessions" table or, if a row with the input's
-// "id" exists, updates it with the created columns. The input must set "id".
+// UpsertByID creates a row in the `sessions` table or, if a row with the input's
+// `id` exists, updates it with the created columns. The input must set `id`.
 func (t SessionsTable) UpsertByID(ctx context.Context, db DB, input *SessionsInput) (*Session, error) {
 	return t.upsert(ctx, db, []int{0}, input, nil)
 }
@@ -169,21 +188,21 @@ func (t SessionsTable) UpsertManyByID(ctx context.Context, db DB, inputs ...*Ses
 	return upserted, nil
 }
 
-// UpsertWithByID creates a row in the "sessions" table or, if a row with
-// create's "id" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "id".
+// UpsertWithByID creates a row in the `sessions` table or, if a row with
+// create's `id` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `id`.
 func (t SessionsTable) UpsertWithByID(ctx context.Context, db DB, create, update *SessionsInput) (*Session, error) {
 	return t.upsert(ctx, db, []int{0}, create, update)
 }
 
-// FindOrCreateByID returns the row in the "sessions" table with create's
-// "id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "id".
+// FindOrCreateByID returns the row in the `sessions` table with create's
+// `id` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `id`.
 func (t SessionsTable) FindOrCreateByID(ctx context.Context, db DB, create *SessionsInput) (*Session, error) {
 	return t.upsert(ctx, db, []int{0}, create, t.New())
 }
 
-// columns of the "sessions" table in the order of the row's fields
+// columns of the `sessions` table in the order of the row's fields
 func (SessionsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -203,7 +222,7 @@ func (SessionsTable) one(rows []*Session, err error) (*Session, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "sessions" table or updates the row that conflicts
+// upsert creates a row in the `sessions` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t SessionsTable) upsert(ctx context.Context, db DB, key []int, create, update *SessionsInput) (*Session, error) {
 	sql, params, err := upsert(`"sessions"`, t.columns(), create.row(), key, update.row())
@@ -217,26 +236,27 @@ func (t SessionsTable) upsert(ctx context.Context, db DB, key []int, create, upd
 	return rows[0], nil
 }
 
-// SessionsInput sets the columns of a row in the "sessions" table.
-// Unset columns are left to the database.
+// SessionsInput sets the columns of a row in the `sessions` table. Start one
+// with [SessionsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type SessionsInput struct {
 	values [3]any
 	set    [3]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *SessionsInput) ID(value string) *SessionsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Data sets the "data" column
+// Data sets the `data` column
 func (in *SessionsInput) Data(value []byte) *SessionsInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// Expiry sets the "expiry" column
+// Expiry sets the `expiry` column
 func (in *SessionsInput) Expiry(value int64) *SessionsInput {
 	in.values[2], in.set[2] = value, true
 	return in
@@ -250,10 +270,12 @@ func (in *SessionsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// SessionsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "sessions" table
+// SessionsCondition is a condition for the `sessions` table, made by
+// [SessionsTable.Where], [SessionsTable.Order], [SessionsTable.Limit] and [SessionsTable.Offset]. Another table's conditions don't compile.
 type SessionsCondition = condition[SessionsTable]
 
-// SessionsWhere filters rows in the "sessions" table. Filters are combined with AND.
+// SessionsWhere filters rows in the `sessions` table. Start one with
+// [SessionsTable.Where] and chain its filters, which are combined with AND.
 type SessionsWhere struct {
 	formats []string
 	params  []any
@@ -263,189 +285,190 @@ func (w *SessionsWhere) clause(SessionsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *SessionsWhere) ID(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *SessionsWhere) IDNot(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDContains filters rows where "id" contains value
+// IDContains filters rows where `id` contains value
 func (w *SessionsWhere) IDContains(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNotContains filters rows where "id" doesn't contain value
+// IDNotContains filters rows where `id` doesn't contain value
 func (w *SessionsWhere) IDNotContains(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDStartsWith filters rows where "id" starts with value
+// IDStartsWith filters rows where `id` starts with value
 func (w *SessionsWhere) IDStartsWith(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNotStartsWith filters rows where "id" doesn't start with value
+// IDNotStartsWith filters rows where `id` doesn't start with value
 func (w *SessionsWhere) IDNotStartsWith(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDEndsWith filters rows where "id" ends with value
+// IDEndsWith filters rows where `id` ends with value
 func (w *SessionsWhere) IDEndsWith(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNotEndsWith filters rows where "id" doesn't end with value
+// IDNotEndsWith filters rows where `id` doesn't end with value
 func (w *SessionsWhere) IDNotEndsWith(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *SessionsWhere) IDLt(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *SessionsWhere) IDLte(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *SessionsWhere) IDGt(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *SessionsWhere) IDGte(value string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *SessionsWhere) IDIn(values ...string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *SessionsWhere) IDNotIn(values ...string) *SessionsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// Data filters rows where "data" equals value
+// Data filters rows where `data` equals value
 func (w *SessionsWhere) Data(value []byte) *SessionsWhere {
 	w.formats = append(w.formats, `"data" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// DataNot filters rows where "data" doesn't equal value
+// DataNot filters rows where `data` doesn't equal value
 func (w *SessionsWhere) DataNot(value []byte) *SessionsWhere {
 	w.formats = append(w.formats, `"data" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// DataIn filters rows where "data" is in values
+// DataIn filters rows where `data` is in values
 func (w *SessionsWhere) DataIn(values ...[]byte) *SessionsWhere {
 	w.formats = append(w.formats, `"data" = ANY(%s)`)
 	w.params = append(w.params, append([][]byte{}, values...))
 	return w
 }
 
-// DataNotIn filters rows where "data" is not in values
+// DataNotIn filters rows where `data` is not in values
 func (w *SessionsWhere) DataNotIn(values ...[]byte) *SessionsWhere {
 	w.formats = append(w.formats, `"data" != ALL(%s)`)
 	w.params = append(w.params, append([][]byte{}, values...))
 	return w
 }
 
-// Expiry filters rows where "expiry" equals value
+// Expiry filters rows where `expiry` equals value
 func (w *SessionsWhere) Expiry(value int64) *SessionsWhere {
 	w.formats = append(w.formats, `"expiry" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ExpiryNot filters rows where "expiry" doesn't equal value
+// ExpiryNot filters rows where `expiry` doesn't equal value
 func (w *SessionsWhere) ExpiryNot(value int64) *SessionsWhere {
 	w.formats = append(w.formats, `"expiry" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ExpiryLt filters rows where "expiry" is less than value
+// ExpiryLt filters rows where `expiry` is less than value
 func (w *SessionsWhere) ExpiryLt(value int64) *SessionsWhere {
 	w.formats = append(w.formats, `"expiry" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ExpiryLte filters rows where "expiry" is less than or equal to value
+// ExpiryLte filters rows where `expiry` is less than or equal to value
 func (w *SessionsWhere) ExpiryLte(value int64) *SessionsWhere {
 	w.formats = append(w.formats, `"expiry" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ExpiryGt filters rows where "expiry" is greater than value
+// ExpiryGt filters rows where `expiry` is greater than value
 func (w *SessionsWhere) ExpiryGt(value int64) *SessionsWhere {
 	w.formats = append(w.formats, `"expiry" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ExpiryGte filters rows where "expiry" is greater than or equal to value
+// ExpiryGte filters rows where `expiry` is greater than or equal to value
 func (w *SessionsWhere) ExpiryGte(value int64) *SessionsWhere {
 	w.formats = append(w.formats, `"expiry" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// ExpiryIn filters rows where "expiry" is in values
+// ExpiryIn filters rows where `expiry` is in values
 func (w *SessionsWhere) ExpiryIn(values ...int64) *SessionsWhere {
 	w.formats = append(w.formats, `"expiry" = ANY(%s)`)
 	w.params = append(w.params, append([]int64{}, values...))
 	return w
 }
 
-// ExpiryNotIn filters rows where "expiry" is not in values
+// ExpiryNotIn filters rows where `expiry` is not in values
 func (w *SessionsWhere) ExpiryNotIn(values ...int64) *SessionsWhere {
 	w.formats = append(w.formats, `"expiry" != ALL(%s)`)
 	w.params = append(w.params, append([]int64{}, values...))
 	return w
 }
 
-// SessionsOrder sorts rows in the "sessions" table
+// SessionsOrder sorts rows in the `sessions` table. Start one with
+// [SessionsTable.Order] and chain its sorts.
 type SessionsOrder struct {
 	formats []string
 }
@@ -454,37 +477,37 @@ func (o *SessionsOrder) clause(SessionsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *SessionsOrder) IDAsc() *SessionsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *SessionsOrder) IDDesc() *SessionsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// DataAsc sorts rows by "data" ASC
+// DataAsc sorts rows by `data` ASC
 func (o *SessionsOrder) DataAsc() *SessionsOrder {
 	o.formats = append(o.formats, `"data" ASC`)
 	return o
 }
 
-// DataDesc sorts rows by "data" DESC
+// DataDesc sorts rows by `data` DESC
 func (o *SessionsOrder) DataDesc() *SessionsOrder {
 	o.formats = append(o.formats, `"data" DESC`)
 	return o
 }
 
-// ExpiryAsc sorts rows by "expiry" ASC
+// ExpiryAsc sorts rows by `expiry` ASC
 func (o *SessionsOrder) ExpiryAsc() *SessionsOrder {
 	o.formats = append(o.formats, `"expiry" ASC`)
 	return o
 }
 
-// ExpiryDesc sorts rows by "expiry" DESC
+// ExpiryDesc sorts rows by `expiry` DESC
 func (o *SessionsOrder) ExpiryDesc() *SessionsOrder {
 	o.formats = append(o.formats, `"expiry" DESC`)
 	return o

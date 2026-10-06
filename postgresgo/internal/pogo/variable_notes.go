@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// VariableNote is a row in the "variable_notes" table
+// VariableNote is a row in the `variable_notes` table, which [VariableNotes] queries.
 type VariableNote struct {
 	ID           int    `json:"id,omitzero"`
 	VariableName string `json:"variable_name,omitzero"`
@@ -17,39 +17,45 @@ type VariableNote struct {
 	Note         string `json:"note,omitzero"`
 }
 
-// VariableNotes is the "variable_notes" table
+// VariableNotes queries the `variable_notes` table, whose rows are [VariableNote]
 var VariableNotes = VariableNotesTable{}
 
-// VariableNotesTable has the methods for querying the "variable_notes" table.
-// Embed it to add these methods to your own types.
+// VariableNotesTable has the methods for querying the `variable_notes` table. Use it
+// through [VariableNotes], or embed it to add these methods to your own types.
 type VariableNotesTable struct{}
 
-// New input for creating a row in the "variable_notes" table
+// New starts an input that sets columns for [VariableNotesTable.Create],
+// [VariableNotesTable.UpdateMany] and the other methods that write rows
 func (VariableNotesTable) New() *VariableNotesInput {
 	return &VariableNotesInput{}
 }
 
-// Where filters rows in the "variable_notes" table
+// Where starts a filter for [VariableNotesTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (VariableNotesTable) Where() *VariableNotesWhere {
 	return &VariableNotesWhere{}
 }
 
-// Order sorts rows in the "variable_notes" table
+// Order starts a sort for [VariableNotesTable.Find] and [VariableNotesTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (VariableNotesTable) Order() *VariableNotesOrder {
 	return &VariableNotesOrder{}
 }
 
-// Limit the number of rows from the "variable_notes" table
+// Limit the number of rows that [VariableNotesTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (VariableNotesTable) Limit(n int) VariableNotesCondition {
 	return limit[VariableNotesTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "variable_notes" table
+// Offset skips the first n rows that [VariableNotesTable.Find] and [VariableNotesTable.FindMany]
+// find. Use it with [VariableNotesTable.Order], so the rows are in a stable order.
 func (VariableNotesTable) Offset(n int) VariableNotesCondition {
 	return limit[VariableNotesTable]{"OFFSET", n}
 }
 
-// Create a row in the "variable_notes" table
+// Create a row in the `variable_notes` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t VariableNotesTable) Create(ctx context.Context, db DB, input *VariableNotesInput) (*VariableNote, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -58,7 +64,8 @@ func (t VariableNotesTable) Create(ctx context.Context, db DB, input *VariableNo
 	return rows[0], nil
 }
 
-// CreateMany rows in the "variable_notes" table with a single INSERT
+// CreateMany rows in the `variable_notes` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t VariableNotesTable) CreateMany(ctx context.Context, db DB, inputs ...*VariableNotesInput) ([]*VariableNote, error) {
 	if len(inputs) == 0 {
 		return []*VariableNote{}, nil
@@ -75,12 +82,14 @@ func (t VariableNotesTable) CreateMany(ctx context.Context, db DB, inputs ...*Va
 	return results, nil
 }
 
-// Find the first row in the "variable_notes" table that matches the conditions
+// Find the first row in the `variable_notes` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t VariableNotesTable) Find(ctx context.Context, db DB, conds ...VariableNotesCondition) (*VariableNote, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "variable_notes" table that match the conditions
+// FindMany rows in the `variable_notes` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t VariableNotesTable) FindMany(ctx context.Context, db DB, conds ...VariableNotesCondition) ([]*VariableNote, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -94,7 +103,9 @@ func (t VariableNotesTable) FindMany(ctx context.Context, db DB, conds ...Variab
 	return rows, nil
 }
 
-// UpdateMany rows in the "variable_notes" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `variable_notes` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t VariableNotesTable) UpdateMany(ctx context.Context, db DB, input *VariableNotesInput, conds ...VariableNotesCondition) ([]*VariableNote, error) {
 	sql, params, err := update(`"variable_notes"`, t.columns(), input.row())
 	if err != nil {
@@ -116,7 +127,9 @@ func (t VariableNotesTable) UpdateMany(ctx context.Context, db DB, input *Variab
 	return rows, nil
 }
 
-// DeleteMany rows in the "variable_notes" table that match the conditions
+// DeleteMany rows in the `variable_notes` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t VariableNotesTable) DeleteMany(ctx context.Context, db DB, conds ...VariableNotesCondition) ([]*VariableNote, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -134,22 +147,28 @@ func (t VariableNotesTable) DeleteMany(ctx context.Context, db DB, conds ...Vari
 	return rows, nil
 }
 
-// FindByID finds the row in the "variable_notes" table by "id"
-func (t VariableNotesTable) FindByID(ctx context.Context, db DB, id int) (*VariableNote, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `variable_notes` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t VariableNotesTable) FindByID(ctx context.Context, db DB, id int, conds ...VariableNotesCondition) (*VariableNote, error) {
+	return t.one(t.FindMany(ctx, db, append([]VariableNotesCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "variable_notes" table by "id"
+// UpdateByID sets the input's columns in the row of the `variable_notes` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t VariableNotesTable) UpdateByID(ctx context.Context, db DB, id int, input *VariableNotesInput) (*VariableNote, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "variable_notes" table by "id"
+// DeleteByID deletes the row in the `variable_notes` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t VariableNotesTable) DeleteByID(ctx context.Context, db DB, id int) (*VariableNote, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "variable_notes" table in the order of the row's fields
+// columns of the `variable_notes` table in the order of the row's fields
 func (VariableNotesTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -170,7 +189,7 @@ func (VariableNotesTable) one(rows []*VariableNote, err error) (*VariableNote, e
 	return rows[0], nil
 }
 
-// upsert creates a row in the "variable_notes" table or updates the row that conflicts
+// upsert creates a row in the `variable_notes` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t VariableNotesTable) upsert(ctx context.Context, db DB, key []int, create, update *VariableNotesInput) (*VariableNote, error) {
 	sql, params, err := upsert(`"variable_notes"`, t.columns(), create.row(), key, update.row())
@@ -184,32 +203,33 @@ func (t VariableNotesTable) upsert(ctx context.Context, db DB, key []int, create
 	return rows[0], nil
 }
 
-// VariableNotesInput sets the columns of a row in the "variable_notes" table.
-// Unset columns are left to the database.
+// VariableNotesInput sets the columns of a row in the `variable_notes` table. Start one
+// with [VariableNotesTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type VariableNotesInput struct {
 	values [4]any
 	set    [4]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *VariableNotesInput) ID(value int) *VariableNotesInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// VariableName sets the "variable_name" column
+// VariableName sets the `variable_name` column
 func (in *VariableNotesInput) VariableName(value string) *VariableNotesInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// VariableKey sets the "variable_key" column
+// VariableKey sets the `variable_key` column
 func (in *VariableNotesInput) VariableKey(value string) *VariableNotesInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// Note sets the "note" column
+// Note sets the `note` column
 func (in *VariableNotesInput) Note(value string) *VariableNotesInput {
 	in.values[3], in.set[3] = value, true
 	return in
@@ -223,10 +243,12 @@ func (in *VariableNotesInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// VariableNotesCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "variable_notes" table
+// VariableNotesCondition is a condition for the `variable_notes` table, made by
+// [VariableNotesTable.Where], [VariableNotesTable.Order], [VariableNotesTable.Limit] and [VariableNotesTable.Offset]. Another table's conditions don't compile.
 type VariableNotesCondition = condition[VariableNotesTable]
 
-// VariableNotesWhere filters rows in the "variable_notes" table. Filters are combined with AND.
+// VariableNotesWhere filters rows in the `variable_notes` table. Start one with
+// [VariableNotesTable.Where] and chain its filters, which are combined with AND.
 type VariableNotesWhere struct {
 	formats []string
 	params  []any
@@ -236,357 +258,358 @@ func (w *VariableNotesWhere) clause(VariableNotesTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *VariableNotesWhere) ID(value int) *VariableNotesWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *VariableNotesWhere) IDNot(value int) *VariableNotesWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *VariableNotesWhere) IDLt(value int) *VariableNotesWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *VariableNotesWhere) IDLte(value int) *VariableNotesWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *VariableNotesWhere) IDGt(value int) *VariableNotesWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *VariableNotesWhere) IDGte(value int) *VariableNotesWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *VariableNotesWhere) IDIn(values ...int) *VariableNotesWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *VariableNotesWhere) IDNotIn(values ...int) *VariableNotesWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// VariableName filters rows where "variable_name" equals value
+// VariableName filters rows where `variable_name` equals value
 func (w *VariableNotesWhere) VariableName(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameNot filters rows where "variable_name" doesn't equal value
+// VariableNameNot filters rows where `variable_name` doesn't equal value
 func (w *VariableNotesWhere) VariableNameNot(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameContains filters rows where "variable_name" contains value
+// VariableNameContains filters rows where `variable_name` contains value
 func (w *VariableNotesWhere) VariableNameContains(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameNotContains filters rows where "variable_name" doesn't contain value
+// VariableNameNotContains filters rows where `variable_name` doesn't contain value
 func (w *VariableNotesWhere) VariableNameNotContains(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameStartsWith filters rows where "variable_name" starts with value
+// VariableNameStartsWith filters rows where `variable_name` starts with value
 func (w *VariableNotesWhere) VariableNameStartsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameNotStartsWith filters rows where "variable_name" doesn't start with value
+// VariableNameNotStartsWith filters rows where `variable_name` doesn't start with value
 func (w *VariableNotesWhere) VariableNameNotStartsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameEndsWith filters rows where "variable_name" ends with value
+// VariableNameEndsWith filters rows where `variable_name` ends with value
 func (w *VariableNotesWhere) VariableNameEndsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameNotEndsWith filters rows where "variable_name" doesn't end with value
+// VariableNameNotEndsWith filters rows where `variable_name` doesn't end with value
 func (w *VariableNotesWhere) VariableNameNotEndsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameLt filters rows where "variable_name" is less than value
+// VariableNameLt filters rows where `variable_name` is less than value
 func (w *VariableNotesWhere) VariableNameLt(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameLte filters rows where "variable_name" is less than or equal to value
+// VariableNameLte filters rows where `variable_name` is less than or equal to value
 func (w *VariableNotesWhere) VariableNameLte(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameGt filters rows where "variable_name" is greater than value
+// VariableNameGt filters rows where `variable_name` is greater than value
 func (w *VariableNotesWhere) VariableNameGt(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameGte filters rows where "variable_name" is greater than or equal to value
+// VariableNameGte filters rows where `variable_name` is greater than or equal to value
 func (w *VariableNotesWhere) VariableNameGte(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableNameIn filters rows where "variable_name" is in values
+// VariableNameIn filters rows where `variable_name` is in values
 func (w *VariableNotesWhere) VariableNameIn(values ...string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// VariableNameNotIn filters rows where "variable_name" is not in values
+// VariableNameNotIn filters rows where `variable_name` is not in values
 func (w *VariableNotesWhere) VariableNameNotIn(values ...string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_name" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// VariableKey filters rows where "variable_key" equals value
+// VariableKey filters rows where `variable_key` equals value
 func (w *VariableNotesWhere) VariableKey(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyNot filters rows where "variable_key" doesn't equal value
+// VariableKeyNot filters rows where `variable_key` doesn't equal value
 func (w *VariableNotesWhere) VariableKeyNot(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyContains filters rows where "variable_key" contains value
+// VariableKeyContains filters rows where `variable_key` contains value
 func (w *VariableNotesWhere) VariableKeyContains(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyNotContains filters rows where "variable_key" doesn't contain value
+// VariableKeyNotContains filters rows where `variable_key` doesn't contain value
 func (w *VariableNotesWhere) VariableKeyNotContains(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyStartsWith filters rows where "variable_key" starts with value
+// VariableKeyStartsWith filters rows where `variable_key` starts with value
 func (w *VariableNotesWhere) VariableKeyStartsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyNotStartsWith filters rows where "variable_key" doesn't start with value
+// VariableKeyNotStartsWith filters rows where `variable_key` doesn't start with value
 func (w *VariableNotesWhere) VariableKeyNotStartsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyEndsWith filters rows where "variable_key" ends with value
+// VariableKeyEndsWith filters rows where `variable_key` ends with value
 func (w *VariableNotesWhere) VariableKeyEndsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyNotEndsWith filters rows where "variable_key" doesn't end with value
+// VariableKeyNotEndsWith filters rows where `variable_key` doesn't end with value
 func (w *VariableNotesWhere) VariableKeyNotEndsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyLt filters rows where "variable_key" is less than value
+// VariableKeyLt filters rows where `variable_key` is less than value
 func (w *VariableNotesWhere) VariableKeyLt(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyLte filters rows where "variable_key" is less than or equal to value
+// VariableKeyLte filters rows where `variable_key` is less than or equal to value
 func (w *VariableNotesWhere) VariableKeyLte(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyGt filters rows where "variable_key" is greater than value
+// VariableKeyGt filters rows where `variable_key` is greater than value
 func (w *VariableNotesWhere) VariableKeyGt(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyGte filters rows where "variable_key" is greater than or equal to value
+// VariableKeyGte filters rows where `variable_key` is greater than or equal to value
 func (w *VariableNotesWhere) VariableKeyGte(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// VariableKeyIn filters rows where "variable_key" is in values
+// VariableKeyIn filters rows where `variable_key` is in values
 func (w *VariableNotesWhere) VariableKeyIn(values ...string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// VariableKeyNotIn filters rows where "variable_key" is not in values
+// VariableKeyNotIn filters rows where `variable_key` is not in values
 func (w *VariableNotesWhere) VariableKeyNotIn(values ...string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"variable_key" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// Note filters rows where "note" equals value
+// Note filters rows where `note` equals value
 func (w *VariableNotesWhere) Note(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteNot filters rows where "note" doesn't equal value
+// NoteNot filters rows where `note` doesn't equal value
 func (w *VariableNotesWhere) NoteNot(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteContains filters rows where "note" contains value
+// NoteContains filters rows where `note` contains value
 func (w *VariableNotesWhere) NoteContains(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteNotContains filters rows where "note" doesn't contain value
+// NoteNotContains filters rows where `note` doesn't contain value
 func (w *VariableNotesWhere) NoteNotContains(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteStartsWith filters rows where "note" starts with value
+// NoteStartsWith filters rows where `note` starts with value
 func (w *VariableNotesWhere) NoteStartsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteNotStartsWith filters rows where "note" doesn't start with value
+// NoteNotStartsWith filters rows where `note` doesn't start with value
 func (w *VariableNotesWhere) NoteNotStartsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteEndsWith filters rows where "note" ends with value
+// NoteEndsWith filters rows where `note` ends with value
 func (w *VariableNotesWhere) NoteEndsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteNotEndsWith filters rows where "note" doesn't end with value
+// NoteNotEndsWith filters rows where `note` doesn't end with value
 func (w *VariableNotesWhere) NoteNotEndsWith(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteLt filters rows where "note" is less than value
+// NoteLt filters rows where `note` is less than value
 func (w *VariableNotesWhere) NoteLt(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteLte filters rows where "note" is less than or equal to value
+// NoteLte filters rows where `note` is less than or equal to value
 func (w *VariableNotesWhere) NoteLte(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteGt filters rows where "note" is greater than value
+// NoteGt filters rows where `note` is greater than value
 func (w *VariableNotesWhere) NoteGt(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteGte filters rows where "note" is greater than or equal to value
+// NoteGte filters rows where `note` is greater than or equal to value
 func (w *VariableNotesWhere) NoteGte(value string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NoteIn filters rows where "note" is in values
+// NoteIn filters rows where `note` is in values
 func (w *VariableNotesWhere) NoteIn(values ...string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// NoteNotIn filters rows where "note" is not in values
+// NoteNotIn filters rows where `note` is not in values
 func (w *VariableNotesWhere) NoteNotIn(values ...string) *VariableNotesWhere {
 	w.formats = append(w.formats, `"note" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// VariableNotesOrder sorts rows in the "variable_notes" table
+// VariableNotesOrder sorts rows in the `variable_notes` table. Start one with
+// [VariableNotesTable.Order] and chain its sorts.
 type VariableNotesOrder struct {
 	formats []string
 }
@@ -595,49 +618,49 @@ func (o *VariableNotesOrder) clause(VariableNotesTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *VariableNotesOrder) IDAsc() *VariableNotesOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *VariableNotesOrder) IDDesc() *VariableNotesOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// VariableNameAsc sorts rows by "variable_name" ASC
+// VariableNameAsc sorts rows by `variable_name` ASC
 func (o *VariableNotesOrder) VariableNameAsc() *VariableNotesOrder {
 	o.formats = append(o.formats, `"variable_name" ASC`)
 	return o
 }
 
-// VariableNameDesc sorts rows by "variable_name" DESC
+// VariableNameDesc sorts rows by `variable_name` DESC
 func (o *VariableNotesOrder) VariableNameDesc() *VariableNotesOrder {
 	o.formats = append(o.formats, `"variable_name" DESC`)
 	return o
 }
 
-// VariableKeyAsc sorts rows by "variable_key" ASC
+// VariableKeyAsc sorts rows by `variable_key` ASC
 func (o *VariableNotesOrder) VariableKeyAsc() *VariableNotesOrder {
 	o.formats = append(o.formats, `"variable_key" ASC`)
 	return o
 }
 
-// VariableKeyDesc sorts rows by "variable_key" DESC
+// VariableKeyDesc sorts rows by `variable_key` DESC
 func (o *VariableNotesOrder) VariableKeyDesc() *VariableNotesOrder {
 	o.formats = append(o.formats, `"variable_key" DESC`)
 	return o
 }
 
-// NoteAsc sorts rows by "note" ASC
+// NoteAsc sorts rows by `note` ASC
 func (o *VariableNotesOrder) NoteAsc() *VariableNotesOrder {
 	o.formats = append(o.formats, `"note" ASC`)
 	return o
 }
 
-// NoteDesc sorts rows by "note" DESC
+// NoteDesc sorts rows by `note` DESC
 func (o *VariableNotesOrder) NoteDesc() *VariableNotesOrder {
 	o.formats = append(o.formats, `"note" DESC`)
 	return o

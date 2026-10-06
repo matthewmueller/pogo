@@ -9,44 +9,50 @@ import (
 	"strings"
 )
 
-// Blog is a row in the "blogs" table
+// Blog is a row in the `blogs` table, which [Blogs] queries.
 type Blog struct {
 	Name string `json:"name,omitzero"`
 }
 
-// Blogs is the "blogs" table
+// Blogs queries the `blogs` table, whose rows are [Blog]
 var Blogs = BlogsTable{}
 
-// BlogsTable has the methods for querying the "blogs" table.
-// Embed it to add these methods to your own types.
+// BlogsTable has the methods for querying the `blogs` table. Use it
+// through [Blogs], or embed it to add these methods to your own types.
 type BlogsTable struct{}
 
-// New input for creating a row in the "blogs" table
+// New starts an input that sets columns for [BlogsTable.Create],
+// [BlogsTable.UpdateMany] and the other methods that write rows
 func (BlogsTable) New() *BlogsInput {
 	return &BlogsInput{}
 }
 
-// Where filters rows in the "blogs" table
+// Where starts a filter for [BlogsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (BlogsTable) Where() *BlogsWhere {
 	return &BlogsWhere{}
 }
 
-// Order sorts rows in the "blogs" table
+// Order starts a sort for [BlogsTable.Find] and [BlogsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (BlogsTable) Order() *BlogsOrder {
 	return &BlogsOrder{}
 }
 
-// Limit the number of rows from the "blogs" table
+// Limit the number of rows that [BlogsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (BlogsTable) Limit(n int) BlogsCondition {
 	return limit[BlogsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "blogs" table
+// Offset skips the first n rows that [BlogsTable.Find] and [BlogsTable.FindMany]
+// find. Use it with [BlogsTable.Order], so the rows are in a stable order.
 func (BlogsTable) Offset(n int) BlogsCondition {
 	return limit[BlogsTable]{"OFFSET", n}
 }
 
-// Create a row in the "blogs" table
+// Create a row in the `blogs` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t BlogsTable) Create(ctx context.Context, db DB, input *BlogsInput) (*Blog, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -55,7 +61,8 @@ func (t BlogsTable) Create(ctx context.Context, db DB, input *BlogsInput) (*Blog
 	return rows[0], nil
 }
 
-// CreateMany rows in the "blogs" table with a single INSERT
+// CreateMany rows in the `blogs` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t BlogsTable) CreateMany(ctx context.Context, db DB, inputs ...*BlogsInput) ([]*Blog, error) {
 	if len(inputs) == 0 {
 		return []*Blog{}, nil
@@ -72,12 +79,14 @@ func (t BlogsTable) CreateMany(ctx context.Context, db DB, inputs ...*BlogsInput
 	return results, nil
 }
 
-// Find the first row in the "blogs" table that matches the conditions
+// Find the first row in the `blogs` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t BlogsTable) Find(ctx context.Context, db DB, conds ...BlogsCondition) (*Blog, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "blogs" table that match the conditions
+// FindMany rows in the `blogs` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t BlogsTable) FindMany(ctx context.Context, db DB, conds ...BlogsCondition) ([]*Blog, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -91,7 +100,9 @@ func (t BlogsTable) FindMany(ctx context.Context, db DB, conds ...BlogsCondition
 	return rows, nil
 }
 
-// UpdateMany rows in the "blogs" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `blogs` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t BlogsTable) UpdateMany(ctx context.Context, db DB, input *BlogsInput, conds ...BlogsCondition) ([]*Blog, error) {
 	sql, params, err := update(`"blogs"`, t.columns(), input.row())
 	if err != nil {
@@ -113,7 +124,9 @@ func (t BlogsTable) UpdateMany(ctx context.Context, db DB, input *BlogsInput, co
 	return rows, nil
 }
 
-// DeleteMany rows in the "blogs" table that match the conditions
+// DeleteMany rows in the `blogs` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t BlogsTable) DeleteMany(ctx context.Context, db DB, conds ...BlogsCondition) ([]*Blog, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -131,7 +144,7 @@ func (t BlogsTable) DeleteMany(ctx context.Context, db DB, conds ...BlogsConditi
 	return rows, nil
 }
 
-// columns of the "blogs" table in the order of the row's fields
+// columns of the `blogs` table in the order of the row's fields
 func (BlogsTable) columns() []column {
 	return []column{
 		{`"name"`, ``},
@@ -149,7 +162,7 @@ func (BlogsTable) one(rows []*Blog, err error) (*Blog, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "blogs" table or updates the row that conflicts
+// upsert creates a row in the `blogs` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t BlogsTable) upsert(ctx context.Context, db DB, key []int, create, update *BlogsInput) (*Blog, error) {
 	sql, params, err := upsert(`"blogs"`, t.columns(), create.row(), key, update.row())
@@ -163,14 +176,15 @@ func (t BlogsTable) upsert(ctx context.Context, db DB, key []int, create, update
 	return rows[0], nil
 }
 
-// BlogsInput sets the columns of a row in the "blogs" table.
-// Unset columns are left to the database.
+// BlogsInput sets the columns of a row in the `blogs` table. Start one
+// with [BlogsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type BlogsInput struct {
 	values [1]any
 	set    [1]bool
 }
 
-// Name sets the "name" column
+// Name sets the `name` column
 func (in *BlogsInput) Name(value string) *BlogsInput {
 	in.values[0], in.set[0] = value, true
 	return in
@@ -184,10 +198,12 @@ func (in *BlogsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// BlogsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "blogs" table
+// BlogsCondition is a condition for the `blogs` table, made by
+// [BlogsTable.Where], [BlogsTable.Order], [BlogsTable.Limit] and [BlogsTable.Offset]. Another table's conditions don't compile.
 type BlogsCondition = condition[BlogsTable]
 
-// BlogsWhere filters rows in the "blogs" table. Filters are combined with AND.
+// BlogsWhere filters rows in the `blogs` table. Start one with
+// [BlogsTable.Where] and chain its filters, which are combined with AND.
 type BlogsWhere struct {
 	formats []string
 	params  []any
@@ -197,105 +213,106 @@ func (w *BlogsWhere) clause(BlogsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// Name filters rows where "name" equals value
+// Name filters rows where `name` equals value
 func (w *BlogsWhere) Name(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNot filters rows where "name" doesn't equal value
+// NameNot filters rows where `name` doesn't equal value
 func (w *BlogsWhere) NameNot(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameContains filters rows where "name" contains value
+// NameContains filters rows where `name` contains value
 func (w *BlogsWhere) NameContains(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotContains filters rows where "name" doesn't contain value
+// NameNotContains filters rows where `name` doesn't contain value
 func (w *BlogsWhere) NameNotContains(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameStartsWith filters rows where "name" starts with value
+// NameStartsWith filters rows where `name` starts with value
 func (w *BlogsWhere) NameStartsWith(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotStartsWith filters rows where "name" doesn't start with value
+// NameNotStartsWith filters rows where `name` doesn't start with value
 func (w *BlogsWhere) NameNotStartsWith(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameEndsWith filters rows where "name" ends with value
+// NameEndsWith filters rows where `name` ends with value
 func (w *BlogsWhere) NameEndsWith(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotEndsWith filters rows where "name" doesn't end with value
+// NameNotEndsWith filters rows where `name` doesn't end with value
 func (w *BlogsWhere) NameNotEndsWith(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameLt filters rows where "name" is less than value
+// NameLt filters rows where `name` is less than value
 func (w *BlogsWhere) NameLt(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameLte filters rows where "name" is less than or equal to value
+// NameLte filters rows where `name` is less than or equal to value
 func (w *BlogsWhere) NameLte(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameGt filters rows where "name" is greater than value
+// NameGt filters rows where `name` is greater than value
 func (w *BlogsWhere) NameGt(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameGte filters rows where "name" is greater than or equal to value
+// NameGte filters rows where `name` is greater than or equal to value
 func (w *BlogsWhere) NameGte(value string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameIn filters rows where "name" is in values
+// NameIn filters rows where `name` is in values
 func (w *BlogsWhere) NameIn(values ...string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// NameNotIn filters rows where "name" is not in values
+// NameNotIn filters rows where `name` is not in values
 func (w *BlogsWhere) NameNotIn(values ...string) *BlogsWhere {
 	w.formats = append(w.formats, `"name" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// BlogsOrder sorts rows in the "blogs" table
+// BlogsOrder sorts rows in the `blogs` table. Start one with
+// [BlogsTable.Order] and chain its sorts.
 type BlogsOrder struct {
 	formats []string
 }
@@ -304,13 +321,13 @@ func (o *BlogsOrder) clause(BlogsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// NameAsc sorts rows by "name" ASC
+// NameAsc sorts rows by `name` ASC
 func (o *BlogsOrder) NameAsc() *BlogsOrder {
 	o.formats = append(o.formats, `"name" ASC`)
 	return o
 }
 
-// NameDesc sorts rows by "name" DESC
+// NameDesc sorts rows by `name` DESC
 func (o *BlogsOrder) NameDesc() *BlogsOrder {
 	o.formats = append(o.formats, `"name" DESC`)
 	return o

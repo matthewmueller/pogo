@@ -9,47 +9,63 @@ import (
 	"strings"
 )
 
-// Question is a row in the "questions" table
+// Question is a row in the `questions` table, which [Questions] queries.
 type Question struct {
 	ID        int    `json:"id,omitzero"`
 	StandupID int    `json:"standup_id,omitzero"`
 	Order     int    `json:"order,omitzero"`
 	Question  string `json:"question,omitzero"`
+	// Standup is the `standups` row that `questions.standup_id` points to.
+	// It's nil unless included with [QuestionsInclude.Standup].
+	Standup *Standup `json:"standup,omitzero" db:"-"`
 }
 
-// Questions is the "questions" table
+// Questions queries the `questions` table, whose rows are [Question]
 var Questions = QuestionsTable{}
 
-// QuestionsTable has the methods for querying the "questions" table.
-// Embed it to add these methods to your own types.
+// QuestionsTable has the methods for querying the `questions` table. Use it
+// through [Questions], or embed it to add these methods to your own types.
 type QuestionsTable struct{}
 
-// New input for creating a row in the "questions" table
+// New starts an input that sets columns for [QuestionsTable.Create],
+// [QuestionsTable.UpdateMany] and the other methods that write rows
 func (QuestionsTable) New() *QuestionsInput {
 	return &QuestionsInput{}
 }
 
-// Where filters rows in the "questions" table
+// Where starts a filter for [QuestionsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (QuestionsTable) Where() *QuestionsWhere {
 	return &QuestionsWhere{}
 }
 
-// Order sorts rows in the "questions" table
+// Order starts a sort for [QuestionsTable.Find] and [QuestionsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (QuestionsTable) Order() *QuestionsOrder {
 	return &QuestionsOrder{}
 }
 
-// Limit the number of rows from the "questions" table
+// Limit the number of rows that [QuestionsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (QuestionsTable) Limit(n int) QuestionsCondition {
 	return limit[QuestionsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "questions" table
+// Offset skips the first n rows that [QuestionsTable.Find] and [QuestionsTable.FindMany]
+// find. Use it with [QuestionsTable.Order], so the rows are in a stable order.
 func (QuestionsTable) Offset(n int) QuestionsCondition {
 	return limit[QuestionsTable]{"OFFSET", n}
 }
 
-// Create a row in the "questions" table
+// Include starts an include for [QuestionsTable.FindMany] and the methods that find
+// rows, which loads rows from related tables into the fields of each
+// [Question] (e.g. [Question.Standup]). Fields that weren't included are nil.
+func (QuestionsTable) Include() *QuestionsInclude {
+	return &QuestionsInclude{}
+}
+
+// Create a row in the `questions` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t QuestionsTable) Create(ctx context.Context, db DB, input *QuestionsInput) (*Question, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -58,7 +74,8 @@ func (t QuestionsTable) Create(ctx context.Context, db DB, input *QuestionsInput
 	return rows[0], nil
 }
 
-// CreateMany rows in the "questions" table with a single INSERT
+// CreateMany rows in the `questions` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t QuestionsTable) CreateMany(ctx context.Context, db DB, inputs ...*QuestionsInput) ([]*Question, error) {
 	if len(inputs) == 0 {
 		return []*Question{}, nil
@@ -75,26 +92,36 @@ func (t QuestionsTable) CreateMany(ctx context.Context, db DB, inputs ...*Questi
 	return results, nil
 }
 
-// Find the first row in the "questions" table that matches the conditions
+// Find the first row in the `questions` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t QuestionsTable) Find(ctx context.Context, db DB, conds ...QuestionsCondition) (*Question, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "questions" table that match the conditions
+// FindMany rows in the `questions` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t QuestionsTable) FindMany(ctx context.Context, db DB, conds ...QuestionsCondition) ([]*Question, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find question: %w", err)
 	}
 	sql := `SELECT "id", "standup_id", "order", "question" FROM "questions"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Question](ctx, db, sql, clauses.params...)
+	var preloads []func(context.Context, DB, []*Question) error
+	for _, cond := range conds {
+		if include, ok := cond.(*QuestionsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	rows, err := preload(ctx, db, sql, clauses.params, preloads)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find question: %w", err)
 	}
 	return rows, nil
 }
 
-// UpdateMany rows in the "questions" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `questions` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t QuestionsTable) UpdateMany(ctx context.Context, db DB, input *QuestionsInput, conds ...QuestionsCondition) ([]*Question, error) {
 	sql, params, err := update(`"questions"`, t.columns(), input.row())
 	if err != nil {
@@ -116,7 +143,9 @@ func (t QuestionsTable) UpdateMany(ctx context.Context, db DB, input *QuestionsI
 	return rows, nil
 }
 
-// DeleteMany rows in the "questions" table that match the conditions
+// DeleteMany rows in the `questions` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t QuestionsTable) DeleteMany(ctx context.Context, db DB, conds ...QuestionsCondition) ([]*Question, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -134,38 +163,50 @@ func (t QuestionsTable) DeleteMany(ctx context.Context, db DB, conds ...Question
 	return rows, nil
 }
 
-// FindByID finds the row in the "questions" table by "id"
-func (t QuestionsTable) FindByID(ctx context.Context, db DB, id int) (*Question, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `questions` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t QuestionsTable) FindByID(ctx context.Context, db DB, id int, conds ...QuestionsCondition) (*Question, error) {
+	return t.one(t.FindMany(ctx, db, append([]QuestionsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "questions" table by "id"
+// UpdateByID sets the input's columns in the row of the `questions` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t QuestionsTable) UpdateByID(ctx context.Context, db DB, id int, input *QuestionsInput) (*Question, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "questions" table by "id"
+// DeleteByID deletes the row in the `questions` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t QuestionsTable) DeleteByID(ctx context.Context, db DB, id int) (*Question, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// FindByStandupIDAndOrder finds the row in the "questions" table by "standup_id", "order"
-func (t QuestionsTable) FindByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int) (*Question, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().StandupID(standupID).Order(order)))
+// FindByStandupIDAndOrder finds the row in the `questions` table by `standup_id` and `order`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t QuestionsTable) FindByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int, conds ...QuestionsCondition) (*Question, error) {
+	return t.one(t.FindMany(ctx, db, append([]QuestionsCondition{t.Where().StandupID(standupID).Order(order)}, conds...)...))
 }
 
-// UpdateByStandupIDAndOrder updates the row in the "questions" table by "standup_id", "order"
+// UpdateByStandupIDAndOrder sets the input's columns in the row of the `questions` table
+// with `standup_id` and `order` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t QuestionsTable) UpdateByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int, input *QuestionsInput) (*Question, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().StandupID(standupID).Order(order)))
 }
 
-// DeleteByStandupIDAndOrder deletes the row in the "questions" table by "standup_id", "order"
+// DeleteByStandupIDAndOrder deletes the row in the `questions` table with `standup_id` and `order`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t QuestionsTable) DeleteByStandupIDAndOrder(ctx context.Context, db DB, standupID int, order int) (*Question, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().StandupID(standupID).Order(order)))
 }
 
-// UpsertByStandupIDAndOrder creates a row in the "questions" table or, if a row with the input's
-// "standup_id", "order" exists, updates it with the created columns. The input must set "standup_id", "order".
+// UpsertByStandupIDAndOrder creates a row in the `questions` table or, if a row with the input's
+// `standup_id` and `order` exists, updates it with the created columns. The input must set `standup_id` and `order`.
 func (t QuestionsTable) UpsertByStandupIDAndOrder(ctx context.Context, db DB, input *QuestionsInput) (*Question, error) {
 	return t.upsert(ctx, db, []int{1, 2}, input, nil)
 }
@@ -185,21 +226,21 @@ func (t QuestionsTable) UpsertManyByStandupIDAndOrder(ctx context.Context, db DB
 	return upserted, nil
 }
 
-// UpsertWithByStandupIDAndOrder creates a row in the "questions" table or, if a row with
-// create's "standup_id", "order" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "standup_id", "order".
+// UpsertWithByStandupIDAndOrder creates a row in the `questions` table or, if a row with
+// create's `standup_id` and `order` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `standup_id` and `order`.
 func (t QuestionsTable) UpsertWithByStandupIDAndOrder(ctx context.Context, db DB, create, update *QuestionsInput) (*Question, error) {
 	return t.upsert(ctx, db, []int{1, 2}, create, update)
 }
 
-// FindOrCreateByStandupIDAndOrder returns the row in the "questions" table with create's
-// "standup_id", "order" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "standup_id", "order".
+// FindOrCreateByStandupIDAndOrder returns the row in the `questions` table with create's
+// `standup_id` and `order` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `standup_id` and `order`.
 func (t QuestionsTable) FindOrCreateByStandupIDAndOrder(ctx context.Context, db DB, create *QuestionsInput) (*Question, error) {
 	return t.upsert(ctx, db, []int{1, 2}, create, t.New())
 }
 
-// columns of the "questions" table in the order of the row's fields
+// columns of the `questions` table in the order of the row's fields
 func (QuestionsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -220,7 +261,7 @@ func (QuestionsTable) one(rows []*Question, err error) (*Question, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "questions" table or updates the row that conflicts
+// upsert creates a row in the `questions` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t QuestionsTable) upsert(ctx context.Context, db DB, key []int, create, update *QuestionsInput) (*Question, error) {
 	sql, params, err := upsert(`"questions"`, t.columns(), create.row(), key, update.row())
@@ -234,32 +275,33 @@ func (t QuestionsTable) upsert(ctx context.Context, db DB, key []int, create, up
 	return rows[0], nil
 }
 
-// QuestionsInput sets the columns of a row in the "questions" table.
-// Unset columns are left to the database.
+// QuestionsInput sets the columns of a row in the `questions` table. Start one
+// with [QuestionsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type QuestionsInput struct {
 	values [4]any
 	set    [4]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *QuestionsInput) ID(value int) *QuestionsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// StandupID sets the "standup_id" column
+// StandupID sets the `standup_id` column
 func (in *QuestionsInput) StandupID(value int) *QuestionsInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// Order sets the "order" column
+// Order sets the `order` column
 func (in *QuestionsInput) Order(value int) *QuestionsInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// Question sets the "question" column
+// Question sets the `question` column
 func (in *QuestionsInput) Question(value string) *QuestionsInput {
 	in.values[3], in.set[3] = value, true
 	return in
@@ -273,10 +315,13 @@ func (in *QuestionsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// QuestionsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "questions" table
+// QuestionsCondition is a condition for the `questions` table, made by
+// [QuestionsTable.Where], [QuestionsTable.Order], [QuestionsTable.Limit], [QuestionsTable.Offset] and
+// [QuestionsTable.Include]. Another table's conditions don't compile.
 type QuestionsCondition = condition[QuestionsTable]
 
-// QuestionsWhere filters rows in the "questions" table. Filters are combined with AND.
+// QuestionsWhere filters rows in the `questions` table. Start one with
+// [QuestionsTable.Where] and chain its filters, which are combined with AND.
 type QuestionsWhere struct {
 	formats []string
 	params  []any
@@ -286,273 +331,283 @@ func (w *QuestionsWhere) clause(QuestionsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *QuestionsWhere) ID(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *QuestionsWhere) IDNot(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *QuestionsWhere) IDLt(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *QuestionsWhere) IDLte(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *QuestionsWhere) IDGt(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *QuestionsWhere) IDGte(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *QuestionsWhere) IDIn(values ...int) *QuestionsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *QuestionsWhere) IDNotIn(values ...int) *QuestionsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// StandupID filters rows where "standup_id" equals value
+// StandupID filters rows where `standup_id` equals value
 func (w *QuestionsWhere) StandupID(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"standup_id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDNot filters rows where "standup_id" doesn't equal value
+// StandupIDNot filters rows where `standup_id` doesn't equal value
 func (w *QuestionsWhere) StandupIDNot(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"standup_id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDLt filters rows where "standup_id" is less than value
+// StandupIDLt filters rows where `standup_id` is less than value
 func (w *QuestionsWhere) StandupIDLt(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"standup_id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDLte filters rows where "standup_id" is less than or equal to value
+// StandupIDLte filters rows where `standup_id` is less than or equal to value
 func (w *QuestionsWhere) StandupIDLte(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"standup_id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDGt filters rows where "standup_id" is greater than value
+// StandupIDGt filters rows where `standup_id` is greater than value
 func (w *QuestionsWhere) StandupIDGt(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"standup_id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDGte filters rows where "standup_id" is greater than or equal to value
+// StandupIDGte filters rows where `standup_id` is greater than or equal to value
 func (w *QuestionsWhere) StandupIDGte(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"standup_id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StandupIDIn filters rows where "standup_id" is in values
+// StandupIDIn filters rows where `standup_id` is in values
 func (w *QuestionsWhere) StandupIDIn(values ...int) *QuestionsWhere {
 	w.formats = append(w.formats, `"standup_id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// StandupIDNotIn filters rows where "standup_id" is not in values
+// StandupIDNotIn filters rows where `standup_id` is not in values
 func (w *QuestionsWhere) StandupIDNotIn(values ...int) *QuestionsWhere {
 	w.formats = append(w.formats, `"standup_id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// Order filters rows where "order" equals value
+// Order filters rows where `order` equals value
 func (w *QuestionsWhere) Order(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"order" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OrderNot filters rows where "order" doesn't equal value
+// OrderNot filters rows where `order` doesn't equal value
 func (w *QuestionsWhere) OrderNot(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"order" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OrderLt filters rows where "order" is less than value
+// OrderLt filters rows where `order` is less than value
 func (w *QuestionsWhere) OrderLt(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"order" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OrderLte filters rows where "order" is less than or equal to value
+// OrderLte filters rows where `order` is less than or equal to value
 func (w *QuestionsWhere) OrderLte(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"order" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OrderGt filters rows where "order" is greater than value
+// OrderGt filters rows where `order` is greater than value
 func (w *QuestionsWhere) OrderGt(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"order" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OrderGte filters rows where "order" is greater than or equal to value
+// OrderGte filters rows where `order` is greater than or equal to value
 func (w *QuestionsWhere) OrderGte(value int) *QuestionsWhere {
 	w.formats = append(w.formats, `"order" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OrderIn filters rows where "order" is in values
+// OrderIn filters rows where `order` is in values
 func (w *QuestionsWhere) OrderIn(values ...int) *QuestionsWhere {
 	w.formats = append(w.formats, `"order" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// OrderNotIn filters rows where "order" is not in values
+// OrderNotIn filters rows where `order` is not in values
 func (w *QuestionsWhere) OrderNotIn(values ...int) *QuestionsWhere {
 	w.formats = append(w.formats, `"order" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// Question filters rows where "question" equals value
+// Question filters rows where `question` equals value
 func (w *QuestionsWhere) Question(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionNot filters rows where "question" doesn't equal value
+// QuestionNot filters rows where `question` doesn't equal value
 func (w *QuestionsWhere) QuestionNot(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionContains filters rows where "question" contains value
+// QuestionContains filters rows where `question` contains value
 func (w *QuestionsWhere) QuestionContains(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionNotContains filters rows where "question" doesn't contain value
+// QuestionNotContains filters rows where `question` doesn't contain value
 func (w *QuestionsWhere) QuestionNotContains(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionStartsWith filters rows where "question" starts with value
+// QuestionStartsWith filters rows where `question` starts with value
 func (w *QuestionsWhere) QuestionStartsWith(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionNotStartsWith filters rows where "question" doesn't start with value
+// QuestionNotStartsWith filters rows where `question` doesn't start with value
 func (w *QuestionsWhere) QuestionNotStartsWith(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionEndsWith filters rows where "question" ends with value
+// QuestionEndsWith filters rows where `question` ends with value
 func (w *QuestionsWhere) QuestionEndsWith(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionNotEndsWith filters rows where "question" doesn't end with value
+// QuestionNotEndsWith filters rows where `question` doesn't end with value
 func (w *QuestionsWhere) QuestionNotEndsWith(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionLt filters rows where "question" is less than value
+// QuestionLt filters rows where `question` is less than value
 func (w *QuestionsWhere) QuestionLt(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionLte filters rows where "question" is less than or equal to value
+// QuestionLte filters rows where `question` is less than or equal to value
 func (w *QuestionsWhere) QuestionLte(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionGt filters rows where "question" is greater than value
+// QuestionGt filters rows where `question` is greater than value
 func (w *QuestionsWhere) QuestionGt(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionGte filters rows where "question" is greater than or equal to value
+// QuestionGte filters rows where `question` is greater than or equal to value
 func (w *QuestionsWhere) QuestionGte(value string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// QuestionIn filters rows where "question" is in values
+// QuestionIn filters rows where `question` is in values
 func (w *QuestionsWhere) QuestionIn(values ...string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// QuestionNotIn filters rows where "question" is not in values
+// QuestionNotIn filters rows where `question` is not in values
 func (w *QuestionsWhere) QuestionNotIn(values ...string) *QuestionsWhere {
 	w.formats = append(w.formats, `"question" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// QuestionsOrder sorts rows in the "questions" table
+// Standup keeps the `questions` rows whose `questions.standup_id` points to a `standups` row that matches the filter.
+// It doesn't load the related rows, [QuestionsInclude.Standup] does.
+func (w *QuestionsWhere) Standup(where *StandupsWhere) *QuestionsWhere {
+	filter := where.clause(Standups)
+	w.formats = append(w.formats, `"standup_id" IN (`+subquery(`SELECT "id" FROM "standups"`, filter)+`)`)
+	w.params = append(w.params, filter.params...)
+	return w
+}
+
+// QuestionsOrder sorts rows in the `questions` table. Start one with
+// [QuestionsTable.Order] and chain its sorts.
 type QuestionsOrder struct {
 	formats []string
 }
@@ -561,50 +616,83 @@ func (o *QuestionsOrder) clause(QuestionsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *QuestionsOrder) IDAsc() *QuestionsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *QuestionsOrder) IDDesc() *QuestionsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// StandupIDAsc sorts rows by "standup_id" ASC
+// StandupIDAsc sorts rows by `standup_id` ASC
 func (o *QuestionsOrder) StandupIDAsc() *QuestionsOrder {
 	o.formats = append(o.formats, `"standup_id" ASC`)
 	return o
 }
 
-// StandupIDDesc sorts rows by "standup_id" DESC
+// StandupIDDesc sorts rows by `standup_id` DESC
 func (o *QuestionsOrder) StandupIDDesc() *QuestionsOrder {
 	o.formats = append(o.formats, `"standup_id" DESC`)
 	return o
 }
 
-// OrderAsc sorts rows by "order" ASC
+// OrderAsc sorts rows by `order` ASC
 func (o *QuestionsOrder) OrderAsc() *QuestionsOrder {
 	o.formats = append(o.formats, `"order" ASC`)
 	return o
 }
 
-// OrderDesc sorts rows by "order" DESC
+// OrderDesc sorts rows by `order` DESC
 func (o *QuestionsOrder) OrderDesc() *QuestionsOrder {
 	o.formats = append(o.formats, `"order" DESC`)
 	return o
 }
 
-// QuestionAsc sorts rows by "question" ASC
+// QuestionAsc sorts rows by `question` ASC
 func (o *QuestionsOrder) QuestionAsc() *QuestionsOrder {
 	o.formats = append(o.formats, `"question" ASC`)
 	return o
 }
 
-// QuestionDesc sorts rows by "question" DESC
+// QuestionDesc sorts rows by `question` DESC
 func (o *QuestionsOrder) QuestionDesc() *QuestionsOrder {
 	o.formats = append(o.formats, `"question" DESC`)
 	return o
+}
+
+// QuestionsInclude picks the rows from related tables to include with the rows found
+// in the `questions` table. Start one with [QuestionsTable.Include] and chain
+// its includes. Each one runs a query after the rows are found, no matter how
+// many there are. The queries read the same snapshot of the database in a
+// read-only transaction, unless db is already a transaction.
+type QuestionsInclude struct {
+	preloads []func(ctx context.Context, db DB, parents []*Question) error
+}
+
+func (i *QuestionsInclude) clause(QuestionsTable) *clause {
+	return &clause{kind: "INCLUDE"}
+}
+
+// Standup includes the `standups` row that `questions.standup_id` points to in
+// [Question.Standup]. The conditions apply to the included rows, so they can
+// filter and sort them: Standup(Standups.Where()..., Standups.Order()...).
+// To filter the `questions` rows by them instead, use [QuestionsWhere.Standup].
+func (i *QuestionsInclude) Standup(conds ...StandupsCondition) *QuestionsInclude {
+	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Question) error {
+		parentKeys := keys(parents, func(parent *Question) *int { return &parent.StandupID })
+		children, err := Standups.FindMany(ctx, db, append([]StandupsCondition{Standups.Where().IDIn(parentKeys...)}, conds...)...)
+		if err != nil {
+			return fmt.Errorf("unable to include Question.Standup: %w", err)
+		}
+		byKey := index(children, func(child *Standup) *int { return &child.ID })
+		for _, parent := range parents {
+			parent.Standup = lookup(byKey, &parent.StandupID)
+		}
+		return nil
+	})
+	return i
 }

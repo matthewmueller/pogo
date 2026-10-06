@@ -13,7 +13,8 @@ import (
 
 // Table is a database table
 type Table struct {
-	table *pogo.Table
+	table    *pogo.Table
+	Includes []*Include // what rows can include
 }
 
 // Pascal is the singular pascal case name used for the row type
@@ -34,10 +35,26 @@ func (t *Table) Camel() string {
 	return gotext.Camel(t.Pascal())
 }
 
+// Backticked is the name of the table in backticks for docs (e.g. `blogs`)
+func (t *Table) Backticked() string {
+	return backtick(t.table.Name)
+}
+
+// CamelPlural is the plural camel case name used for row slices
+// (e.g. standups_teammates => standupTeammates)
+func (t *Table) CamelPlural() string {
+	return gotext.Camel(t.Plural())
+}
+
 // SQLName is the quoted name of the table. It's not schema-qualified so the
 // search_path decides the schema at runtime (e.g. "blogs")
 func (t *Table) SQLName() string {
 	return strconv.Quote(t.table.Name)
+}
+
+// Comment on the table in the database, split into lines
+func (t *Table) Comment() []string {
+	return lines(t.table.Comment)
 }
 
 // Columns of the table in ordinal order
@@ -102,6 +119,14 @@ func (t *Table) UpsertKeys() []*Key {
 	return slices.DeleteFunc(t.Keys(), (*Key).Generated)
 }
 
+// lines of a comment, without blank lines around it
+func lines(comment *string) []string {
+	if comment == nil || strings.TrimSpace(*comment) == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSpace(*comment), "\n")
+}
+
 // eachSegment applies fn to each snake case segment of the name, so
 // standups_teammates becomes StandupTeammate with gotext.Singular
 func eachSegment(name string, fn func(...string) string) string {
@@ -123,9 +148,24 @@ func (c *Column) Name() string {
 	return c.column.Name
 }
 
+// Comment on the column in the database, split into lines
+func (c *Column) Comment() []string {
+	return lines(c.column.Comment)
+}
+
 // Pascal case name of the column
 func (c *Column) Pascal() string {
 	return gotext.Pascal(c.column.Name)
+}
+
+// Qualified is the column's name with its table's (e.g. teammates.team_id)
+func (c *Column) Qualified() string {
+	return c.table.Name + "." + c.column.Name
+}
+
+// Backticked is the name of the column in backticks for docs (e.g. `team_id`)
+func (c *Column) Backticked() string {
+	return backtick(c.column.Name)
 }
 
 // SQLName is the quoted name of the column (e.g. "team_id")
@@ -136,6 +176,15 @@ func (c *Column) SQLName() string {
 // Nullable is true if the column can be NULL
 func (c *Column) Nullable() bool {
 	return c.column.Nullable
+}
+
+// Ref is a pointer to the column's value in the row variable, which is nil
+// when the value is NULL (e.g. &team.ID or team.Email)
+func (c *Column) Ref(row string) string {
+	if c.column.Nullable {
+		return row + "." + c.Pascal()
+	}
+	return "&" + row + "." + c.Pascal()
 }
 
 // Sort is an ORDER BY direction for a column
@@ -303,6 +352,15 @@ func (k *Key) Params() string {
 	return strings.Join(params, ", ")
 }
 
+// Args are the names of the key's params (e.g. teamID, name)
+func (k *Key) Args() string {
+	args := make([]string, len(k.columns))
+	for i, column := range k.columns {
+		args[i] = param(column)
+	}
+	return strings.Join(args, ", ")
+}
+
 // Where filters by the key's params (e.g. .TeamID(teamID).Name(name))
 func (k *Key) Where() string {
 	var where strings.Builder
@@ -316,13 +374,16 @@ func (k *Key) Where() string {
 	return where.String()
 }
 
-// SQLNames are the quoted columns of the key (e.g. "team_id", "name")
-func (k *Key) SQLNames() string {
+// Backticked are the names of the key's columns in backticks for docs (e.g. `team_id` and `name`)
+func (k *Key) Backticked() string {
 	names := make([]string, len(k.columns))
 	for i, column := range k.columns {
-		names[i] = strconv.Quote(column.Name)
+		names[i] = backtick(column.Name)
 	}
-	return strings.Join(names, ", ")
+	if len(names) == 1 {
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // Positions of the key's columns in the table as a Go slice (e.g. []int{1, 2})
@@ -351,7 +412,7 @@ func (k *Key) Generated() bool {
 func param(column *pogo.Column) string {
 	name := gotext.Camel(column.Name)
 	switch name {
-	case "ctx", "db", "input", "t":
+	case "ctx", "db", "input", "t", "conds":
 		return name + "Value"
 	}
 	return name

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Host is a row in the "hosts" table
+// Host is a row in the `hosts` table, which [Hosts] queries.
 type Host struct {
 	ID        int64      `json:"id,omitzero"`
 	Name      string     `json:"name,omitzero"`
@@ -18,41 +18,57 @@ type Host struct {
 	UpdatedAt time.Time  `json:"updated_at,omitzero"`
 	CrawlKey  *string    `json:"crawl_key,omitzero"`
 	CrawledAt *time.Time `json:"crawled_at,omitzero"`
+	// Rankings are the `rankings` rows whose `rankings.host` points to this `hosts` row.
+	// It's nil unless included with [HostsInclude.Rankings], and empty when there are none.
+	Rankings []*Ranking `json:"rankings,omitzero" db:"-"`
 }
 
-// Hosts is the "hosts" table
+// Hosts queries the `hosts` table, whose rows are [Host]
 var Hosts = HostsTable{}
 
-// HostsTable has the methods for querying the "hosts" table.
-// Embed it to add these methods to your own types.
+// HostsTable has the methods for querying the `hosts` table. Use it
+// through [Hosts], or embed it to add these methods to your own types.
 type HostsTable struct{}
 
-// New input for creating a row in the "hosts" table
+// New starts an input that sets columns for [HostsTable.Create],
+// [HostsTable.UpdateMany] and the other methods that write rows
 func (HostsTable) New() *HostsInput {
 	return &HostsInput{}
 }
 
-// Where filters rows in the "hosts" table
+// Where starts a filter for [HostsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (HostsTable) Where() *HostsWhere {
 	return &HostsWhere{}
 }
 
-// Order sorts rows in the "hosts" table
+// Order starts a sort for [HostsTable.Find] and [HostsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (HostsTable) Order() *HostsOrder {
 	return &HostsOrder{}
 }
 
-// Limit the number of rows from the "hosts" table
+// Limit the number of rows that [HostsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (HostsTable) Limit(n int) HostsCondition {
 	return limit[HostsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "hosts" table
+// Offset skips the first n rows that [HostsTable.Find] and [HostsTable.FindMany]
+// find. Use it with [HostsTable.Order], so the rows are in a stable order.
 func (HostsTable) Offset(n int) HostsCondition {
 	return limit[HostsTable]{"OFFSET", n}
 }
 
-// Create a row in the "hosts" table
+// Include starts an include for [HostsTable.FindMany] and the methods that find
+// rows, which loads rows from related tables into the fields of each
+// [Host] (e.g. [Host.Rankings]). Fields that weren't included are nil.
+func (HostsTable) Include() *HostsInclude {
+	return &HostsInclude{}
+}
+
+// Create a row in the `hosts` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t HostsTable) Create(ctx context.Context, db DB, input *HostsInput) (*Host, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -61,7 +77,8 @@ func (t HostsTable) Create(ctx context.Context, db DB, input *HostsInput) (*Host
 	return rows[0], nil
 }
 
-// CreateMany rows in the "hosts" table with a single INSERT
+// CreateMany rows in the `hosts` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t HostsTable) CreateMany(ctx context.Context, db DB, inputs ...*HostsInput) ([]*Host, error) {
 	if len(inputs) == 0 {
 		return []*Host{}, nil
@@ -78,26 +95,36 @@ func (t HostsTable) CreateMany(ctx context.Context, db DB, inputs ...*HostsInput
 	return results, nil
 }
 
-// Find the first row in the "hosts" table that matches the conditions
+// Find the first row in the `hosts` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t HostsTable) Find(ctx context.Context, db DB, conds ...HostsCondition) (*Host, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "hosts" table that match the conditions
+// FindMany rows in the `hosts` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t HostsTable) FindMany(ctx context.Context, db DB, conds ...HostsCondition) ([]*Host, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find host: %w", err)
 	}
 	sql := `SELECT "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at" FROM "hosts"` + clauses.where + clauses.order + clauses.limit
-	rows, err := query[Host](ctx, db, sql, clauses.params...)
+	var preloads []func(context.Context, DB, []*Host) error
+	for _, cond := range conds {
+		if include, ok := cond.(*HostsInclude); ok {
+			preloads = append(preloads, include.preloads...)
+		}
+	}
+	rows, err := preload(ctx, db, sql, clauses.params, preloads)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find host: %w", err)
 	}
 	return rows, nil
 }
 
-// UpdateMany rows in the "hosts" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `hosts` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t HostsTable) UpdateMany(ctx context.Context, db DB, input *HostsInput, conds ...HostsCondition) ([]*Host, error) {
 	sql, params, err := update(`"hosts"`, t.columns(), input.row())
 	if err != nil {
@@ -119,7 +146,9 @@ func (t HostsTable) UpdateMany(ctx context.Context, db DB, input *HostsInput, co
 	return rows, nil
 }
 
-// DeleteMany rows in the "hosts" table that match the conditions
+// DeleteMany rows in the `hosts` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t HostsTable) DeleteMany(ctx context.Context, db DB, conds ...HostsCondition) ([]*Host, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -137,53 +166,71 @@ func (t HostsTable) DeleteMany(ctx context.Context, db DB, conds ...HostsConditi
 	return rows, nil
 }
 
-// FindByID finds the row in the "hosts" table by "id"
-func (t HostsTable) FindByID(ctx context.Context, db DB, id int64) (*Host, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `hosts` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t HostsTable) FindByID(ctx context.Context, db DB, id int64, conds ...HostsCondition) (*Host, error) {
+	return t.one(t.FindMany(ctx, db, append([]HostsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "hosts" table by "id"
+// UpdateByID sets the input's columns in the row of the `hosts` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t HostsTable) UpdateByID(ctx context.Context, db DB, id int64, input *HostsInput) (*Host, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "hosts" table by "id"
+// DeleteByID deletes the row in the `hosts` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t HostsTable) DeleteByID(ctx context.Context, db DB, id int64) (*Host, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// FindByCrawlKeyAndCrawledAt finds the row in the "hosts" table by "crawl_key", "crawled_at"
-func (t HostsTable) FindByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Host, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
+// FindByCrawlKeyAndCrawledAt finds the row in the `hosts` table by `crawl_key` and `crawled_at`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t HostsTable) FindByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, conds ...HostsCondition) (*Host, error) {
+	return t.one(t.FindMany(ctx, db, append([]HostsCondition{t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)}, conds...)...))
 }
 
-// UpdateByCrawlKeyAndCrawledAt updates the row in the "hosts" table by "crawl_key", "crawled_at"
+// UpdateByCrawlKeyAndCrawledAt sets the input's columns in the row of the `hosts` table
+// with `crawl_key` and `crawled_at` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t HostsTable) UpdateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time, input *HostsInput) (*Host, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
 }
 
-// DeleteByCrawlKeyAndCrawledAt deletes the row in the "hosts" table by "crawl_key", "crawled_at"
+// DeleteByCrawlKeyAndCrawledAt deletes the row in the `hosts` table with `crawl_key` and `crawled_at`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t HostsTable) DeleteByCrawlKeyAndCrawledAt(ctx context.Context, db DB, crawlKey string, crawledAt time.Time) (*Host, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().CrawlKey(crawlKey).CrawledAt(crawledAt)))
 }
 
-// FindByName finds the row in the "hosts" table by "name"
-func (t HostsTable) FindByName(ctx context.Context, db DB, name string) (*Host, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().Name(name)))
+// FindByName finds the row in the `hosts` table by `name`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t HostsTable) FindByName(ctx context.Context, db DB, name string, conds ...HostsCondition) (*Host, error) {
+	return t.one(t.FindMany(ctx, db, append([]HostsCondition{t.Where().Name(name)}, conds...)...))
 }
 
-// UpdateByName updates the row in the "hosts" table by "name"
+// UpdateByName sets the input's columns in the row of the `hosts` table
+// with `name` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t HostsTable) UpdateByName(ctx context.Context, db DB, name string, input *HostsInput) (*Host, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().Name(name)))
 }
 
-// DeleteByName deletes the row in the "hosts" table by "name"
+// DeleteByName deletes the row in the `hosts` table with `name`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t HostsTable) DeleteByName(ctx context.Context, db DB, name string) (*Host, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().Name(name)))
 }
 
-// UpsertByCrawlKeyAndCrawledAt creates a row in the "hosts" table or, if a row with the input's
-// "crawl_key", "crawled_at" exists, updates it with the created columns. The input must set "crawl_key", "crawled_at".
+// UpsertByCrawlKeyAndCrawledAt creates a row in the `hosts` table or, if a row with the input's
+// `crawl_key` and `crawled_at` exists, updates it with the created columns. The input must set `crawl_key` and `crawled_at`.
 func (t HostsTable) UpsertByCrawlKeyAndCrawledAt(ctx context.Context, db DB, input *HostsInput) (*Host, error) {
 	return t.upsert(ctx, db, []int{4, 5}, input, nil)
 }
@@ -203,22 +250,22 @@ func (t HostsTable) UpsertManyByCrawlKeyAndCrawledAt(ctx context.Context, db DB,
 	return upserted, nil
 }
 
-// UpsertWithByCrawlKeyAndCrawledAt creates a row in the "hosts" table or, if a row with
-// create's "crawl_key", "crawled_at" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "crawl_key", "crawled_at".
+// UpsertWithByCrawlKeyAndCrawledAt creates a row in the `hosts` table or, if a row with
+// create's `crawl_key` and `crawled_at` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `crawl_key` and `crawled_at`.
 func (t HostsTable) UpsertWithByCrawlKeyAndCrawledAt(ctx context.Context, db DB, create, update *HostsInput) (*Host, error) {
 	return t.upsert(ctx, db, []int{4, 5}, create, update)
 }
 
-// FindOrCreateByCrawlKeyAndCrawledAt returns the row in the "hosts" table with create's
-// "crawl_key", "crawled_at" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "crawl_key", "crawled_at".
+// FindOrCreateByCrawlKeyAndCrawledAt returns the row in the `hosts` table with create's
+// `crawl_key` and `crawled_at` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `crawl_key` and `crawled_at`.
 func (t HostsTable) FindOrCreateByCrawlKeyAndCrawledAt(ctx context.Context, db DB, create *HostsInput) (*Host, error) {
 	return t.upsert(ctx, db, []int{4, 5}, create, t.New())
 }
 
-// UpsertByName creates a row in the "hosts" table or, if a row with the input's
-// "name" exists, updates it with the created columns. The input must set "name".
+// UpsertByName creates a row in the `hosts` table or, if a row with the input's
+// `name` exists, updates it with the created columns. The input must set `name`.
 func (t HostsTable) UpsertByName(ctx context.Context, db DB, input *HostsInput) (*Host, error) {
 	return t.upsert(ctx, db, []int{1}, input, nil)
 }
@@ -238,21 +285,21 @@ func (t HostsTable) UpsertManyByName(ctx context.Context, db DB, inputs ...*Host
 	return upserted, nil
 }
 
-// UpsertWithByName creates a row in the "hosts" table or, if a row with
-// create's "name" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "name".
+// UpsertWithByName creates a row in the `hosts` table or, if a row with
+// create's `name` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `name`.
 func (t HostsTable) UpsertWithByName(ctx context.Context, db DB, create, update *HostsInput) (*Host, error) {
 	return t.upsert(ctx, db, []int{1}, create, update)
 }
 
-// FindOrCreateByName returns the row in the "hosts" table with create's
-// "name" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "name".
+// FindOrCreateByName returns the row in the `hosts` table with create's
+// `name` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `name`.
 func (t HostsTable) FindOrCreateByName(ctx context.Context, db DB, create *HostsInput) (*Host, error) {
 	return t.upsert(ctx, db, []int{1}, create, t.New())
 }
 
-// columns of the "hosts" table in the order of the row's fields
+// columns of the `hosts` table in the order of the row's fields
 func (HostsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -275,7 +322,7 @@ func (HostsTable) one(rows []*Host, err error) (*Host, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "hosts" table or updates the row that conflicts
+// upsert creates a row in the `hosts` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t HostsTable) upsert(ctx context.Context, db DB, key []int, create, update *HostsInput) (*Host, error) {
 	sql, params, err := upsert(`"hosts"`, t.columns(), create.row(), key, update.row())
@@ -289,56 +336,57 @@ func (t HostsTable) upsert(ctx context.Context, db DB, key []int, create, update
 	return rows[0], nil
 }
 
-// HostsInput sets the columns of a row in the "hosts" table.
-// Unset columns are left to the database.
+// HostsInput sets the columns of a row in the `hosts` table. Start one
+// with [HostsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type HostsInput struct {
 	values [6]any
 	set    [6]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *HostsInput) ID(value int64) *HostsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Name sets the "name" column
+// Name sets the `name` column
 func (in *HostsInput) Name(value string) *HostsInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// CreatedAt sets the "created_at" column
+// CreatedAt sets the `created_at` column
 func (in *HostsInput) CreatedAt(value time.Time) *HostsInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// UpdatedAt sets the "updated_at" column
+// UpdatedAt sets the `updated_at` column
 func (in *HostsInput) UpdatedAt(value time.Time) *HostsInput {
 	in.values[3], in.set[3] = value, true
 	return in
 }
 
-// CrawlKey sets the "crawl_key" column
+// CrawlKey sets the `crawl_key` column
 func (in *HostsInput) CrawlKey(value string) *HostsInput {
 	in.values[4], in.set[4] = value, true
 	return in
 }
 
-// NullableCrawlKey sets the "crawl_key" column, which is NULL if value is nil
+// NullableCrawlKey sets the `crawl_key` column, which is NULL if value is nil
 func (in *HostsInput) NullableCrawlKey(value *string) *HostsInput {
 	in.values[4], in.set[4] = value, true
 	return in
 }
 
-// CrawledAt sets the "crawled_at" column
+// CrawledAt sets the `crawled_at` column
 func (in *HostsInput) CrawledAt(value time.Time) *HostsInput {
 	in.values[5], in.set[5] = value, true
 	return in
 }
 
-// NullableCrawledAt sets the "crawled_at" column, which is NULL if value is nil
+// NullableCrawledAt sets the `crawled_at` column, which is NULL if value is nil
 func (in *HostsInput) NullableCrawledAt(value *time.Time) *HostsInput {
 	in.values[5], in.set[5] = value, true
 	return in
@@ -352,10 +400,13 @@ func (in *HostsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// HostsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "hosts" table
+// HostsCondition is a condition for the `hosts` table, made by
+// [HostsTable.Where], [HostsTable.Order], [HostsTable.Limit], [HostsTable.Offset] and
+// [HostsTable.Include]. Another table's conditions don't compile.
 type HostsCondition = condition[HostsTable]
 
-// HostsWhere filters rows in the "hosts" table. Filters are combined with AND.
+// HostsWhere filters rows in the `hosts` table. Start one with
+// [HostsTable.Where] and chain its filters, which are combined with AND.
 type HostsWhere struct {
 	formats []string
 	params  []any
@@ -365,371 +416,371 @@ func (w *HostsWhere) clause(HostsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *HostsWhere) ID(value int64) *HostsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *HostsWhere) IDNot(value int64) *HostsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *HostsWhere) IDLt(value int64) *HostsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *HostsWhere) IDLte(value int64) *HostsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *HostsWhere) IDGt(value int64) *HostsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *HostsWhere) IDGte(value int64) *HostsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *HostsWhere) IDIn(values ...int64) *HostsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int64{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *HostsWhere) IDNotIn(values ...int64) *HostsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int64{}, values...))
 	return w
 }
 
-// Name filters rows where "name" equals value
+// Name filters rows where `name` equals value
 func (w *HostsWhere) Name(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNot filters rows where "name" doesn't equal value
+// NameNot filters rows where `name` doesn't equal value
 func (w *HostsWhere) NameNot(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameContains filters rows where "name" contains value
+// NameContains filters rows where `name` contains value
 func (w *HostsWhere) NameContains(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotContains filters rows where "name" doesn't contain value
+// NameNotContains filters rows where `name` doesn't contain value
 func (w *HostsWhere) NameNotContains(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameStartsWith filters rows where "name" starts with value
+// NameStartsWith filters rows where `name` starts with value
 func (w *HostsWhere) NameStartsWith(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotStartsWith filters rows where "name" doesn't start with value
+// NameNotStartsWith filters rows where `name` doesn't start with value
 func (w *HostsWhere) NameNotStartsWith(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameEndsWith filters rows where "name" ends with value
+// NameEndsWith filters rows where `name` ends with value
 func (w *HostsWhere) NameEndsWith(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameNotEndsWith filters rows where "name" doesn't end with value
+// NameNotEndsWith filters rows where `name` doesn't end with value
 func (w *HostsWhere) NameNotEndsWith(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameLt filters rows where "name" is less than value
+// NameLt filters rows where `name` is less than value
 func (w *HostsWhere) NameLt(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameLte filters rows where "name" is less than or equal to value
+// NameLte filters rows where `name` is less than or equal to value
 func (w *HostsWhere) NameLte(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameGt filters rows where "name" is greater than value
+// NameGt filters rows where `name` is greater than value
 func (w *HostsWhere) NameGt(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameGte filters rows where "name" is greater than or equal to value
+// NameGte filters rows where `name` is greater than or equal to value
 func (w *HostsWhere) NameGte(value string) *HostsWhere {
 	w.formats = append(w.formats, `"name" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// NameIn filters rows where "name" is in values
+// NameIn filters rows where `name` is in values
 func (w *HostsWhere) NameIn(values ...string) *HostsWhere {
 	w.formats = append(w.formats, `"name" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// NameNotIn filters rows where "name" is not in values
+// NameNotIn filters rows where `name` is not in values
 func (w *HostsWhere) NameNotIn(values ...string) *HostsWhere {
 	w.formats = append(w.formats, `"name" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// CreatedAt filters rows where "created_at" equals value
+// CreatedAt filters rows where `created_at` equals value
 func (w *HostsWhere) CreatedAt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"created_at" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtNot filters rows where "created_at" doesn't equal value
+// CreatedAtNot filters rows where `created_at` doesn't equal value
 func (w *HostsWhere) CreatedAtNot(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"created_at" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtLt filters rows where "created_at" is less than value
+// CreatedAtLt filters rows where `created_at` is less than value
 func (w *HostsWhere) CreatedAtLt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"created_at" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtLte filters rows where "created_at" is less than or equal to value
+// CreatedAtLte filters rows where `created_at` is less than or equal to value
 func (w *HostsWhere) CreatedAtLte(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"created_at" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtGt filters rows where "created_at" is greater than value
+// CreatedAtGt filters rows where `created_at` is greater than value
 func (w *HostsWhere) CreatedAtGt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"created_at" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtGte filters rows where "created_at" is greater than or equal to value
+// CreatedAtGte filters rows where `created_at` is greater than or equal to value
 func (w *HostsWhere) CreatedAtGte(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"created_at" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CreatedAtIn filters rows where "created_at" is in values
+// CreatedAtIn filters rows where `created_at` is in values
 func (w *HostsWhere) CreatedAtIn(values ...time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"created_at" = ANY(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// CreatedAtNotIn filters rows where "created_at" is not in values
+// CreatedAtNotIn filters rows where `created_at` is not in values
 func (w *HostsWhere) CreatedAtNotIn(values ...time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"created_at" != ALL(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// UpdatedAt filters rows where "updated_at" equals value
+// UpdatedAt filters rows where `updated_at` equals value
 func (w *HostsWhere) UpdatedAt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"updated_at" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// UpdatedAtNot filters rows where "updated_at" doesn't equal value
+// UpdatedAtNot filters rows where `updated_at` doesn't equal value
 func (w *HostsWhere) UpdatedAtNot(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"updated_at" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// UpdatedAtLt filters rows where "updated_at" is less than value
+// UpdatedAtLt filters rows where `updated_at` is less than value
 func (w *HostsWhere) UpdatedAtLt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"updated_at" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// UpdatedAtLte filters rows where "updated_at" is less than or equal to value
+// UpdatedAtLte filters rows where `updated_at` is less than or equal to value
 func (w *HostsWhere) UpdatedAtLte(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"updated_at" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// UpdatedAtGt filters rows where "updated_at" is greater than value
+// UpdatedAtGt filters rows where `updated_at` is greater than value
 func (w *HostsWhere) UpdatedAtGt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"updated_at" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// UpdatedAtGte filters rows where "updated_at" is greater than or equal to value
+// UpdatedAtGte filters rows where `updated_at` is greater than or equal to value
 func (w *HostsWhere) UpdatedAtGte(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"updated_at" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// UpdatedAtIn filters rows where "updated_at" is in values
+// UpdatedAtIn filters rows where `updated_at` is in values
 func (w *HostsWhere) UpdatedAtIn(values ...time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"updated_at" = ANY(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// UpdatedAtNotIn filters rows where "updated_at" is not in values
+// UpdatedAtNotIn filters rows where `updated_at` is not in values
 func (w *HostsWhere) UpdatedAtNotIn(values ...time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"updated_at" != ALL(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// CrawlKey filters rows where "crawl_key" equals value
+// CrawlKey filters rows where `crawl_key` equals value
 func (w *HostsWhere) CrawlKey(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyNot filters rows where "crawl_key" doesn't equal value
+// CrawlKeyNot filters rows where `crawl_key` doesn't equal value
 func (w *HostsWhere) CrawlKeyNot(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyContains filters rows where "crawl_key" contains value
+// CrawlKeyContains filters rows where `crawl_key` contains value
 func (w *HostsWhere) CrawlKeyContains(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyNotContains filters rows where "crawl_key" doesn't contain value
+// CrawlKeyNotContains filters rows where `crawl_key` doesn't contain value
 func (w *HostsWhere) CrawlKeyNotContains(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyStartsWith filters rows where "crawl_key" starts with value
+// CrawlKeyStartsWith filters rows where `crawl_key` starts with value
 func (w *HostsWhere) CrawlKeyStartsWith(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyNotStartsWith filters rows where "crawl_key" doesn't start with value
+// CrawlKeyNotStartsWith filters rows where `crawl_key` doesn't start with value
 func (w *HostsWhere) CrawlKeyNotStartsWith(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyEndsWith filters rows where "crawl_key" ends with value
+// CrawlKeyEndsWith filters rows where `crawl_key` ends with value
 func (w *HostsWhere) CrawlKeyEndsWith(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyNotEndsWith filters rows where "crawl_key" doesn't end with value
+// CrawlKeyNotEndsWith filters rows where `crawl_key` doesn't end with value
 func (w *HostsWhere) CrawlKeyNotEndsWith(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyLt filters rows where "crawl_key" is less than value
+// CrawlKeyLt filters rows where `crawl_key` is less than value
 func (w *HostsWhere) CrawlKeyLt(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyLte filters rows where "crawl_key" is less than or equal to value
+// CrawlKeyLte filters rows where `crawl_key` is less than or equal to value
 func (w *HostsWhere) CrawlKeyLte(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyGt filters rows where "crawl_key" is greater than value
+// CrawlKeyGt filters rows where `crawl_key` is greater than value
 func (w *HostsWhere) CrawlKeyGt(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyGte filters rows where "crawl_key" is greater than or equal to value
+// CrawlKeyGte filters rows where `crawl_key` is greater than or equal to value
 func (w *HostsWhere) CrawlKeyGte(value string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawlKeyIn filters rows where "crawl_key" is in values
+// CrawlKeyIn filters rows where `crawl_key` is in values
 func (w *HostsWhere) CrawlKeyIn(values ...string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// CrawlKeyNotIn filters rows where "crawl_key" is not in values
+// CrawlKeyNotIn filters rows where `crawl_key` is not in values
 func (w *HostsWhere) CrawlKeyNotIn(values ...string) *HostsWhere {
 	w.formats = append(w.formats, `"crawl_key" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// NullableCrawlKey filters rows where "crawl_key" equals value or is NULL if value is nil
+// NullableCrawlKey filters rows where `crawl_key` equals value or is NULL if value is nil
 func (w *HostsWhere) NullableCrawlKey(value *string) *HostsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"crawl_key" IS NULL`)
@@ -740,7 +791,7 @@ func (w *HostsWhere) NullableCrawlKey(value *string) *HostsWhere {
 	return w
 }
 
-// NullableCrawlKeyNot filters rows where "crawl_key" doesn't equal value or isn't NULL if value is nil
+// NullableCrawlKeyNot filters rows where `crawl_key` doesn't equal value or isn't NULL if value is nil
 func (w *HostsWhere) NullableCrawlKeyNot(value *string) *HostsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"crawl_key" IS NOT NULL`)
@@ -751,63 +802,63 @@ func (w *HostsWhere) NullableCrawlKeyNot(value *string) *HostsWhere {
 	return w
 }
 
-// CrawledAt filters rows where "crawled_at" equals value
+// CrawledAt filters rows where `crawled_at` equals value
 func (w *HostsWhere) CrawledAt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"crawled_at" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawledAtNot filters rows where "crawled_at" doesn't equal value
+// CrawledAtNot filters rows where `crawled_at` doesn't equal value
 func (w *HostsWhere) CrawledAtNot(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"crawled_at" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawledAtLt filters rows where "crawled_at" is less than value
+// CrawledAtLt filters rows where `crawled_at` is less than value
 func (w *HostsWhere) CrawledAtLt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"crawled_at" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawledAtLte filters rows where "crawled_at" is less than or equal to value
+// CrawledAtLte filters rows where `crawled_at` is less than or equal to value
 func (w *HostsWhere) CrawledAtLte(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"crawled_at" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawledAtGt filters rows where "crawled_at" is greater than value
+// CrawledAtGt filters rows where `crawled_at` is greater than value
 func (w *HostsWhere) CrawledAtGt(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"crawled_at" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawledAtGte filters rows where "crawled_at" is greater than or equal to value
+// CrawledAtGte filters rows where `crawled_at` is greater than or equal to value
 func (w *HostsWhere) CrawledAtGte(value time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"crawled_at" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// CrawledAtIn filters rows where "crawled_at" is in values
+// CrawledAtIn filters rows where `crawled_at` is in values
 func (w *HostsWhere) CrawledAtIn(values ...time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"crawled_at" = ANY(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// CrawledAtNotIn filters rows where "crawled_at" is not in values
+// CrawledAtNotIn filters rows where `crawled_at` is not in values
 func (w *HostsWhere) CrawledAtNotIn(values ...time.Time) *HostsWhere {
 	w.formats = append(w.formats, `"crawled_at" != ALL(%s)`)
 	w.params = append(w.params, append([]time.Time{}, values...))
 	return w
 }
 
-// NullableCrawledAt filters rows where "crawled_at" equals value or is NULL if value is nil
+// NullableCrawledAt filters rows where `crawled_at` equals value or is NULL if value is nil
 func (w *HostsWhere) NullableCrawledAt(value *time.Time) *HostsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"crawled_at" IS NULL`)
@@ -818,7 +869,7 @@ func (w *HostsWhere) NullableCrawledAt(value *time.Time) *HostsWhere {
 	return w
 }
 
-// NullableCrawledAtNot filters rows where "crawled_at" doesn't equal value or isn't NULL if value is nil
+// NullableCrawledAtNot filters rows where `crawled_at` doesn't equal value or isn't NULL if value is nil
 func (w *HostsWhere) NullableCrawledAtNot(value *time.Time) *HostsWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"crawled_at" IS NOT NULL`)
@@ -829,7 +880,17 @@ func (w *HostsWhere) NullableCrawledAtNot(value *time.Time) *HostsWhere {
 	return w
 }
 
-// HostsOrder sorts rows in the "hosts" table
+// Rankings keeps the `hosts` rows pointed to by `rankings.host` of a `rankings` row that matches the filter.
+// It doesn't load the related rows, [HostsInclude.Rankings] does.
+func (w *HostsWhere) Rankings(where *RankingsWhere) *HostsWhere {
+	filter := where.clause(Rankings)
+	w.formats = append(w.formats, `"id" IN (`+subquery(`SELECT "host" FROM "rankings"`, filter)+`)`)
+	w.params = append(w.params, filter.params...)
+	return w
+}
+
+// HostsOrder sorts rows in the `hosts` table. Start one with
+// [HostsTable.Order] and chain its sorts.
 type HostsOrder struct {
 	formats []string
 }
@@ -838,98 +899,135 @@ func (o *HostsOrder) clause(HostsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *HostsOrder) IDAsc() *HostsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *HostsOrder) IDDesc() *HostsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// NameAsc sorts rows by "name" ASC
+// NameAsc sorts rows by `name` ASC
 func (o *HostsOrder) NameAsc() *HostsOrder {
 	o.formats = append(o.formats, `"name" ASC`)
 	return o
 }
 
-// NameDesc sorts rows by "name" DESC
+// NameDesc sorts rows by `name` DESC
 func (o *HostsOrder) NameDesc() *HostsOrder {
 	o.formats = append(o.formats, `"name" DESC`)
 	return o
 }
 
-// CreatedAtAsc sorts rows by "created_at" ASC
+// CreatedAtAsc sorts rows by `created_at` ASC
 func (o *HostsOrder) CreatedAtAsc() *HostsOrder {
 	o.formats = append(o.formats, `"created_at" ASC`)
 	return o
 }
 
-// CreatedAtDesc sorts rows by "created_at" DESC
+// CreatedAtDesc sorts rows by `created_at` DESC
 func (o *HostsOrder) CreatedAtDesc() *HostsOrder {
 	o.formats = append(o.formats, `"created_at" DESC`)
 	return o
 }
 
-// UpdatedAtAsc sorts rows by "updated_at" ASC
+// UpdatedAtAsc sorts rows by `updated_at` ASC
 func (o *HostsOrder) UpdatedAtAsc() *HostsOrder {
 	o.formats = append(o.formats, `"updated_at" ASC`)
 	return o
 }
 
-// UpdatedAtDesc sorts rows by "updated_at" DESC
+// UpdatedAtDesc sorts rows by `updated_at` DESC
 func (o *HostsOrder) UpdatedAtDesc() *HostsOrder {
 	o.formats = append(o.formats, `"updated_at" DESC`)
 	return o
 }
 
-// CrawlKeyAsc sorts rows by "crawl_key" ASC with NULLs last
+// CrawlKeyAsc sorts rows by `crawl_key` ASC with NULLs last
 func (o *HostsOrder) CrawlKeyAsc() *HostsOrder {
 	o.formats = append(o.formats, `"crawl_key" ASC`)
 	return o
 }
 
-// CrawlKeyDesc sorts rows by "crawl_key" DESC with NULLs first
+// CrawlKeyDesc sorts rows by `crawl_key` DESC with NULLs first
 func (o *HostsOrder) CrawlKeyDesc() *HostsOrder {
 	o.formats = append(o.formats, `"crawl_key" DESC`)
 	return o
 }
 
-// CrawlKeyAscNullsFirst sorts rows by "crawl_key" ASC with NULLs first
+// CrawlKeyAscNullsFirst sorts rows by `crawl_key` ASC with NULLs first
 func (o *HostsOrder) CrawlKeyAscNullsFirst() *HostsOrder {
 	o.formats = append(o.formats, `"crawl_key" ASC NULLS FIRST`)
 	return o
 }
 
-// CrawlKeyDescNullsLast sorts rows by "crawl_key" DESC with NULLs last
+// CrawlKeyDescNullsLast sorts rows by `crawl_key` DESC with NULLs last
 func (o *HostsOrder) CrawlKeyDescNullsLast() *HostsOrder {
 	o.formats = append(o.formats, `"crawl_key" DESC NULLS LAST`)
 	return o
 }
 
-// CrawledAtAsc sorts rows by "crawled_at" ASC with NULLs last
+// CrawledAtAsc sorts rows by `crawled_at` ASC with NULLs last
 func (o *HostsOrder) CrawledAtAsc() *HostsOrder {
 	o.formats = append(o.formats, `"crawled_at" ASC`)
 	return o
 }
 
-// CrawledAtDesc sorts rows by "crawled_at" DESC with NULLs first
+// CrawledAtDesc sorts rows by `crawled_at` DESC with NULLs first
 func (o *HostsOrder) CrawledAtDesc() *HostsOrder {
 	o.formats = append(o.formats, `"crawled_at" DESC`)
 	return o
 }
 
-// CrawledAtAscNullsFirst sorts rows by "crawled_at" ASC with NULLs first
+// CrawledAtAscNullsFirst sorts rows by `crawled_at` ASC with NULLs first
 func (o *HostsOrder) CrawledAtAscNullsFirst() *HostsOrder {
 	o.formats = append(o.formats, `"crawled_at" ASC NULLS FIRST`)
 	return o
 }
 
-// CrawledAtDescNullsLast sorts rows by "crawled_at" DESC with NULLs last
+// CrawledAtDescNullsLast sorts rows by `crawled_at` DESC with NULLs last
 func (o *HostsOrder) CrawledAtDescNullsLast() *HostsOrder {
 	o.formats = append(o.formats, `"crawled_at" DESC NULLS LAST`)
 	return o
+}
+
+// HostsInclude picks the rows from related tables to include with the rows found
+// in the `hosts` table. Start one with [HostsTable.Include] and chain
+// its includes. Each one runs a query after the rows are found, no matter how
+// many there are. The queries read the same snapshot of the database in a
+// read-only transaction, unless db is already a transaction.
+type HostsInclude struct {
+	preloads []func(ctx context.Context, db DB, parents []*Host) error
+}
+
+func (i *HostsInclude) clause(HostsTable) *clause {
+	return &clause{kind: "INCLUDE"}
+}
+
+// Rankings includes the `rankings` rows whose `rankings.host` points to each `hosts` row in
+// [Host.Rankings]. The conditions apply to the included rows, so they can
+// filter and sort them: Rankings(Rankings.Where()..., Rankings.Order()...).
+// To filter the `hosts` rows by them instead, use [HostsWhere.Rankings].
+func (i *HostsInclude) Rankings(conds ...RankingsCondition) *HostsInclude {
+	i.preloads = append(i.preloads, func(ctx context.Context, db DB, parents []*Host) error {
+		parentKeys := keys(parents, func(parent *Host) *int64 { return &parent.ID })
+		children, err := Rankings.FindMany(ctx, db, append([]RankingsCondition{Rankings.Where().HostIn(parentKeys...)}, conds...)...)
+		if err != nil {
+			return fmt.Errorf("unable to include Host.Rankings: %w", err)
+		}
+		byKey := group(children, func(child *Ranking) *int64 { return child.Host })
+		for _, parent := range parents {
+			parent.Rankings = lookup(byKey, &parent.ID)
+			// included, but none renders as [] in JSON
+			if parent.Rankings == nil {
+				parent.Rankings = []*Ranking{}
+			}
+		}
+		return nil
+	})
+	return i
 }

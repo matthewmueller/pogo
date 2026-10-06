@@ -9,45 +9,51 @@ import (
 	"strings"
 )
 
-// Background is a row in the "backgrounds" table
+// Background is a row in the `backgrounds` table, which [Backgrounds] queries.
 type Background struct {
 	ID           int    `json:"id,omitzero"`
 	BackgroundID string `json:"background_id,omitzero"`
 }
 
-// Backgrounds is the "backgrounds" table
+// Backgrounds queries the `backgrounds` table, whose rows are [Background]
 var Backgrounds = BackgroundsTable{}
 
-// BackgroundsTable has the methods for querying the "backgrounds" table.
-// Embed it to add these methods to your own types.
+// BackgroundsTable has the methods for querying the `backgrounds` table. Use it
+// through [Backgrounds], or embed it to add these methods to your own types.
 type BackgroundsTable struct{}
 
-// New input for creating a row in the "backgrounds" table
+// New starts an input that sets columns for [BackgroundsTable.Create],
+// [BackgroundsTable.UpdateMany] and the other methods that write rows
 func (BackgroundsTable) New() *BackgroundsInput {
 	return &BackgroundsInput{}
 }
 
-// Where filters rows in the "backgrounds" table
+// Where starts a filter for [BackgroundsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (BackgroundsTable) Where() *BackgroundsWhere {
 	return &BackgroundsWhere{}
 }
 
-// Order sorts rows in the "backgrounds" table
+// Order starts a sort for [BackgroundsTable.Find] and [BackgroundsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (BackgroundsTable) Order() *BackgroundsOrder {
 	return &BackgroundsOrder{}
 }
 
-// Limit the number of rows from the "backgrounds" table
+// Limit the number of rows that [BackgroundsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (BackgroundsTable) Limit(n int) BackgroundsCondition {
 	return limit[BackgroundsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "backgrounds" table
+// Offset skips the first n rows that [BackgroundsTable.Find] and [BackgroundsTable.FindMany]
+// find. Use it with [BackgroundsTable.Order], so the rows are in a stable order.
 func (BackgroundsTable) Offset(n int) BackgroundsCondition {
 	return limit[BackgroundsTable]{"OFFSET", n}
 }
 
-// Create a row in the "backgrounds" table
+// Create a row in the `backgrounds` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t BackgroundsTable) Create(ctx context.Context, db DB, input *BackgroundsInput) (*Background, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -56,7 +62,8 @@ func (t BackgroundsTable) Create(ctx context.Context, db DB, input *BackgroundsI
 	return rows[0], nil
 }
 
-// CreateMany rows in the "backgrounds" table with a single INSERT
+// CreateMany rows in the `backgrounds` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t BackgroundsTable) CreateMany(ctx context.Context, db DB, inputs ...*BackgroundsInput) ([]*Background, error) {
 	if len(inputs) == 0 {
 		return []*Background{}, nil
@@ -73,12 +80,14 @@ func (t BackgroundsTable) CreateMany(ctx context.Context, db DB, inputs ...*Back
 	return results, nil
 }
 
-// Find the first row in the "backgrounds" table that matches the conditions
+// Find the first row in the `backgrounds` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t BackgroundsTable) Find(ctx context.Context, db DB, conds ...BackgroundsCondition) (*Background, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "backgrounds" table that match the conditions
+// FindMany rows in the `backgrounds` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t BackgroundsTable) FindMany(ctx context.Context, db DB, conds ...BackgroundsCondition) ([]*Background, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -92,7 +101,9 @@ func (t BackgroundsTable) FindMany(ctx context.Context, db DB, conds ...Backgrou
 	return rows, nil
 }
 
-// UpdateMany rows in the "backgrounds" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `backgrounds` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t BackgroundsTable) UpdateMany(ctx context.Context, db DB, input *BackgroundsInput, conds ...BackgroundsCondition) ([]*Background, error) {
 	sql, params, err := update(`"backgrounds"`, t.columns(), input.row())
 	if err != nil {
@@ -114,7 +125,9 @@ func (t BackgroundsTable) UpdateMany(ctx context.Context, db DB, input *Backgrou
 	return rows, nil
 }
 
-// DeleteMany rows in the "backgrounds" table that match the conditions
+// DeleteMany rows in the `backgrounds` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t BackgroundsTable) DeleteMany(ctx context.Context, db DB, conds ...BackgroundsCondition) ([]*Background, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -132,38 +145,50 @@ func (t BackgroundsTable) DeleteMany(ctx context.Context, db DB, conds ...Backgr
 	return rows, nil
 }
 
-// FindByID finds the row in the "backgrounds" table by "id"
-func (t BackgroundsTable) FindByID(ctx context.Context, db DB, id int) (*Background, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `backgrounds` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t BackgroundsTable) FindByID(ctx context.Context, db DB, id int, conds ...BackgroundsCondition) (*Background, error) {
+	return t.one(t.FindMany(ctx, db, append([]BackgroundsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "backgrounds" table by "id"
+// UpdateByID sets the input's columns in the row of the `backgrounds` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t BackgroundsTable) UpdateByID(ctx context.Context, db DB, id int, input *BackgroundsInput) (*Background, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "backgrounds" table by "id"
+// DeleteByID deletes the row in the `backgrounds` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t BackgroundsTable) DeleteByID(ctx context.Context, db DB, id int) (*Background, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// FindByBackgroundID finds the row in the "backgrounds" table by "background_id"
-func (t BackgroundsTable) FindByBackgroundID(ctx context.Context, db DB, backgroundID string) (*Background, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().BackgroundID(backgroundID)))
+// FindByBackgroundID finds the row in the `backgrounds` table by `background_id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t BackgroundsTable) FindByBackgroundID(ctx context.Context, db DB, backgroundID string, conds ...BackgroundsCondition) (*Background, error) {
+	return t.one(t.FindMany(ctx, db, append([]BackgroundsCondition{t.Where().BackgroundID(backgroundID)}, conds...)...))
 }
 
-// UpdateByBackgroundID updates the row in the "backgrounds" table by "background_id"
+// UpdateByBackgroundID sets the input's columns in the row of the `backgrounds` table
+// with `background_id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t BackgroundsTable) UpdateByBackgroundID(ctx context.Context, db DB, backgroundID string, input *BackgroundsInput) (*Background, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().BackgroundID(backgroundID)))
 }
 
-// DeleteByBackgroundID deletes the row in the "backgrounds" table by "background_id"
+// DeleteByBackgroundID deletes the row in the `backgrounds` table with `background_id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t BackgroundsTable) DeleteByBackgroundID(ctx context.Context, db DB, backgroundID string) (*Background, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().BackgroundID(backgroundID)))
 }
 
-// UpsertByBackgroundID creates a row in the "backgrounds" table or, if a row with the input's
-// "background_id" exists, updates it with the created columns. The input must set "background_id".
+// UpsertByBackgroundID creates a row in the `backgrounds` table or, if a row with the input's
+// `background_id` exists, updates it with the created columns. The input must set `background_id`.
 func (t BackgroundsTable) UpsertByBackgroundID(ctx context.Context, db DB, input *BackgroundsInput) (*Background, error) {
 	return t.upsert(ctx, db, []int{1}, input, nil)
 }
@@ -183,21 +208,21 @@ func (t BackgroundsTable) UpsertManyByBackgroundID(ctx context.Context, db DB, i
 	return upserted, nil
 }
 
-// UpsertWithByBackgroundID creates a row in the "backgrounds" table or, if a row with
-// create's "background_id" exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set "background_id".
+// UpsertWithByBackgroundID creates a row in the `backgrounds` table or, if a row with
+// create's `background_id` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `background_id`.
 func (t BackgroundsTable) UpsertWithByBackgroundID(ctx context.Context, db DB, create, update *BackgroundsInput) (*Background, error) {
 	return t.upsert(ctx, db, []int{1}, create, update)
 }
 
-// FindOrCreateByBackgroundID returns the row in the "backgrounds" table with create's
-// "background_id" or creates it. The existing row is locked and updated to its
-// own values, which fires UPDATE triggers. Create must set "background_id".
+// FindOrCreateByBackgroundID returns the row in the `backgrounds` table with create's
+// `background_id` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `background_id`.
 func (t BackgroundsTable) FindOrCreateByBackgroundID(ctx context.Context, db DB, create *BackgroundsInput) (*Background, error) {
 	return t.upsert(ctx, db, []int{1}, create, t.New())
 }
 
-// columns of the "backgrounds" table in the order of the row's fields
+// columns of the `backgrounds` table in the order of the row's fields
 func (BackgroundsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -216,7 +241,7 @@ func (BackgroundsTable) one(rows []*Background, err error) (*Background, error) 
 	return rows[0], nil
 }
 
-// upsert creates a row in the "backgrounds" table or updates the row that conflicts
+// upsert creates a row in the `backgrounds` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t BackgroundsTable) upsert(ctx context.Context, db DB, key []int, create, update *BackgroundsInput) (*Background, error) {
 	sql, params, err := upsert(`"backgrounds"`, t.columns(), create.row(), key, update.row())
@@ -230,20 +255,21 @@ func (t BackgroundsTable) upsert(ctx context.Context, db DB, key []int, create, 
 	return rows[0], nil
 }
 
-// BackgroundsInput sets the columns of a row in the "backgrounds" table.
-// Unset columns are left to the database.
+// BackgroundsInput sets the columns of a row in the `backgrounds` table. Start one
+// with [BackgroundsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type BackgroundsInput struct {
 	values [2]any
 	set    [2]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *BackgroundsInput) ID(value int) *BackgroundsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// BackgroundID sets the "background_id" column
+// BackgroundID sets the `background_id` column
 func (in *BackgroundsInput) BackgroundID(value string) *BackgroundsInput {
 	in.values[1], in.set[1] = value, true
 	return in
@@ -257,10 +283,12 @@ func (in *BackgroundsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// BackgroundsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "backgrounds" table
+// BackgroundsCondition is a condition for the `backgrounds` table, made by
+// [BackgroundsTable.Where], [BackgroundsTable.Order], [BackgroundsTable.Limit] and [BackgroundsTable.Offset]. Another table's conditions don't compile.
 type BackgroundsCondition = condition[BackgroundsTable]
 
-// BackgroundsWhere filters rows in the "backgrounds" table. Filters are combined with AND.
+// BackgroundsWhere filters rows in the `backgrounds` table. Start one with
+// [BackgroundsTable.Where] and chain its filters, which are combined with AND.
 type BackgroundsWhere struct {
 	formats []string
 	params  []any
@@ -270,161 +298,162 @@ func (w *BackgroundsWhere) clause(BackgroundsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *BackgroundsWhere) ID(value int) *BackgroundsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *BackgroundsWhere) IDNot(value int) *BackgroundsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *BackgroundsWhere) IDLt(value int) *BackgroundsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *BackgroundsWhere) IDLte(value int) *BackgroundsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *BackgroundsWhere) IDGt(value int) *BackgroundsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *BackgroundsWhere) IDGte(value int) *BackgroundsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *BackgroundsWhere) IDIn(values ...int) *BackgroundsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *BackgroundsWhere) IDNotIn(values ...int) *BackgroundsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// BackgroundID filters rows where "background_id" equals value
+// BackgroundID filters rows where `background_id` equals value
 func (w *BackgroundsWhere) BackgroundID(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDNot filters rows where "background_id" doesn't equal value
+// BackgroundIDNot filters rows where `background_id` doesn't equal value
 func (w *BackgroundsWhere) BackgroundIDNot(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDContains filters rows where "background_id" contains value
+// BackgroundIDContains filters rows where `background_id` contains value
 func (w *BackgroundsWhere) BackgroundIDContains(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDNotContains filters rows where "background_id" doesn't contain value
+// BackgroundIDNotContains filters rows where `background_id` doesn't contain value
 func (w *BackgroundsWhere) BackgroundIDNotContains(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" NOT LIKE '%%' || %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDStartsWith filters rows where "background_id" starts with value
+// BackgroundIDStartsWith filters rows where `background_id` starts with value
 func (w *BackgroundsWhere) BackgroundIDStartsWith(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDNotStartsWith filters rows where "background_id" doesn't start with value
+// BackgroundIDNotStartsWith filters rows where `background_id` doesn't start with value
 func (w *BackgroundsWhere) BackgroundIDNotStartsWith(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" NOT LIKE %s || '%%'`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDEndsWith filters rows where "background_id" ends with value
+// BackgroundIDEndsWith filters rows where `background_id` ends with value
 func (w *BackgroundsWhere) BackgroundIDEndsWith(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDNotEndsWith filters rows where "background_id" doesn't end with value
+// BackgroundIDNotEndsWith filters rows where `background_id` doesn't end with value
 func (w *BackgroundsWhere) BackgroundIDNotEndsWith(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" NOT LIKE '%%' || %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDLt filters rows where "background_id" is less than value
+// BackgroundIDLt filters rows where `background_id` is less than value
 func (w *BackgroundsWhere) BackgroundIDLt(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDLte filters rows where "background_id" is less than or equal to value
+// BackgroundIDLte filters rows where `background_id` is less than or equal to value
 func (w *BackgroundsWhere) BackgroundIDLte(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDGt filters rows where "background_id" is greater than value
+// BackgroundIDGt filters rows where `background_id` is greater than value
 func (w *BackgroundsWhere) BackgroundIDGt(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDGte filters rows where "background_id" is greater than or equal to value
+// BackgroundIDGte filters rows where `background_id` is greater than or equal to value
 func (w *BackgroundsWhere) BackgroundIDGte(value string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// BackgroundIDIn filters rows where "background_id" is in values
+// BackgroundIDIn filters rows where `background_id` is in values
 func (w *BackgroundsWhere) BackgroundIDIn(values ...string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" = ANY(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// BackgroundIDNotIn filters rows where "background_id" is not in values
+// BackgroundIDNotIn filters rows where `background_id` is not in values
 func (w *BackgroundsWhere) BackgroundIDNotIn(values ...string) *BackgroundsWhere {
 	w.formats = append(w.formats, `"background_id" != ALL(%s)`)
 	w.params = append(w.params, append([]string{}, values...))
 	return w
 }
 
-// BackgroundsOrder sorts rows in the "backgrounds" table
+// BackgroundsOrder sorts rows in the `backgrounds` table. Start one with
+// [BackgroundsTable.Order] and chain its sorts.
 type BackgroundsOrder struct {
 	formats []string
 }
@@ -433,25 +462,25 @@ func (o *BackgroundsOrder) clause(BackgroundsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *BackgroundsOrder) IDAsc() *BackgroundsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *BackgroundsOrder) IDDesc() *BackgroundsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// BackgroundIDAsc sorts rows by "background_id" ASC
+// BackgroundIDAsc sorts rows by `background_id` ASC
 func (o *BackgroundsOrder) BackgroundIDAsc() *BackgroundsOrder {
 	o.formats = append(o.formats, `"background_id" ASC`)
 	return o
 }
 
-// BackgroundIDDesc sorts rows by "background_id" DESC
+// BackgroundIDDesc sorts rows by `background_id` DESC
 func (o *BackgroundsOrder) BackgroundIDDesc() *BackgroundsOrder {
 	o.formats = append(o.formats, `"background_id" DESC`)
 	return o

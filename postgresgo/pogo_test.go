@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"reflect"
 	"strings"
@@ -22,12 +23,16 @@ type testDB struct {
 	*pgxpool.Pool
 	queries []string
 	batches int
+	before  func(sql string) // runs before each query, when set
 }
 
 var _ pgx.QueryTracer = (*testDB)(nil)
 
 func (db *testDB) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	db.queries = append(db.queries, data.SQL)
+	if db.before != nil {
+		db.before(data.SQL)
+	}
 	return ctx
 }
 
@@ -628,12 +633,13 @@ func TestUpdateDeleteLimit(t *testing.T) {
 	is.Equal(len(teams), 0)
 }
 
-// conditions from another table don't compile
+// conditions and includes from another table don't compile
 func TestCrossTableConditions(t *testing.T) {
 	is := is.New(t)
-	out, err := exec.CommandContext(t.Context(), "go", "vet", "./testdata/crosstable").CombinedOutput()
+	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", os.DevNull, "./testdata/crosstable").CombinedOutput()
 	is.True(err != nil)
 	is.True(strings.Contains(string(out), `*pogo.CronsWhere does not implement pogo.condition[pogo.TeamsTable]`))
+	is.True(strings.Contains(string(out), `*pogo.OrgsInclude does not implement pogo.condition[pogo.ProjectsTable]`))
 }
 
 func TestConditions(t *testing.T) {
@@ -902,4 +908,382 @@ func TestMixedCaseEnum(t *testing.T) {
 	tasks, err := pogo.Tasks.FindMany(ctx, db, pogo.Tasks.Where().StateIn(pogo.TaskStateDone, pogo.TaskStateTodo))
 	is.NoErr(err)
 	is.Equal(len(tasks), 1)
+}
+
+// createOrgs creates two orgs, acme with members, projects, lanes and cards,
+// and empty without any
+func createOrgs(t testing.TB, db *testDB) {
+	t.Helper()
+	is := is.New(t)
+	ctx := t.Context()
+	_, err := pogo.Orgs.CreateMany(ctx, db, pogo.Orgs.New().Name("acme"), pogo.Orgs.New().Name("empty"))
+	is.NoErr(err)
+	_, err = pogo.Members.CreateMany(ctx, db, pogo.Members.New().OrgID(1).Name("ann"), pogo.Members.New().OrgID(1).Name("bob"))
+	is.NoErr(err)
+	_, err = pogo.Agents.Create(ctx, db, pogo.Agents.New().ID(1).Model("opus"))
+	is.NoErr(err)
+	_, err = pogo.Profiles.Create(ctx, db, pogo.Profiles.New().MemberID(2).Bio("hi"))
+	is.NoErr(err)
+	_, err = pogo.Projects.CreateMany(ctx, db, pogo.Projects.New().OrgID(1).Slug("api"), pogo.Projects.New().OrgID(1).Slug("web"))
+	is.NoErr(err)
+	_, err = pogo.MemberProjects.CreateMany(ctx, db,
+		pogo.MemberProjects.New().MemberID(1).ProjectID(1).Role("owner"),
+		pogo.MemberProjects.New().MemberID(2).ProjectID(1).Role("viewer"),
+		pogo.MemberProjects.New().MemberID(2).ProjectID(2).Role("owner"),
+	)
+	is.NoErr(err)
+	_, err = pogo.Lanes.CreateMany(ctx, db,
+		pogo.Lanes.New().ProjectID(1).ManagerID(1).ReviewerID(2).Name("todo"),
+		pogo.Lanes.New().ProjectID(1).Name("done"),
+	)
+	is.NoErr(err)
+	_, err = pogo.Cards.CreateMany(ctx, db,
+		pogo.Cards.New().LaneID(1).Title("one"),
+		pogo.Cards.New().LaneID(1).ParentID(1).Title("two"),
+		pogo.Cards.New().LaneID(2).Title("three"),
+	)
+	is.NoErr(err)
+	_, err = pogo.Labels.CreateMany(ctx, db, pogo.Labels.New().Name("bug"), pogo.Labels.New().Name("feature"), pogo.Labels.New().Name("chore"))
+	is.NoErr(err)
+	_, err = pogo.CardLabels.CreateMany(ctx, db,
+		pogo.CardLabels.New().CardID(1).LabelID(1),
+		pogo.CardLabels.New().CardID(1).LabelID(2),
+		pogo.CardLabels.New().CardID(2).LabelID(2),
+	)
+	is.NoErr(err)
+	db.queries = nil
+}
+
+// pluck a string field from each row
+func pluck[Row any](rows []*Row, field func(*Row) string) []string {
+	values := []string{}
+	for _, row := range rows {
+		values = append(values, field(row))
+	}
+	return values
+}
+
+func TestIncludeHasMany(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	orgs, err := pogo.Orgs.FindMany(t.Context(), db,
+		pogo.Orgs.Order().IDAsc(),
+		pogo.Orgs.Include().Projects(pogo.Projects.Order().SlugDesc()),
+	)
+	is.NoErr(err)
+	// in a transaction, so the queries read the same snapshot
+	is.Equal(db.queries, []string{
+		`begin isolation level repeatable read read only`,
+		`SELECT "id", "name" FROM "orgs" ORDER BY "id" ASC`,
+		`SELECT "id", "org_id", "slug" FROM "projects" WHERE "org_id" = ANY($1) ORDER BY "slug" DESC`,
+		`rollback`,
+	})
+	is.Equal(pluck(orgs[0].Projects, func(p *pogo.Project) string { return p.Slug }), []string{"web", "api"})
+	// included, but none
+	is.Equal(orgs[1].Projects, []*pogo.Project{})
+	// not included
+	is.Equal(orgs[0].Members, nil)
+}
+
+func TestIncludeBelongsTo(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	lanes, err := pogo.Lanes.FindMany(t.Context(), db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Include().Manager().Project())
+	is.NoErr(err)
+	is.Equal(len(db.queries), 5)
+	is.Equal(db.queries[2], `SELECT "id", "org_id", "name" FROM "members" WHERE "id" = ANY($1)`)
+	is.Equal(lanes[0].Manager.Name, "ann")
+	is.Equal(lanes[0].Project.Slug, "api")
+	// the lanes share the project
+	is.True(lanes[0].Project == lanes[1].Project)
+	// included, but manager_id is NULL
+	is.Equal(lanes[1].ManagerID, nil)
+	is.Equal(lanes[1].Manager, nil)
+	// not included
+	is.Equal(lanes[0].Reviewer, nil)
+}
+
+func TestIncludeHasOne(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	members, err := pogo.Members.FindMany(t.Context(), db, pogo.Members.Order().IDAsc(), pogo.Members.Include().Agent().Profile())
+	is.NoErr(err)
+	is.Equal(len(db.queries), 5)
+	// through the primary key
+	is.Equal(members[0].Agent.Model, "opus")
+	is.Equal(members[1].Agent, nil)
+	// through a unique column
+	is.Equal(members[0].Profile, nil)
+	is.Equal(members[1].Profile.Bio, "hi")
+}
+
+func TestIncludeManyToMany(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	cards, err := pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().Labels(pogo.Labels.Order().NameDesc()))
+	is.NoErr(err)
+	is.Equal(db.queries, []string{
+		`begin isolation level repeatable read read only`,
+		`SELECT "id", "lane_id", "parent_id", "title" FROM "cards" ORDER BY "id" ASC`,
+		`SELECT "card_id", "label_id" FROM "cards_labels" WHERE "card_id" = ANY($1)`,
+		`SELECT "id", "name" FROM "labels" WHERE "id" = ANY($1) ORDER BY "name" DESC`,
+		`rollback`,
+	})
+	name := func(label *pogo.Label) string { return label.Name }
+	// in the order of the labels
+	is.Equal(pluck(cards[0].Labels, name), []string{"feature", "bug"})
+	is.Equal(pluck(cards[1].Labels, name), []string{"feature"})
+	is.Equal(cards[2].Labels, []*pogo.Label{})
+	// the cards share the label
+	is.True(cards[0].Labels[0] == cards[1].Labels[0])
+	// join tables with more columns can also include their rows
+	projects, err := pogo.Projects.FindMany(ctx, db, pogo.Projects.Order().IDAsc(), pogo.Projects.Include().Members().MemberProjects())
+	is.NoErr(err)
+	is.Equal(pluck(projects[0].Members, func(m *pogo.Member) string { return m.Name }), []string{"ann", "bob"})
+	is.Equal(pluck(projects[0].MemberProjects, func(m *pogo.MemberProject) string { return m.Role }), []string{"owner", "viewer"})
+	is.Equal(pluck(projects[1].Members, func(m *pogo.Member) string { return m.Name }), []string{"bob"})
+}
+
+func TestIncludeNested(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	orgs, err := pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Order().IDAsc(), pogo.Orgs.Include().Projects(
+		pogo.Projects.Include().Lanes(
+			pogo.Lanes.Order().IDAsc(),
+			pogo.Lanes.Include().Manager().Cards(pogo.Cards.Include().Parent().CardsByParent()),
+		),
+	))
+	is.NoErr(err)
+	// a query for the orgs and each of the 6 includes, no matter how many rows,
+	// in one transaction
+	is.Equal(len(db.queries), 9)
+	lanes := orgs[0].Projects[0].Lanes
+	is.Equal(pluck(lanes, func(l *pogo.Lane) string { return l.Name }), []string{"todo", "done"})
+	is.Equal(lanes[0].Manager.Name, "ann")
+	cards := lanes[0].Cards
+	is.Equal(cards[0].Parent, nil)
+	is.Equal(cards[1].Parent.Title, "one")
+	is.Equal(pluck(cards[0].CardsByParent, func(c *pogo.Card) string { return c.Title }), []string{"two"})
+	is.Equal(cards[1].CardsByParent, []*pogo.Card{})
+	is.Equal(orgs[0].Projects[1].Lanes, []*pogo.Lane{})
+}
+
+func TestIncludeConditions(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	// the conditions filter what's included, not which rows are found
+	orgs, err := pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Order().IDAsc(), pogo.Orgs.Include().Projects(pogo.Projects.Where().Slug("web")))
+	is.NoErr(err)
+	is.Equal(db.queries[2], `SELECT "id", "org_id", "slug" FROM "projects" WHERE "org_id" = ANY($1) AND "slug" = $2`)
+	is.Equal(len(orgs), 2)
+	is.Equal(pluck(orgs[0].Projects, func(p *pogo.Project) string { return p.Slug }), []string{"web"})
+}
+
+func TestIncludeNoRows(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	orgs, err := pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Where().Name("missing"), pogo.Orgs.Include().Projects().Members())
+	is.NoErr(err)
+	is.Equal(len(orgs), 0)
+	is.Equal(db.queries, []string{
+		`begin isolation level repeatable read read only`,
+		`SELECT "id", "name" FROM "orgs" WHERE "name" = $1`,
+		`rollback`,
+	})
+}
+
+func TestIncludeFind(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	org, err := pogo.Orgs.Find(ctx, db, pogo.Orgs.Where().Name("acme"), pogo.Orgs.Include().Members())
+	is.NoErr(err)
+	is.Equal(len(org.Members), 2)
+	org, err = pogo.Orgs.FindByID(ctx, db, 1, pogo.Orgs.Include().Projects())
+	is.NoErr(err)
+	is.Equal(len(org.Projects), 2)
+	is.Equal(org.Members, nil)
+}
+
+func TestIncludeJSON(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	orgs, err := pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Order().IDAsc(), pogo.Orgs.Include().Projects())
+	is.NoErr(err)
+	data, err := json.Marshal(orgs)
+	is.NoErr(err)
+	// members weren't included and empty has no projects
+	is.Equal(string(data), `[{"id":1,"name":"acme","projects":[{"id":1,"org_id":1,"slug":"api"},{"id":2,"org_id":1,"slug":"web"}]},{"id":2,"name":"empty","projects":[]}]`)
+	// a NULL foreign key leaves out the column and the included row
+	lane, err := pogo.Lanes.FindByID(ctx, db, 2, pogo.Lanes.Include().Manager())
+	is.NoErr(err)
+	data, err = json.Marshal(lane)
+	is.NoErr(err)
+	is.Equal(string(data), `{"id":2,"project_id":1,"name":"done"}`)
+}
+
+// UPDATE and DELETE don't include rows
+func TestIncludeUpdateDelete(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	_, err := pogo.Orgs.UpdateMany(ctx, db, pogo.Orgs.New().Name("acme"), pogo.Orgs.Include().Projects())
+	is.Equal(err.Error(), "pogo: unable to update org: includes aren't supported")
+	_, err = pogo.Orgs.DeleteMany(ctx, db, pogo.Orgs.Include().Projects())
+	is.Equal(err.Error(), "pogo: unable to delete org: includes aren't supported")
+	is.Equal(len(db.queries), 0)
+}
+
+// includes read the same snapshot as the rows they're included in
+func TestIncludeSnapshot(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	// delete the project, and its lanes, after the lanes are found
+	db.before = func(sql string) {
+		if strings.HasPrefix(sql, `SELECT "id", "org_id", "slug" FROM "projects"`) {
+			db.before = nil
+			_, err := db.Exec(ctx, `DELETE FROM "projects" WHERE "id" = 1`)
+			is.NoErr(err)
+		}
+	}
+	lanes, err := pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Include().Project())
+	is.NoErr(err)
+	is.Equal(len(lanes), 2)
+	is.Equal(lanes[0].Project.Slug, "api")
+	lanes, err = pogo.Lanes.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(lanes), 0)
+}
+
+// includes use a transaction that's passed in
+func TestIncludeTx(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	tx, err := db.Begin(ctx)
+	is.NoErr(err)
+	defer tx.Rollback(ctx)
+	org, err := pogo.Orgs.Create(ctx, tx, pogo.Orgs.New().Name("acme"))
+	is.NoErr(err)
+	_, err = pogo.Projects.Create(ctx, tx, pogo.Projects.New().OrgID(org.ID).Slug("api"))
+	is.NoErr(err)
+	db.queries = nil
+	// the rows aren't committed, so they're only found in the transaction
+	org, err = pogo.Orgs.FindByID(ctx, tx, org.ID, pogo.Orgs.Include().Projects())
+	is.NoErr(err)
+	is.Equal(len(org.Projects), 1)
+	is.Equal(len(db.queries), 2)
+	is.NoErr(tx.Commit(ctx))
+	orgs, err := pogo.Orgs.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(orgs), 1)
+}
+
+// includes use a transaction begun with SQL on a connection
+func TestIncludeConnTx(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	url, err := getUrl()
+	is.NoErr(err)
+	conn, err := pgx.Connect(ctx, url)
+	is.NoErr(err)
+	defer conn.Close(context.Background())
+	_, err = conn.Exec(ctx, `BEGIN`)
+	is.NoErr(err)
+	org, err := pogo.Orgs.Create(ctx, conn, pogo.Orgs.New().Name("acme"))
+	is.NoErr(err)
+	_, err = pogo.Projects.Create(ctx, conn, pogo.Projects.New().OrgID(org.ID).Slug("api"))
+	is.NoErr(err)
+	org, err = pogo.Orgs.FindByID(ctx, conn, org.ID, pogo.Orgs.Include().Projects())
+	is.NoErr(err)
+	is.Equal(len(org.Projects), 1)
+	// still in the transaction
+	is.Equal(conn.PgConn().TxStatus(), byte('T'))
+	_, err = conn.Exec(ctx, `COMMIT`)
+	is.NoErr(err)
+	orgs, err := pogo.Orgs.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(orgs), 1)
+}
+
+func TestWhereBelongsTo(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	lanes, err := pogo.Lanes.FindMany(t.Context(), db, pogo.Lanes.Where().Manager(pogo.Members.Where().Name("ann")))
+	is.NoErr(err)
+	is.Equal(db.queries, []string{`SELECT "id", "project_id", "manager_id", "reviewer_id", "name" FROM "lanes" WHERE "manager_id" IN (SELECT "id" FROM "members" WHERE "name" = $1)`})
+	is.Equal(pluck(lanes, func(l *pogo.Lane) string { return l.Name }), []string{"todo"})
+	// a foreign key to its own table
+	cards, err := pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Where().Parent(pogo.Cards.Where().Title("one")))
+	is.NoErr(err)
+	is.Equal(pluck(cards, func(c *pogo.Card) string { return c.Title }), []string{"two"})
+}
+
+func TestWhereHasMany(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	// any project matches
+	orgs, err := pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Where().Projects(pogo.Projects.Where()))
+	is.NoErr(err)
+	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "orgs" WHERE "id" IN (SELECT "org_id" FROM "projects")`})
+	is.Equal(pluck(orgs, func(o *pogo.Org) string { return o.Name }), []string{"acme"})
+	// has one
+	members, err := pogo.Members.FindMany(ctx, db, pogo.Members.Where().Agent(pogo.Agents.Where().Model("opus")))
+	is.NoErr(err)
+	is.Equal(pluck(members, func(m *pogo.Member) string { return m.Name }), []string{"ann"})
+	// many to many
+	db.queries = nil
+	cards, err := pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), pogo.Cards.Where().Labels(pogo.Labels.Where().Name("feature")))
+	is.NoErr(err)
+	is.Equal(db.queries, []string{`SELECT "id", "lane_id", "parent_id", "title" FROM "cards" WHERE "id" IN (SELECT "card_id" FROM "cards_labels" WHERE "label_id" IN (SELECT "id" FROM "labels" WHERE "name" = $1)) ORDER BY "id" ASC`})
+	is.Equal(pluck(cards, func(c *pogo.Card) string { return c.Title }), []string{"one", "two"})
+}
+
+func TestWhereNested(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	// params are numbered in order through the subqueries
+	where := pogo.Orgs.Where().Name("acme").Projects(pogo.Projects.Where().Slug("api").Lanes(pogo.Lanes.Where().Manager(pogo.Members.Where().Name("ann"))))
+	orgs, err := pogo.Orgs.FindMany(t.Context(), db, where, pogo.Orgs.Limit(5))
+	is.NoErr(err)
+	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "orgs" WHERE "name" = $1 AND "id" IN (SELECT "org_id" FROM "projects" WHERE "slug" = $2 AND "id" IN (SELECT "project_id" FROM "lanes" WHERE "manager_id" IN (SELECT "id" FROM "members" WHERE "name" = $3))) LIMIT $4`})
+	is.Equal(len(orgs), 1)
+	orgs, err = pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Where().Projects(pogo.Projects.Where().Lanes(pogo.Lanes.Where().Manager(pogo.Members.Where().Name("bob")))))
+	is.NoErr(err)
+	is.Equal(len(orgs), 0)
+}
+
+// filtering by an association is separate from including it
+func TestWhereInclude(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	orgs, err := pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Where().Projects(pogo.Projects.Where().Slug("web")), pogo.Orgs.Include().Projects())
+	is.NoErr(err)
+	is.Equal(len(orgs), 1)
+	is.Equal(pluck(orgs[0].Projects, func(p *pogo.Project) string { return p.Slug }), []string{"api", "web"})
+	// updates and deletes can filter by associations too
+	lanes, err := pogo.Lanes.DeleteMany(ctx, db, pogo.Lanes.Where().Project(pogo.Projects.Where().Slug("api")).Manager(pogo.Members.Where().Name("ann")))
+	is.NoErr(err)
+	is.Equal(pluck(lanes, func(l *pogo.Lane) string { return l.Name }), []string{"todo"})
 }

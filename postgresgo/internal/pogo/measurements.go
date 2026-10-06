@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Measurement is a row in the "measurements" table
+// Measurement is a row in the `measurements` table, which [Measurements] queries.
 type Measurement struct {
 	ID       int     `json:"id,omitzero"`
 	Ratio    float32 `json:"ratio,omitzero"`
@@ -18,39 +18,45 @@ type Measurement struct {
 	Pair     *string `json:"pair,omitzero"`
 }
 
-// Measurements is the "measurements" table
+// Measurements queries the `measurements` table, whose rows are [Measurement]
 var Measurements = MeasurementsTable{}
 
-// MeasurementsTable has the methods for querying the "measurements" table.
-// Embed it to add these methods to your own types.
+// MeasurementsTable has the methods for querying the `measurements` table. Use it
+// through [Measurements], or embed it to add these methods to your own types.
 type MeasurementsTable struct{}
 
-// New input for creating a row in the "measurements" table
+// New starts an input that sets columns for [MeasurementsTable.Create],
+// [MeasurementsTable.UpdateMany] and the other methods that write rows
 func (MeasurementsTable) New() *MeasurementsInput {
 	return &MeasurementsInput{}
 }
 
-// Where filters rows in the "measurements" table
+// Where starts a filter for [MeasurementsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (MeasurementsTable) Where() *MeasurementsWhere {
 	return &MeasurementsWhere{}
 }
 
-// Order sorts rows in the "measurements" table
+// Order starts a sort for [MeasurementsTable.Find] and [MeasurementsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (MeasurementsTable) Order() *MeasurementsOrder {
 	return &MeasurementsOrder{}
 }
 
-// Limit the number of rows from the "measurements" table
+// Limit the number of rows that [MeasurementsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (MeasurementsTable) Limit(n int) MeasurementsCondition {
 	return limit[MeasurementsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "measurements" table
+// Offset skips the first n rows that [MeasurementsTable.Find] and [MeasurementsTable.FindMany]
+// find. Use it with [MeasurementsTable.Order], so the rows are in a stable order.
 func (MeasurementsTable) Offset(n int) MeasurementsCondition {
 	return limit[MeasurementsTable]{"OFFSET", n}
 }
 
-// Create a row in the "measurements" table
+// Create a row in the `measurements` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t MeasurementsTable) Create(ctx context.Context, db DB, input *MeasurementsInput) (*Measurement, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -59,7 +65,8 @@ func (t MeasurementsTable) Create(ctx context.Context, db DB, input *Measurement
 	return rows[0], nil
 }
 
-// CreateMany rows in the "measurements" table with a single INSERT
+// CreateMany rows in the `measurements` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t MeasurementsTable) CreateMany(ctx context.Context, db DB, inputs ...*MeasurementsInput) ([]*Measurement, error) {
 	if len(inputs) == 0 {
 		return []*Measurement{}, nil
@@ -76,12 +83,14 @@ func (t MeasurementsTable) CreateMany(ctx context.Context, db DB, inputs ...*Mea
 	return results, nil
 }
 
-// Find the first row in the "measurements" table that matches the conditions
+// Find the first row in the `measurements` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t MeasurementsTable) Find(ctx context.Context, db DB, conds ...MeasurementsCondition) (*Measurement, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "measurements" table that match the conditions
+// FindMany rows in the `measurements` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t MeasurementsTable) FindMany(ctx context.Context, db DB, conds ...MeasurementsCondition) ([]*Measurement, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -95,7 +104,9 @@ func (t MeasurementsTable) FindMany(ctx context.Context, db DB, conds ...Measure
 	return rows, nil
 }
 
-// UpdateMany rows in the "measurements" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `measurements` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t MeasurementsTable) UpdateMany(ctx context.Context, db DB, input *MeasurementsInput, conds ...MeasurementsCondition) ([]*Measurement, error) {
 	sql, params, err := update(`"measurements"`, t.columns(), input.row())
 	if err != nil {
@@ -117,7 +128,9 @@ func (t MeasurementsTable) UpdateMany(ctx context.Context, db DB, input *Measure
 	return rows, nil
 }
 
-// DeleteMany rows in the "measurements" table that match the conditions
+// DeleteMany rows in the `measurements` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t MeasurementsTable) DeleteMany(ctx context.Context, db DB, conds ...MeasurementsCondition) ([]*Measurement, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -135,22 +148,28 @@ func (t MeasurementsTable) DeleteMany(ctx context.Context, db DB, conds ...Measu
 	return rows, nil
 }
 
-// FindByID finds the row in the "measurements" table by "id"
-func (t MeasurementsTable) FindByID(ctx context.Context, db DB, id int) (*Measurement, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `measurements` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t MeasurementsTable) FindByID(ctx context.Context, db DB, id int, conds ...MeasurementsCondition) (*Measurement, error) {
+	return t.one(t.FindMany(ctx, db, append([]MeasurementsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "measurements" table by "id"
+// UpdateByID sets the input's columns in the row of the `measurements` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t MeasurementsTable) UpdateByID(ctx context.Context, db DB, id int, input *MeasurementsInput) (*Measurement, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "measurements" table by "id"
+// DeleteByID deletes the row in the `measurements` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t MeasurementsTable) DeleteByID(ctx context.Context, db DB, id int) (*Measurement, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "measurements" table in the order of the row's fields
+// columns of the `measurements` table in the order of the row's fields
 func (MeasurementsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -172,7 +191,7 @@ func (MeasurementsTable) one(rows []*Measurement, err error) (*Measurement, erro
 	return rows[0], nil
 }
 
-// upsert creates a row in the "measurements" table or updates the row that conflicts
+// upsert creates a row in the `measurements` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t MeasurementsTable) upsert(ctx context.Context, db DB, key []int, create, update *MeasurementsInput) (*Measurement, error) {
 	sql, params, err := upsert(`"measurements"`, t.columns(), create.row(), key, update.row())
@@ -186,56 +205,57 @@ func (t MeasurementsTable) upsert(ctx context.Context, db DB, key []int, create,
 	return rows[0], nil
 }
 
-// MeasurementsInput sets the columns of a row in the "measurements" table.
-// Unset columns are left to the database.
+// MeasurementsInput sets the columns of a row in the `measurements` table. Start one
+// with [MeasurementsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type MeasurementsInput struct {
 	values [5]any
 	set    [5]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *MeasurementsInput) ID(value int) *MeasurementsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Ratio sets the "ratio" column
+// Ratio sets the `ratio` column
 func (in *MeasurementsInput) Ratio(value float32) *MeasurementsInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// Duration sets the "duration" column
+// Duration sets the `duration` column
 func (in *MeasurementsInput) Duration(value string) *MeasurementsInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// NullableDuration sets the "duration" column, which is NULL if value is nil
+// NullableDuration sets the `duration` column, which is NULL if value is nil
 func (in *MeasurementsInput) NullableDuration(value *string) *MeasurementsInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// Location sets the "location" column
+// Location sets the `location` column
 func (in *MeasurementsInput) Location(value string) *MeasurementsInput {
 	in.values[3], in.set[3] = value, true
 	return in
 }
 
-// NullableLocation sets the "location" column, which is NULL if value is nil
+// NullableLocation sets the `location` column, which is NULL if value is nil
 func (in *MeasurementsInput) NullableLocation(value *string) *MeasurementsInput {
 	in.values[3], in.set[3] = value, true
 	return in
 }
 
-// Pair sets the "pair" column
+// Pair sets the `pair` column
 func (in *MeasurementsInput) Pair(value string) *MeasurementsInput {
 	in.values[4], in.set[4] = value, true
 	return in
 }
 
-// NullablePair sets the "pair" column, which is NULL if value is nil
+// NullablePair sets the `pair` column, which is NULL if value is nil
 func (in *MeasurementsInput) NullablePair(value *string) *MeasurementsInput {
 	in.values[4], in.set[4] = value, true
 	return in
@@ -249,10 +269,12 @@ func (in *MeasurementsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// MeasurementsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "measurements" table
+// MeasurementsCondition is a condition for the `measurements` table, made by
+// [MeasurementsTable.Where], [MeasurementsTable.Order], [MeasurementsTable.Limit] and [MeasurementsTable.Offset]. Another table's conditions don't compile.
 type MeasurementsCondition = condition[MeasurementsTable]
 
-// MeasurementsWhere filters rows in the "measurements" table. Filters are combined with AND.
+// MeasurementsWhere filters rows in the `measurements` table. Start one with
+// [MeasurementsTable.Where] and chain its filters, which are combined with AND.
 type MeasurementsWhere struct {
 	formats []string
 	params  []any
@@ -262,119 +284,120 @@ func (w *MeasurementsWhere) clause(MeasurementsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *MeasurementsWhere) ID(value int) *MeasurementsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *MeasurementsWhere) IDNot(value int) *MeasurementsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *MeasurementsWhere) IDLt(value int) *MeasurementsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *MeasurementsWhere) IDLte(value int) *MeasurementsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *MeasurementsWhere) IDGt(value int) *MeasurementsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *MeasurementsWhere) IDGte(value int) *MeasurementsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *MeasurementsWhere) IDIn(values ...int) *MeasurementsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *MeasurementsWhere) IDNotIn(values ...int) *MeasurementsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// Ratio filters rows where "ratio" equals value
+// Ratio filters rows where `ratio` equals value
 func (w *MeasurementsWhere) Ratio(value float32) *MeasurementsWhere {
 	w.formats = append(w.formats, `"ratio" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// RatioNot filters rows where "ratio" doesn't equal value
+// RatioNot filters rows where `ratio` doesn't equal value
 func (w *MeasurementsWhere) RatioNot(value float32) *MeasurementsWhere {
 	w.formats = append(w.formats, `"ratio" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// RatioLt filters rows where "ratio" is less than value
+// RatioLt filters rows where `ratio` is less than value
 func (w *MeasurementsWhere) RatioLt(value float32) *MeasurementsWhere {
 	w.formats = append(w.formats, `"ratio" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// RatioLte filters rows where "ratio" is less than or equal to value
+// RatioLte filters rows where `ratio` is less than or equal to value
 func (w *MeasurementsWhere) RatioLte(value float32) *MeasurementsWhere {
 	w.formats = append(w.formats, `"ratio" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// RatioGt filters rows where "ratio" is greater than value
+// RatioGt filters rows where `ratio` is greater than value
 func (w *MeasurementsWhere) RatioGt(value float32) *MeasurementsWhere {
 	w.formats = append(w.formats, `"ratio" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// RatioGte filters rows where "ratio" is greater than or equal to value
+// RatioGte filters rows where `ratio` is greater than or equal to value
 func (w *MeasurementsWhere) RatioGte(value float32) *MeasurementsWhere {
 	w.formats = append(w.formats, `"ratio" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// RatioIn filters rows where "ratio" is in values
+// RatioIn filters rows where `ratio` is in values
 func (w *MeasurementsWhere) RatioIn(values ...float32) *MeasurementsWhere {
 	w.formats = append(w.formats, `"ratio" = ANY(%s)`)
 	w.params = append(w.params, append([]float32{}, values...))
 	return w
 }
 
-// RatioNotIn filters rows where "ratio" is not in values
+// RatioNotIn filters rows where `ratio` is not in values
 func (w *MeasurementsWhere) RatioNotIn(values ...float32) *MeasurementsWhere {
 	w.formats = append(w.formats, `"ratio" != ALL(%s)`)
 	w.params = append(w.params, append([]float32{}, values...))
 	return w
 }
 
-// MeasurementsOrder sorts rows in the "measurements" table
+// MeasurementsOrder sorts rows in the `measurements` table. Start one with
+// [MeasurementsTable.Order] and chain its sorts.
 type MeasurementsOrder struct {
 	formats []string
 }
@@ -383,25 +406,25 @@ func (o *MeasurementsOrder) clause(MeasurementsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *MeasurementsOrder) IDAsc() *MeasurementsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *MeasurementsOrder) IDDesc() *MeasurementsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// RatioAsc sorts rows by "ratio" ASC
+// RatioAsc sorts rows by `ratio` ASC
 func (o *MeasurementsOrder) RatioAsc() *MeasurementsOrder {
 	o.formats = append(o.formats, `"ratio" ASC`)
 	return o
 }
 
-// RatioDesc sorts rows by "ratio" DESC
+// RatioDesc sorts rows by `ratio` DESC
 func (o *MeasurementsOrder) RatioDesc() *MeasurementsOrder {
 	o.formats = append(o.formats, `"ratio" DESC`)
 	return o

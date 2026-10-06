@@ -9,45 +9,51 @@ import (
 	"strings"
 )
 
-// Big is a row in the "big" table
+// Big is a row in the `big` table, which [Bigs] queries.
 type Big struct {
 	ID    int   `json:"id,omitzero"`
 	Large int64 `json:"large,omitzero"`
 }
 
-// Bigs is the "big" table
+// Bigs queries the `big` table, whose rows are [Big]
 var Bigs = BigsTable{}
 
-// BigsTable has the methods for querying the "big" table.
-// Embed it to add these methods to your own types.
+// BigsTable has the methods for querying the `big` table. Use it
+// through [Bigs], or embed it to add these methods to your own types.
 type BigsTable struct{}
 
-// New input for creating a row in the "big" table
+// New starts an input that sets columns for [BigsTable.Create],
+// [BigsTable.UpdateMany] and the other methods that write rows
 func (BigsTable) New() *BigsInput {
 	return &BigsInput{}
 }
 
-// Where filters rows in the "big" table
+// Where starts a filter for [BigsTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (BigsTable) Where() *BigsWhere {
 	return &BigsWhere{}
 }
 
-// Order sorts rows in the "big" table
+// Order starts a sort for [BigsTable.Find] and [BigsTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (BigsTable) Order() *BigsOrder {
 	return &BigsOrder{}
 }
 
-// Limit the number of rows from the "big" table
+// Limit the number of rows that [BigsTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (BigsTable) Limit(n int) BigsCondition {
 	return limit[BigsTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "big" table
+// Offset skips the first n rows that [BigsTable.Find] and [BigsTable.FindMany]
+// find. Use it with [BigsTable.Order], so the rows are in a stable order.
 func (BigsTable) Offset(n int) BigsCondition {
 	return limit[BigsTable]{"OFFSET", n}
 }
 
-// Create a row in the "big" table
+// Create a row in the `big` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t BigsTable) Create(ctx context.Context, db DB, input *BigsInput) (*Big, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -56,7 +62,8 @@ func (t BigsTable) Create(ctx context.Context, db DB, input *BigsInput) (*Big, e
 	return rows[0], nil
 }
 
-// CreateMany rows in the "big" table with a single INSERT
+// CreateMany rows in the `big` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t BigsTable) CreateMany(ctx context.Context, db DB, inputs ...*BigsInput) ([]*Big, error) {
 	if len(inputs) == 0 {
 		return []*Big{}, nil
@@ -73,12 +80,14 @@ func (t BigsTable) CreateMany(ctx context.Context, db DB, inputs ...*BigsInput) 
 	return results, nil
 }
 
-// Find the first row in the "big" table that matches the conditions
+// Find the first row in the `big` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t BigsTable) Find(ctx context.Context, db DB, conds ...BigsCondition) (*Big, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "big" table that match the conditions
+// FindMany rows in the `big` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t BigsTable) FindMany(ctx context.Context, db DB, conds ...BigsCondition) ([]*Big, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -92,7 +101,9 @@ func (t BigsTable) FindMany(ctx context.Context, db DB, conds ...BigsCondition) 
 	return rows, nil
 }
 
-// UpdateMany rows in the "big" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `big` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t BigsTable) UpdateMany(ctx context.Context, db DB, input *BigsInput, conds ...BigsCondition) ([]*Big, error) {
 	sql, params, err := update(`"big"`, t.columns(), input.row())
 	if err != nil {
@@ -114,7 +125,9 @@ func (t BigsTable) UpdateMany(ctx context.Context, db DB, input *BigsInput, cond
 	return rows, nil
 }
 
-// DeleteMany rows in the "big" table that match the conditions
+// DeleteMany rows in the `big` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t BigsTable) DeleteMany(ctx context.Context, db DB, conds ...BigsCondition) ([]*Big, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -132,22 +145,28 @@ func (t BigsTable) DeleteMany(ctx context.Context, db DB, conds ...BigsCondition
 	return rows, nil
 }
 
-// FindByID finds the row in the "big" table by "id"
-func (t BigsTable) FindByID(ctx context.Context, db DB, id int) (*Big, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `big` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t BigsTable) FindByID(ctx context.Context, db DB, id int, conds ...BigsCondition) (*Big, error) {
+	return t.one(t.FindMany(ctx, db, append([]BigsCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "big" table by "id"
+// UpdateByID sets the input's columns in the row of the `big` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t BigsTable) UpdateByID(ctx context.Context, db DB, id int, input *BigsInput) (*Big, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "big" table by "id"
+// DeleteByID deletes the row in the `big` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t BigsTable) DeleteByID(ctx context.Context, db DB, id int) (*Big, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "big" table in the order of the row's fields
+// columns of the `big` table in the order of the row's fields
 func (BigsTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -166,7 +185,7 @@ func (BigsTable) one(rows []*Big, err error) (*Big, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "big" table or updates the row that conflicts
+// upsert creates a row in the `big` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t BigsTable) upsert(ctx context.Context, db DB, key []int, create, update *BigsInput) (*Big, error) {
 	sql, params, err := upsert(`"big"`, t.columns(), create.row(), key, update.row())
@@ -180,20 +199,21 @@ func (t BigsTable) upsert(ctx context.Context, db DB, key []int, create, update 
 	return rows[0], nil
 }
 
-// BigsInput sets the columns of a row in the "big" table.
-// Unset columns are left to the database.
+// BigsInput sets the columns of a row in the `big` table. Start one
+// with [BigsTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type BigsInput struct {
 	values [2]any
 	set    [2]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *BigsInput) ID(value int) *BigsInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// Large sets the "large" column
+// Large sets the `large` column
 func (in *BigsInput) Large(value int64) *BigsInput {
 	in.values[1], in.set[1] = value, true
 	return in
@@ -207,10 +227,12 @@ func (in *BigsInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// BigsCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "big" table
+// BigsCondition is a condition for the `big` table, made by
+// [BigsTable.Where], [BigsTable.Order], [BigsTable.Limit] and [BigsTable.Offset]. Another table's conditions don't compile.
 type BigsCondition = condition[BigsTable]
 
-// BigsWhere filters rows in the "big" table. Filters are combined with AND.
+// BigsWhere filters rows in the `big` table. Start one with
+// [BigsTable.Where] and chain its filters, which are combined with AND.
 type BigsWhere struct {
 	formats []string
 	params  []any
@@ -220,119 +242,120 @@ func (w *BigsWhere) clause(BigsTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *BigsWhere) ID(value int) *BigsWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *BigsWhere) IDNot(value int) *BigsWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *BigsWhere) IDLt(value int) *BigsWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *BigsWhere) IDLte(value int) *BigsWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *BigsWhere) IDGt(value int) *BigsWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *BigsWhere) IDGte(value int) *BigsWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *BigsWhere) IDIn(values ...int) *BigsWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *BigsWhere) IDNotIn(values ...int) *BigsWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// Large filters rows where "large" equals value
+// Large filters rows where `large` equals value
 func (w *BigsWhere) Large(value int64) *BigsWhere {
 	w.formats = append(w.formats, `"large" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LargeNot filters rows where "large" doesn't equal value
+// LargeNot filters rows where `large` doesn't equal value
 func (w *BigsWhere) LargeNot(value int64) *BigsWhere {
 	w.formats = append(w.formats, `"large" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LargeLt filters rows where "large" is less than value
+// LargeLt filters rows where `large` is less than value
 func (w *BigsWhere) LargeLt(value int64) *BigsWhere {
 	w.formats = append(w.formats, `"large" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LargeLte filters rows where "large" is less than or equal to value
+// LargeLte filters rows where `large` is less than or equal to value
 func (w *BigsWhere) LargeLte(value int64) *BigsWhere {
 	w.formats = append(w.formats, `"large" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LargeGt filters rows where "large" is greater than value
+// LargeGt filters rows where `large` is greater than value
 func (w *BigsWhere) LargeGt(value int64) *BigsWhere {
 	w.formats = append(w.formats, `"large" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LargeGte filters rows where "large" is greater than or equal to value
+// LargeGte filters rows where `large` is greater than or equal to value
 func (w *BigsWhere) LargeGte(value int64) *BigsWhere {
 	w.formats = append(w.formats, `"large" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// LargeIn filters rows where "large" is in values
+// LargeIn filters rows where `large` is in values
 func (w *BigsWhere) LargeIn(values ...int64) *BigsWhere {
 	w.formats = append(w.formats, `"large" = ANY(%s)`)
 	w.params = append(w.params, append([]int64{}, values...))
 	return w
 }
 
-// LargeNotIn filters rows where "large" is not in values
+// LargeNotIn filters rows where `large` is not in values
 func (w *BigsWhere) LargeNotIn(values ...int64) *BigsWhere {
 	w.formats = append(w.formats, `"large" != ALL(%s)`)
 	w.params = append(w.params, append([]int64{}, values...))
 	return w
 }
 
-// BigsOrder sorts rows in the "big" table
+// BigsOrder sorts rows in the `big` table. Start one with
+// [BigsTable.Order] and chain its sorts.
 type BigsOrder struct {
 	formats []string
 }
@@ -341,25 +364,25 @@ func (o *BigsOrder) clause(BigsTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *BigsOrder) IDAsc() *BigsOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *BigsOrder) IDDesc() *BigsOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// LargeAsc sorts rows by "large" ASC
+// LargeAsc sorts rows by `large` ASC
 func (o *BigsOrder) LargeAsc() *BigsOrder {
 	o.formats = append(o.formats, `"large" ASC`)
 	return o
 }
 
-// LargeDesc sorts rows by "large" DESC
+// LargeDesc sorts rows by `large` DESC
 func (o *BigsOrder) LargeDesc() *BigsOrder {
 	o.formats = append(o.formats, `"large" DESC`)
 	return o

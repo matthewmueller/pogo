@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Task is a row in the "tasks" table
+// Task is a row in the `tasks` table, which [Tasks] queries.
 type Task struct {
 	ID      int       `json:"id,omitzero"`
 	State   TaskState `json:"state,omitzero"`
@@ -17,39 +17,45 @@ type Task struct {
 	OwnerID *int      `json:"owner_id,omitzero"`
 }
 
-// Tasks is the "tasks" table
+// Tasks queries the `tasks` table, whose rows are [Task]
 var Tasks = TasksTable{}
 
-// TasksTable has the methods for querying the "tasks" table.
-// Embed it to add these methods to your own types.
+// TasksTable has the methods for querying the `tasks` table. Use it
+// through [Tasks], or embed it to add these methods to your own types.
 type TasksTable struct{}
 
-// New input for creating a row in the "tasks" table
+// New starts an input that sets columns for [TasksTable.Create],
+// [TasksTable.UpdateMany] and the other methods that write rows
 func (TasksTable) New() *TasksInput {
 	return &TasksInput{}
 }
 
-// Where filters rows in the "tasks" table
+// Where starts a filter for [TasksTable.FindMany] and the other methods that take
+// conditions. Its filters are combined with AND.
 func (TasksTable) Where() *TasksWhere {
 	return &TasksWhere{}
 }
 
-// Order sorts rows in the "tasks" table
+// Order starts a sort for [TasksTable.Find] and [TasksTable.FindMany].
+// Rows are sorted by each column in the order they're added.
 func (TasksTable) Order() *TasksOrder {
 	return &TasksOrder{}
 }
 
-// Limit the number of rows from the "tasks" table
+// Limit the number of rows that [TasksTable.FindMany] finds. When there's more
+// than one limit, the last one is used.
 func (TasksTable) Limit(n int) TasksCondition {
 	return limit[TasksTable]{"LIMIT", n}
 }
 
-// Offset skips the first n rows from the "tasks" table
+// Offset skips the first n rows that [TasksTable.Find] and [TasksTable.FindMany]
+// find. Use it with [TasksTable.Order], so the rows are in a stable order.
 func (TasksTable) Offset(n int) TasksCondition {
 	return limit[TasksTable]{"OFFSET", n}
 }
 
-// Create a row in the "tasks" table
+// Create a row in the `tasks` table and return it. Columns that the
+// input doesn't set get their defaults.
 func (t TasksTable) Create(ctx context.Context, db DB, input *TasksInput) (*Task, error) {
 	rows, err := t.CreateMany(ctx, db, input)
 	if err != nil {
@@ -58,7 +64,8 @@ func (t TasksTable) Create(ctx context.Context, db DB, input *TasksInput) (*Task
 	return rows[0], nil
 }
 
-// CreateMany rows in the "tasks" table with a single INSERT
+// CreateMany rows in the `tasks` table with a single INSERT and return them.
+// Columns that an input doesn't set get their defaults.
 func (t TasksTable) CreateMany(ctx context.Context, db DB, inputs ...*TasksInput) ([]*Task, error) {
 	if len(inputs) == 0 {
 		return []*Task{}, nil
@@ -75,12 +82,14 @@ func (t TasksTable) CreateMany(ctx context.Context, db DB, inputs ...*TasksInput
 	return results, nil
 }
 
-// Find the first row in the "tasks" table that matches the conditions
+// Find the first row in the `tasks` table that matches the conditions. It returns
+// an error for which [IsNotFound] is true when no row matches.
 func (t TasksTable) Find(ctx context.Context, db DB, conds ...TasksCondition) (*Task, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
-// FindMany rows in the "tasks" table that match the conditions
+// FindMany rows in the `tasks` table that match the conditions. It returns an
+// empty slice when no rows match.
 func (t TasksTable) FindMany(ctx context.Context, db DB, conds ...TasksCondition) ([]*Task, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -94,7 +103,9 @@ func (t TasksTable) FindMany(ctx context.Context, db DB, conds ...TasksCondition
 	return rows, nil
 }
 
-// UpdateMany rows in the "tasks" table that match the conditions
+// UpdateMany sets the input's columns in the rows of the `tasks` table that match
+// the conditions and returns the updated rows. It only takes Where conditions,
+// and without any, it updates every row.
 func (t TasksTable) UpdateMany(ctx context.Context, db DB, input *TasksInput, conds ...TasksCondition) ([]*Task, error) {
 	sql, params, err := update(`"tasks"`, t.columns(), input.row())
 	if err != nil {
@@ -116,7 +127,9 @@ func (t TasksTable) UpdateMany(ctx context.Context, db DB, input *TasksInput, co
 	return rows, nil
 }
 
-// DeleteMany rows in the "tasks" table that match the conditions
+// DeleteMany rows in the `tasks` table that match the conditions and return
+// the deleted rows. It only takes Where conditions, and without any, it deletes
+// every row.
 func (t TasksTable) DeleteMany(ctx context.Context, db DB, conds ...TasksCondition) ([]*Task, error) {
 	clauses, err := conditions(t, 0, conds...)
 	if err != nil {
@@ -134,22 +147,28 @@ func (t TasksTable) DeleteMany(ctx context.Context, db DB, conds ...TasksConditi
 	return rows, nil
 }
 
-// FindByID finds the row in the "tasks" table by "id"
-func (t TasksTable) FindByID(ctx context.Context, db DB, id int) (*Task, error) {
-	return t.one(t.FindMany(ctx, db, t.Where().ID(id)))
+// FindByID finds the row in the `tasks` table by `id`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t TasksTable) FindByID(ctx context.Context, db DB, id int, conds ...TasksCondition) (*Task, error) {
+	return t.one(t.FindMany(ctx, db, append([]TasksCondition{t.Where().ID(id)}, conds...)...))
 }
 
-// UpdateByID updates the row in the "tasks" table by "id"
+// UpdateByID sets the input's columns in the row of the `tasks` table
+// with `id` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
 func (t TasksTable) UpdateByID(ctx context.Context, db DB, id int, input *TasksInput) (*Task, error) {
 	return t.one(t.UpdateMany(ctx, db, input, t.Where().ID(id)))
 }
 
-// DeleteByID deletes the row in the "tasks" table by "id"
+// DeleteByID deletes the row in the `tasks` table with `id`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
 func (t TasksTable) DeleteByID(ctx context.Context, db DB, id int) (*Task, error) {
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
-// columns of the "tasks" table in the order of the row's fields
+// columns of the `tasks` table in the order of the row's fields
 func (TasksTable) columns() []column {
 	return []column{
 		{`"id"`, ``},
@@ -170,7 +189,7 @@ func (TasksTable) one(rows []*Task, err error) (*Task, error) {
 	return rows[0], nil
 }
 
-// upsert creates a row in the "tasks" table or updates the row that conflicts
+// upsert creates a row in the `tasks` table or updates the row that conflicts
 // on the key. A nil update updates the created columns.
 func (t TasksTable) upsert(ctx context.Context, db DB, key []int, create, update *TasksInput) (*Task, error) {
 	sql, params, err := upsert(`"tasks"`, t.columns(), create.row(), key, update.row())
@@ -184,44 +203,45 @@ func (t TasksTable) upsert(ctx context.Context, db DB, key []int, create, update
 	return rows[0], nil
 }
 
-// TasksInput sets the columns of a row in the "tasks" table.
-// Unset columns are left to the database.
+// TasksInput sets the columns of a row in the `tasks` table. Start one
+// with [TasksTable.New]. Columns it doesn't set get their defaults when
+// creating and are left as they are when updating.
 type TasksInput struct {
 	values [4]any
 	set    [4]bool
 }
 
-// ID sets the "id" column
+// ID sets the `id` column
 func (in *TasksInput) ID(value int) *TasksInput {
 	in.values[0], in.set[0] = value, true
 	return in
 }
 
-// State sets the "state" column
+// State sets the `state` column
 func (in *TasksInput) State(value TaskState) *TasksInput {
 	in.values[1], in.set[1] = value, true
 	return in
 }
 
-// Color sets the "color" column
+// Color sets the `color` column
 func (in *TasksInput) Color(value string) *TasksInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// NullableColor sets the "color" column, which is NULL if value is nil
+// NullableColor sets the `color` column, which is NULL if value is nil
 func (in *TasksInput) NullableColor(value *string) *TasksInput {
 	in.values[2], in.set[2] = value, true
 	return in
 }
 
-// OwnerID sets the "owner_id" column
+// OwnerID sets the `owner_id` column
 func (in *TasksInput) OwnerID(value int) *TasksInput {
 	in.values[3], in.set[3] = value, true
 	return in
 }
 
-// NullableOwnerID sets the "owner_id" column, which is NULL if value is nil
+// NullableOwnerID sets the `owner_id` column, which is NULL if value is nil
 func (in *TasksInput) NullableOwnerID(value *int) *TasksInput {
 	in.values[3], in.set[3] = value, true
 	return in
@@ -235,10 +255,12 @@ func (in *TasksInput) row() *row {
 	return &row{in.values[:], in.set[:]}
 }
 
-// TasksCondition is a WHERE, ORDER BY, LIMIT or OFFSET clause for the "tasks" table
+// TasksCondition is a condition for the `tasks` table, made by
+// [TasksTable.Where], [TasksTable.Order], [TasksTable.Limit] and [TasksTable.Offset]. Another table's conditions don't compile.
 type TasksCondition = condition[TasksTable]
 
-// TasksWhere filters rows in the "tasks" table. Filters are combined with AND.
+// TasksWhere filters rows in the `tasks` table. Start one with
+// [TasksTable.Where] and chain its filters, which are combined with AND.
 type TasksWhere struct {
 	formats []string
 	params  []any
@@ -248,147 +270,147 @@ func (w *TasksWhere) clause(TasksTable) *clause {
 	return &clause{kind: "WHERE", format: strings.Join(w.formats, " AND "), params: w.params}
 }
 
-// ID filters rows where "id" equals value
+// ID filters rows where `id` equals value
 func (w *TasksWhere) ID(value int) *TasksWhere {
 	w.formats = append(w.formats, `"id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDNot filters rows where "id" doesn't equal value
+// IDNot filters rows where `id` doesn't equal value
 func (w *TasksWhere) IDNot(value int) *TasksWhere {
 	w.formats = append(w.formats, `"id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLt filters rows where "id" is less than value
+// IDLt filters rows where `id` is less than value
 func (w *TasksWhere) IDLt(value int) *TasksWhere {
 	w.formats = append(w.formats, `"id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDLte filters rows where "id" is less than or equal to value
+// IDLte filters rows where `id` is less than or equal to value
 func (w *TasksWhere) IDLte(value int) *TasksWhere {
 	w.formats = append(w.formats, `"id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGt filters rows where "id" is greater than value
+// IDGt filters rows where `id` is greater than value
 func (w *TasksWhere) IDGt(value int) *TasksWhere {
 	w.formats = append(w.formats, `"id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDGte filters rows where "id" is greater than or equal to value
+// IDGte filters rows where `id` is greater than or equal to value
 func (w *TasksWhere) IDGte(value int) *TasksWhere {
 	w.formats = append(w.formats, `"id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// IDIn filters rows where "id" is in values
+// IDIn filters rows where `id` is in values
 func (w *TasksWhere) IDIn(values ...int) *TasksWhere {
 	w.formats = append(w.formats, `"id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// IDNotIn filters rows where "id" is not in values
+// IDNotIn filters rows where `id` is not in values
 func (w *TasksWhere) IDNotIn(values ...int) *TasksWhere {
 	w.formats = append(w.formats, `"id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// State filters rows where "state" equals value
+// State filters rows where `state` equals value
 func (w *TasksWhere) State(value TaskState) *TasksWhere {
 	w.formats = append(w.formats, `"state" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StateNot filters rows where "state" doesn't equal value
+// StateNot filters rows where `state` doesn't equal value
 func (w *TasksWhere) StateNot(value TaskState) *TasksWhere {
 	w.formats = append(w.formats, `"state" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// StateIn filters rows where "state" is in values
+// StateIn filters rows where `state` is in values
 func (w *TasksWhere) StateIn(values ...TaskState) *TasksWhere {
 	w.formats = append(w.formats, `"state" = ANY(%s::text[]::"TaskState"[])`)
 	w.params = append(w.params, append([]TaskState{}, values...))
 	return w
 }
 
-// StateNotIn filters rows where "state" is not in values
+// StateNotIn filters rows where `state` is not in values
 func (w *TasksWhere) StateNotIn(values ...TaskState) *TasksWhere {
 	w.formats = append(w.formats, `"state" != ALL(%s::text[]::"TaskState"[])`)
 	w.params = append(w.params, append([]TaskState{}, values...))
 	return w
 }
 
-// OwnerID filters rows where "owner_id" equals value
+// OwnerID filters rows where `owner_id` equals value
 func (w *TasksWhere) OwnerID(value int) *TasksWhere {
 	w.formats = append(w.formats, `"owner_id" = %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OwnerIDNot filters rows where "owner_id" doesn't equal value
+// OwnerIDNot filters rows where `owner_id` doesn't equal value
 func (w *TasksWhere) OwnerIDNot(value int) *TasksWhere {
 	w.formats = append(w.formats, `"owner_id" != %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OwnerIDLt filters rows where "owner_id" is less than value
+// OwnerIDLt filters rows where `owner_id` is less than value
 func (w *TasksWhere) OwnerIDLt(value int) *TasksWhere {
 	w.formats = append(w.formats, `"owner_id" < %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OwnerIDLte filters rows where "owner_id" is less than or equal to value
+// OwnerIDLte filters rows where `owner_id` is less than or equal to value
 func (w *TasksWhere) OwnerIDLte(value int) *TasksWhere {
 	w.formats = append(w.formats, `"owner_id" <= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OwnerIDGt filters rows where "owner_id" is greater than value
+// OwnerIDGt filters rows where `owner_id` is greater than value
 func (w *TasksWhere) OwnerIDGt(value int) *TasksWhere {
 	w.formats = append(w.formats, `"owner_id" > %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OwnerIDGte filters rows where "owner_id" is greater than or equal to value
+// OwnerIDGte filters rows where `owner_id` is greater than or equal to value
 func (w *TasksWhere) OwnerIDGte(value int) *TasksWhere {
 	w.formats = append(w.formats, `"owner_id" >= %s`)
 	w.params = append(w.params, value)
 	return w
 }
 
-// OwnerIDIn filters rows where "owner_id" is in values
+// OwnerIDIn filters rows where `owner_id` is in values
 func (w *TasksWhere) OwnerIDIn(values ...int) *TasksWhere {
 	w.formats = append(w.formats, `"owner_id" = ANY(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// OwnerIDNotIn filters rows where "owner_id" is not in values
+// OwnerIDNotIn filters rows where `owner_id` is not in values
 func (w *TasksWhere) OwnerIDNotIn(values ...int) *TasksWhere {
 	w.formats = append(w.formats, `"owner_id" != ALL(%s)`)
 	w.params = append(w.params, append([]int{}, values...))
 	return w
 }
 
-// NullableOwnerID filters rows where "owner_id" equals value or is NULL if value is nil
+// NullableOwnerID filters rows where `owner_id` equals value or is NULL if value is nil
 func (w *TasksWhere) NullableOwnerID(value *int) *TasksWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"owner_id" IS NULL`)
@@ -399,7 +421,7 @@ func (w *TasksWhere) NullableOwnerID(value *int) *TasksWhere {
 	return w
 }
 
-// NullableOwnerIDNot filters rows where "owner_id" doesn't equal value or isn't NULL if value is nil
+// NullableOwnerIDNot filters rows where `owner_id` doesn't equal value or isn't NULL if value is nil
 func (w *TasksWhere) NullableOwnerIDNot(value *int) *TasksWhere {
 	if value == nil {
 		w.formats = append(w.formats, `"owner_id" IS NOT NULL`)
@@ -410,7 +432,8 @@ func (w *TasksWhere) NullableOwnerIDNot(value *int) *TasksWhere {
 	return w
 }
 
-// TasksOrder sorts rows in the "tasks" table
+// TasksOrder sorts rows in the `tasks` table. Start one with
+// [TasksTable.Order] and chain its sorts.
 type TasksOrder struct {
 	formats []string
 }
@@ -419,49 +442,49 @@ func (o *TasksOrder) clause(TasksTable) *clause {
 	return &clause{kind: "ORDER BY", format: strings.Join(o.formats, ", ")}
 }
 
-// IDAsc sorts rows by "id" ASC
+// IDAsc sorts rows by `id` ASC
 func (o *TasksOrder) IDAsc() *TasksOrder {
 	o.formats = append(o.formats, `"id" ASC`)
 	return o
 }
 
-// IDDesc sorts rows by "id" DESC
+// IDDesc sorts rows by `id` DESC
 func (o *TasksOrder) IDDesc() *TasksOrder {
 	o.formats = append(o.formats, `"id" DESC`)
 	return o
 }
 
-// StateAsc sorts rows by "state" ASC
+// StateAsc sorts rows by `state` ASC
 func (o *TasksOrder) StateAsc() *TasksOrder {
 	o.formats = append(o.formats, `"state" ASC`)
 	return o
 }
 
-// StateDesc sorts rows by "state" DESC
+// StateDesc sorts rows by `state` DESC
 func (o *TasksOrder) StateDesc() *TasksOrder {
 	o.formats = append(o.formats, `"state" DESC`)
 	return o
 }
 
-// OwnerIDAsc sorts rows by "owner_id" ASC with NULLs last
+// OwnerIDAsc sorts rows by `owner_id` ASC with NULLs last
 func (o *TasksOrder) OwnerIDAsc() *TasksOrder {
 	o.formats = append(o.formats, `"owner_id" ASC`)
 	return o
 }
 
-// OwnerIDDesc sorts rows by "owner_id" DESC with NULLs first
+// OwnerIDDesc sorts rows by `owner_id` DESC with NULLs first
 func (o *TasksOrder) OwnerIDDesc() *TasksOrder {
 	o.formats = append(o.formats, `"owner_id" DESC`)
 	return o
 }
 
-// OwnerIDAscNullsFirst sorts rows by "owner_id" ASC with NULLs first
+// OwnerIDAscNullsFirst sorts rows by `owner_id` ASC with NULLs first
 func (o *TasksOrder) OwnerIDAscNullsFirst() *TasksOrder {
 	o.formats = append(o.formats, `"owner_id" ASC NULLS FIRST`)
 	return o
 }
 
-// OwnerIDDescNullsLast sorts rows by "owner_id" DESC with NULLs last
+// OwnerIDDescNullsLast sorts rows by `owner_id` DESC with NULLs last
 func (o *TasksOrder) OwnerIDDescNullsLast() *TasksOrder {
 	o.formats = append(o.formats, `"owner_id" DESC NULLS LAST`)
 	return o
