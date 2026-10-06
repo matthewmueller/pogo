@@ -180,6 +180,13 @@ create table public.rankings (
   constraint rankings_host_fkey foreign key(host) references public.hosts(id) on delete cascade on update cascade not deferrable
 );
 
+create table public.report_histories (
+  id int32 not null default nextval('report_histories_id_seq'::regclass),
+  statuses create type public.report_status as enum ('ASKED', 'SKIP', 'COMPLETE')[] not null,
+  previous create type public.report_status as enum ('ASKED', 'SKIP', 'COMPLETE')[],
+  constraint report_histories_pkey primary key(id)
+);
+
 create table public.reports (
   id int32 not null default nextval('reports_id_seq'::regclass),
   teammate_id int32 not null,

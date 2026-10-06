@@ -148,10 +148,10 @@ func (t ExercisesTable) DeleteByID(ctx context.Context, db DB, id int) (*Exercis
 }
 
 // columns of the "exercises" table in the order of the row's fields
-func (ExercisesTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"distance"`,
+func (ExercisesTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"distance"`, ``},
 	}
 }
 

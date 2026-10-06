@@ -149,10 +149,10 @@ func (t EventsTable) DeleteByID(ctx context.Context, db DB, id int) (*Event, err
 }
 
 // columns of the "events" table in the order of the row's fields
-func (EventsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"time"`,
+func (EventsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"time"`, ``},
 	}
 }
 

@@ -151,13 +151,13 @@ func (t MeasurementsTable) DeleteByID(ctx context.Context, db DB, id int) (*Meas
 }
 
 // columns of the "measurements" table in the order of the row's fields
-func (MeasurementsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"ratio"`,
-		`"duration"`,
-		`"location"`,
-		`"pair"`,
+func (MeasurementsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"ratio"`, ``},
+		{`"duration"`, ``},
+		{`"location"`, ``},
+		{`"pair"`, ``},
 	}
 }
 

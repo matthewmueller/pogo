@@ -200,12 +200,12 @@ func (t QuestionsTable) FindOrCreateByStandupIDAndOrder(ctx context.Context, db 
 }
 
 // columns of the "questions" table in the order of the row's fields
-func (QuestionsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"standup_id"`,
-		`"order"`,
-		`"question"`,
+func (QuestionsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"standup_id"`, ``},
+		{`"order"`, ``},
+		{`"question"`, ``},
 	}
 }
 

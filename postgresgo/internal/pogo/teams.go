@@ -205,17 +205,17 @@ func (t TeamsTable) FindOrCreateByToken(ctx context.Context, db DB, create *Team
 }
 
 // columns of the "teams" table in the order of the row's fields
-func (TeamsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"token"`,
-		`"team_name"`,
-		`"scope"`,
-		`"email"`,
-		`"stripe_id"`,
-		`"active"`,
-		`"free_teammates"`,
-		`"cost_per_user"`,
+func (TeamsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"token"`, ``},
+		{`"team_name"`, ``},
+		{`"scope"`, ``},
+		{`"email"`, ``},
+		{`"stripe_id"`, ``},
+		{`"active"`, ``},
+		{`"free_teammates"`, ``},
+		{`"cost_per_user"`, ``},
 	}
 }
 

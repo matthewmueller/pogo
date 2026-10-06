@@ -860,3 +860,32 @@ func TestJSONInput(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(string(convo.State), `{"step": 2}`)
 }
+
+func TestEnumArrays(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "report_histories")
+	history, err := pogo.ReportHistories.Create(ctx, db, pogo.ReportHistories.New().
+		Statuses([]pogo.ReportStatus{pogo.ReportStatusAsked, pogo.ReportStatusSkip}).
+		NullablePrevious(nil),
+	)
+	is.NoErr(err)
+	is.Equal(history.Statuses, []pogo.ReportStatus{pogo.ReportStatusAsked, pogo.ReportStatusSkip})
+	is.Equal(history.Previous, nil)
+	is.Equal(db.queries, []string{`INSERT INTO "report_histories" ("statuses", "previous") VALUES ($1::text[]::"report_status"[], $2::text[]::"report_status"[]) RETURNING "id", "statuses"::text[], "previous"::text[]`})
+	// filters
+	histories, err := pogo.ReportHistories.FindMany(ctx, db, pogo.ReportHistories.Where().StatusesAll([]pogo.ReportStatus{pogo.ReportStatusSkip}).NullablePrevious(nil))
+	is.NoErr(err)
+	is.Equal(len(histories), 1)
+	histories, err = pogo.ReportHistories.FindMany(ctx, db, pogo.ReportHistories.Where().StatusesAny([]pogo.ReportStatus{pogo.ReportStatusComplete}))
+	is.NoErr(err)
+	is.Equal(len(histories), 0)
+	// updates
+	previous := []pogo.ReportStatus{pogo.ReportStatusComplete}
+	history, err = pogo.ReportHistories.UpdateByID(ctx, db, history.ID, pogo.ReportHistories.New().NullablePrevious(&previous))
+	is.NoErr(err)
+	is.Equal(*history.Previous, previous)
+	history, err = pogo.ReportHistories.Find(ctx, db, pogo.ReportHistories.Where().NullablePrevious(&previous))
+	is.NoErr(err)
+	is.Equal(len(history.Statuses), 2)
+}

@@ -8,6 +8,7 @@ import (
 	"github.com/matthewmueller/gotext"
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/types"
+	"github.com/matthewmueller/text"
 )
 
 // Table is a database table
@@ -55,8 +56,12 @@ func (t *Table) Select() string {
 	selects := make([]string, len(columns))
 	for i, column := range columns {
 		selects[i] = column.SQLName()
-		if column.Fallback() {
+		switch {
+		case column.Fallback():
 			selects[i] += "::text"
+		case column.Cast() != "":
+			// pgx can read text[] into an enum slice, but not the enum array
+			selects[i] += "::text[]"
 		}
 	}
 	return strings.Join(selects, ", ")
@@ -158,9 +163,27 @@ func (c *Column) Sorts() []*Sort {
 	}
 }
 
-// JSON key of the column
+// JSON key of the column. It's not a Go identifier, so it uses text instead
+// of gotext, which renames keywords (e.g. type => _type).
 func (c *Column) JSON() string {
-	return gotext.Snake(c.column.Name)
+	return strings.ToLower(text.Snake(c.column.Name))
+}
+
+// Cast is what the column's params need to be cast to, because pgx can't
+// encode them as is. Enum arrays are sent as text[] and cast to the enum array.
+func (c *Column) Cast() string {
+	if array, ok := resolve(c.column.Type).(*types.Array); ok {
+		if enum, ok := resolve(array.Inner).(*types.Enum); ok {
+			return enumArrayCast(enum)
+		}
+	}
+	return ""
+}
+
+// enumArrayCast casts a text[] param to an array of the enum. pgx can't encode
+// arrays of custom types.
+func enumArrayCast(enum *types.Enum) string {
+	return "::text[]::" + strconv.Quote(enum.Name) + "[]"
 }
 
 // Type is the Go type of the column, which is a pointer if nullable

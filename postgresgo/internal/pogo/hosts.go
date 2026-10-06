@@ -253,14 +253,14 @@ func (t HostsTable) FindOrCreateByName(ctx context.Context, db DB, create *Hosts
 }
 
 // columns of the "hosts" table in the order of the row's fields
-func (HostsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"name"`,
-		`"created_at"`,
-		`"updated_at"`,
-		`"crawl_key"`,
-		`"crawled_at"`,
+func (HostsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"name"`, ``},
+		{`"created_at"`, ``},
+		{`"updated_at"`, ``},
+		{`"crawl_key"`, ``},
+		{`"crawled_at"`, ``},
 	}
 }
 

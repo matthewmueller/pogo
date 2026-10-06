@@ -2,7 +2,7 @@ package postgresgo
 
 import (
 	"fmt"
-	"strconv"
+	"strings"
 
 	"github.com/matthewmueller/pogo/types"
 )
@@ -68,15 +68,13 @@ func operators(t types.Type) []*operator {
 	case *types.UUID, *types.Bytes:
 		return concat(equal, in)
 	case *types.Enum:
-		// pgx can't encode arrays of custom types, so send text[] and cast it
-		cast := "::text[]::" + strconv.Quote(t.Name) + "[]"
-		return concat(equal, []*operator{
-			{"In", `%s = ANY(%%s` + cast + `)`, "is in", true},
-			{"NotIn", `%s != ALL(%%s` + cast + `)`, "is not in", true},
-		})
+		return concat(equal, withCast(in, enumArrayCast(t)))
 	case *types.Bool:
 		return equal
 	case *types.Array:
+		if enum, ok := resolve(t.Inner).(*types.Enum); ok {
+			return withCast(concat(equal, array), enumArrayCast(enum))
+		}
 		return concat(equal, array)
 	case *types.JSON:
 		if t.Binary {
@@ -84,6 +82,22 @@ func operators(t types.Type) []*operator {
 		}
 	}
 	return nil
+}
+
+// withCast casts the operators' params, e.g. so a text[] param can be
+// compared with an enum array
+func withCast(operators []*operator, cast string) []*operator {
+	cast = strings.ReplaceAll(cast, "%", "%%")
+	casted := make([]*operator, len(operators))
+	for i, op := range operators {
+		casted[i] = &operator{
+			op.suffix,
+			strings.ReplaceAll(op.format, "%%s", "%%s"+cast),
+			op.description,
+			op.variadic,
+		}
+	}
+	return casted
 }
 
 func concat(operators ...[]*operator) (all []*operator) {
@@ -119,14 +133,14 @@ func (c *Column) Wheres() []*Where {
 			Method:      "Nullable" + pascal,
 			Param:       "value *" + goType,
 			Arg:         "value",
-			Format:      name + " = %s",
+			Format:      name + " = %s" + c.Cast(),
 			NullFormat:  name + " IS NULL",
 			Description: name + " equals value or is NULL if value is nil",
 		}, &Where{
 			Method:      "Nullable" + pascal + "Not",
 			Param:       "value *" + goType,
 			Arg:         "value",
-			Format:      name + " != %s",
+			Format:      name + " != %s" + c.Cast(),
 			NullFormat:  name + " IS NOT NULL",
 			Description: name + " doesn't equal value or isn't NULL if value is nil",
 		})

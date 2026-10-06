@@ -199,11 +199,11 @@ func (t CronsTable) FindOrCreateByJob(ctx context.Context, db DB, create *CronsI
 }
 
 // columns of the "crons" table in the order of the row's fields
-func (CronsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"job"`,
-		`"frequency"`,
+func (CronsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"job"`, ``},
+		{`"frequency"`, ``},
 	}
 }
 

@@ -132,9 +132,9 @@ func (t BlogsTable) DeleteMany(ctx context.Context, db DB, conds ...BlogsConditi
 }
 
 // columns of the "blogs" table in the order of the row's fields
-func (BlogsTable) columns() []string {
-	return []string{
-		`"name"`,
+func (BlogsTable) columns() []column {
+	return []column{
+		{`"name"`, ``},
 	}
 }
 

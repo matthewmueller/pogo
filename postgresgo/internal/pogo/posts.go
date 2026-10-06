@@ -150,11 +150,11 @@ func (t PostsTable) DeleteByID(ctx context.Context, db DB, id int) (*Post, error
 }
 
 // columns of the "posts" table in the order of the row's fields
-func (PostsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"standup_id"`,
-		`"created_at"`,
+func (PostsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"standup_id"`, ``},
+		{`"created_at"`, ``},
 	}
 }
 

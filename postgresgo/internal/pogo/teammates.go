@@ -205,17 +205,17 @@ func (t TeammatesTable) FindOrCreateBySlackID(ctx context.Context, db DB, create
 }
 
 // columns of the "teammates" table in the order of the row's fields
-func (TeammatesTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"team_id"`,
-		`"slack_id"`,
-		`"username"`,
-		`"first_name"`,
-		`"last_name"`,
-		`"email"`,
-		`"avatar"`,
-		`"timezone"`,
+func (TeammatesTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"team_id"`, ``},
+		{`"slack_id"`, ``},
+		{`"username"`, ``},
+		{`"first_name"`, ``},
+		{`"last_name"`, ``},
+		{`"email"`, ``},
+		{`"avatar"`, ``},
+		{`"timezone"`, ``},
 	}
 }
 

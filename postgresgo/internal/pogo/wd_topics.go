@@ -183,10 +183,10 @@ func (t WdTopicsTable) FindOrCreateByID(ctx context.Context, db DB, create *WdTo
 }
 
 // columns of the "wd_topics" table in the order of the row's fields
-func (WdTopicsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"aliases"`,
+func (WdTopicsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"aliases"`, ``},
 	}
 }
 

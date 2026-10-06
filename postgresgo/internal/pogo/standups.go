@@ -252,14 +252,14 @@ func (t StandupsTable) FindOrCreateByTeamIDAndName(ctx context.Context, db DB, c
 }
 
 // columns of the "standups" table in the order of the row's fields
-func (StandupsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"team_id"`,
-		`"name"`,
-		`"channel"`,
-		`"time"`,
-		`"timezone"`,
+func (StandupsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"team_id"`, ``},
+		{`"name"`, ``},
+		{`"channel"`, ``},
+		{`"time"`, ``},
+		{`"timezone"`, ``},
 	}
 }
 

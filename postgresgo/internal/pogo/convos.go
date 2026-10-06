@@ -187,13 +187,13 @@ func (t ConvosTable) FindOrCreateByUser(ctx context.Context, db DB, create *Conv
 }
 
 // columns of the "convos" table in the order of the row's fields
-func (ConvosTable) columns() []string {
-	return []string{
-		`"user"`,
-		`"intent"`,
-		`"slot"`,
-		`"state"`,
-		`"ttl"`,
+func (ConvosTable) columns() []column {
+	return []column{
+		{`"user"`, ``},
+		{`"intent"`, ``},
+		{`"slot"`, ``},
+		{`"state"`, ``},
+		{`"ttl"`, ``},
 	}
 }
 

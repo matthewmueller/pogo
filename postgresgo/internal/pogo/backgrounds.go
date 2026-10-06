@@ -198,10 +198,10 @@ func (t BackgroundsTable) FindOrCreateByBackgroundID(ctx context.Context, db DB,
 }
 
 // columns of the "backgrounds" table in the order of the row's fields
-func (BackgroundsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"background_id"`,
+func (BackgroundsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"background_id"`, ``},
 	}
 }
 

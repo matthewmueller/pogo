@@ -184,11 +184,11 @@ func (t SessionsTable) FindOrCreateByID(ctx context.Context, db DB, create *Sess
 }
 
 // columns of the "sessions" table in the order of the row's fields
-func (SessionsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"data"`,
-		`"expiry"`,
+func (SessionsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"data"`, ``},
+		{`"expiry"`, ``},
 	}
 }
 

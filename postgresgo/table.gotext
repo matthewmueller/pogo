@@ -190,10 +190,10 @@ func (t {{ $.Table.Plural }}Table) FindOrCreateBy{{ $key.Method }}(ctx context.C
 {{- end }}
 
 // columns of the {{ $.Table.SQLName }} table in the order of the row's fields
-func ({{ $.Table.Plural }}Table) columns() []string {
-	return []string{
+func ({{ $.Table.Plural }}Table) columns() []column {
+	return []column{
 		{{- range $column := $.Table.Columns }}
-		`{{ $column.SQLName }}`,
+		{`{{ $column.SQLName }}`, `{{ $column.Cast }}`},
 		{{- end }}
 	}
 }

@@ -202,14 +202,14 @@ func (t ReportsTable) FindOrCreateByTeammateIDAndPostID(ctx context.Context, db 
 }
 
 // columns of the "reports" table in the order of the row's fields
-func (ReportsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"teammate_id"`,
-		`"standup_id"`,
-		`"post_id"`,
-		`"status"`,
-		`"timestamp"`,
+func (ReportsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"teammate_id"`, ``},
+		{`"standup_id"`, ``},
+		{`"post_id"`, ``},
+		{`"status"`, ``},
+		{`"timestamp"`, ``},
 	}
 }
 

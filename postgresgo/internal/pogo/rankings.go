@@ -257,18 +257,18 @@ func (t RankingsTable) FindOrCreateByCrawledAtAndHost(ctx context.Context, db DB
 }
 
 // columns of the "rankings" table in the order of the row's fields
-func (RankingsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"host"`,
-		`"harmonic_rank"`,
-		`"harmonic_value"`,
-		`"pagerank_rank"`,
-		`"pagerank_value"`,
-		`"crawled_at"`,
-		`"created_at"`,
-		`"updated_at"`,
-		`"crawl_key"`,
+func (RankingsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"host"`, ``},
+		{`"harmonic_rank"`, ``},
+		{`"harmonic_value"`, ``},
+		{`"pagerank_rank"`, ``},
+		{`"pagerank_value"`, ``},
+		{`"crawled_at"`, ``},
+		{`"created_at"`, ``},
+		{`"updated_at"`, ``},
+		{`"crawl_key"`, ``},
 	}
 }
 

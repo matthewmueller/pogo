@@ -147,9 +147,9 @@ func (t FrameGotosTable) DeleteByID(ctx context.Context, db DB, id int) (*FrameG
 }
 
 // columns of the "frame_gotos" table in the order of the row's fields
-func (FrameGotosTable) columns() []string {
-	return []string{
-		`"id"`,
+func (FrameGotosTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
 	}
 }
 

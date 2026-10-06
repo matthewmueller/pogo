@@ -148,10 +148,10 @@ func (t BigsTable) DeleteByID(ctx context.Context, db DB, id int) (*Big, error) 
 }
 
 // columns of the "big" table in the order of the row's fields
-func (BigsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"large"`,
+func (BigsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"large"`, ``},
 	}
 }
 

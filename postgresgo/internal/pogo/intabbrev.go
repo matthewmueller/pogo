@@ -148,10 +148,10 @@ func (t IntabbrevsTable) DeleteByID(ctx context.Context, db DB, id int) (*Intabb
 }
 
 // columns of the "intabbrev" table in the order of the row's fields
-func (IntabbrevsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"n"`,
+func (IntabbrevsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"n"`, ``},
 	}
 }
 

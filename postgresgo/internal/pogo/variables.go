@@ -236,13 +236,13 @@ func (t VariablesTable) FindOrCreateByValueAndEmail(ctx context.Context, db DB, 
 }
 
 // columns of the "variables" table in the order of the row's fields
-func (VariablesTable) columns() []string {
-	return []string{
-		`"name"`,
-		`"key"`,
-		`"value"`,
-		`"email"`,
-		`"count"`,
+func (VariablesTable) columns() []column {
+	return []column{
+		{`"name"`, ``},
+		{`"key"`, ``},
+		{`"value"`, ``},
+		{`"email"`, ``},
+		{`"count"`, ``},
 	}
 }
 

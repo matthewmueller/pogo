@@ -150,12 +150,12 @@ func (t VariableNotesTable) DeleteByID(ctx context.Context, db DB, id int) (*Var
 }
 
 // columns of the "variable_notes" table in the order of the row's fields
-func (VariableNotesTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"variable_name"`,
-		`"variable_key"`,
-		`"note"`,
+func (VariableNotesTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"variable_name"`, ``},
+		{`"variable_key"`, ``},
+		{`"note"`, ``},
 	}
 }
 

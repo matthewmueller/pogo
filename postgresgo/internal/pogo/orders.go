@@ -148,10 +148,10 @@ func (t OrdersTable) DeleteByID(ctx context.Context, db DB, id int) (*Order, err
 }
 
 // columns of the "orders" table in the order of the row's fields
-func (OrdersTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"n"`,
+func (OrdersTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"n"`, ``},
 	}
 }
 

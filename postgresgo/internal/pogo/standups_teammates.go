@@ -202,14 +202,14 @@ func (t StandupTeammatesTable) FindOrCreateByStandupIDAndTeammateID(ctx context.
 }
 
 // columns of the "standups_teammates" table in the order of the row's fields
-func (StandupTeammatesTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"standup_id"`,
-		`"teammate_id"`,
-		`"status"`,
-		`"time"`,
-		`"owner"`,
+func (StandupTeammatesTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"standup_id"`, ``},
+		{`"teammate_id"`, ``},
+		{`"status"`, ``},
+		{`"time"`, ``},
+		{`"owner"`, ``},
 	}
 }
 

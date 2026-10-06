@@ -102,3 +102,24 @@ func TestGenerateFallback(t *testing.T) {
 	is.True(strings.Contains(string(files[1].Data), `Embedding string`))
 	is.True(strings.Contains(string(files[1].Data), `"embedding"::text`))
 }
+
+// JSON keys aren't Go identifiers, so keywords like type aren't renamed
+func TestGenerateJSONKeys(t *testing.T) {
+	is := is.New(t)
+	catalog := &pogo.Catalog{
+		Tables: []*pogo.Table{{
+			Name: "items",
+			Columns: []*pogo.Column{
+				{Name: "type", Type: &types.String{}},
+				{Name: "default", Type: &types.String{}},
+				{Name: "TeamName", Type: &types.String{}},
+			},
+		}},
+	}
+	files, err := postgresgo.New(logs.Default()).Generate("pogo", catalog)
+	is.NoErr(err)
+	code := string(files[1].Data)
+	is.True(strings.Contains(code, "Type     string `json:\"type,omitzero\"`"))
+	is.True(strings.Contains(code, "Default  string `json:\"default,omitzero\"`"))
+	is.True(strings.Contains(code, "TeamName string `json:\"team_name,omitzero\"`"))
+}

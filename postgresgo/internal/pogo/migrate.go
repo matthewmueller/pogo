@@ -182,9 +182,9 @@ func (t MigratesTable) FindOrCreateByVersion(ctx context.Context, db DB, create 
 }
 
 // columns of the "migrate" table in the order of the row's fields
-func (MigratesTable) columns() []string {
-	return []string{
-		`"version"`,
+func (MigratesTable) columns() []column {
+	return []column{
+		{`"version"`, ``},
 	}
 }
 

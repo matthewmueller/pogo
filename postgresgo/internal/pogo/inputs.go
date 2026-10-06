@@ -153,15 +153,15 @@ func (t InputsTable) DeleteByID(ctx context.Context, db DB, id int) (*Input, err
 }
 
 // columns of the "inputs" table in the order of the row's fields
-func (InputsTable) columns() []string {
-	return []string{
-		`"id"`,
-		`"in"`,
-		`"columns"`,
-		`"values"`,
-		`"set"`,
-		`"row"`,
-		`"value"`,
+func (InputsTable) columns() []column {
+	return []column{
+		{`"id"`, ``},
+		{`"in"`, ``},
+		{`"columns"`, ``},
+		{`"values"`, ``},
+		{`"set"`, ``},
+		{`"row"`, ``},
+		{`"value"`, ``},
 	}
 }
 
