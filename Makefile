@@ -1,5 +1,3 @@
-SQLITE_TAGS="sqlite_icu sqlite_foreign_keys sqlite_json sqlite_fts5"
-
 test:
 	@ go vet ./...
 	@ go run honnef.co/go/tools/cmd/staticcheck@latest ./...
@@ -10,7 +8,7 @@ test:
 precommit: test
 
 install: test
-	@ go install --tags $(SQLITE_TAGS) ./cmd/...
+	@ go install ./cmd/...
 
 release: VERSION := $(shell awk '/[0-9]+\.[0-9]+\.[0-9]+/ {print $$2; exit}' Changelog.md)
 release: test

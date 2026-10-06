@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"database/sql"
 	"errors"
 	"io"
 	"os"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/matryer/is"
 	"github.com/matthewmueller/pogo/internal/cli"
+
+	// sqlite driver
+	_ "modernc.org/sqlite"
 )
 
 func getUrl() (string, error) {
@@ -75,4 +79,20 @@ func TestLint(t *testing.T) {
 	is.True(strings.Contains(stderr.String(), "app.go:18:22: pogo: Org.Members wasn't included, so it's nil: include it with pogo.Orgs.Include().Members()\n"))
 	// packages without problems pass
 	is.NoErr(c.Parse(t.Context(), "lint", "./model"))
+}
+
+// sqlite urls generate the client from the database file
+func TestGenerateSQLite(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.db")
+	db, err := sql.Open("sqlite", path)
+	is.NoErr(err)
+	_, err = db.ExecContext(t.Context(), `create table teams (id integer primary key, name text not null)`)
+	is.NoErr(err)
+	is.NoErr(db.Close())
+	generate(t, dir, "sqlite:"+path)
+	code, err := os.ReadFile(filepath.Join(dir, "pogo", "teams.go"))
+	is.NoErr(err)
+	is.True(strings.Contains(string(code), "func (row *Team) fields() []any {"))
 }

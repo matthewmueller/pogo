@@ -5,37 +5,24 @@ import (
 	"database/sql"
 	"log/slog"
 
-	"github.com/matthewmueller/pogo"
-	"github.com/mattn/go-sqlite3"
+	"github.com/matthewmueller/pogo/registry"
+
+	// sqlite driver
+	_ "modernc.org/sqlite"
 )
 
-func Dial(ctx context.Context, log *slog.Logger, dsn string) (*Client, error) {
-	sql.Register("pogo_sqlite3", &sqlite3.SQLiteDriver{})
-	db, err := sql.Open("pogo_sqlite3", dsn)
+func Dial(ctx context.Context, log *slog.Logger, dsn string) (*Inspector, error) {
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	if err := db.PingContext(ctx); err != nil {
+		db.Close()
 		return nil, err
 	}
-	return &Client{db, log}, nil
-}
-
-type Client struct {
-	db  *sql.DB
-	log *slog.Logger
-}
-
-var _ pogo.Inspector = (*Client)(nil)
-
-func (c *Client) Close() error {
-	return c.db.Close()
-}
-
-func (c *Client) Inspect(ctx context.Context) (*pogo.Catalog, error) {
-	return nil, nil
-}
-
-func (c *Client) Generate(ctx context.Context, schema *pogo.Catalog) (files []*pogo.File, err error) {
-	return files, nil
+	return &Inspector{
+		db,
+		log.With("db", "sqlite"),
+		registry.New(),
+	}, nil
 }
