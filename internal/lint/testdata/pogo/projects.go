@@ -164,6 +164,27 @@ func (t ProjectsTable) DeleteByID(ctx context.Context, db DB, id int) (*Project,
 	return t.one(t.DeleteMany(ctx, db, t.Where().ID(id)))
 }
 
+// FindByOrgIDAndSlug finds the row in the `projects` table by `org_id` and `slug`. Conditions
+// like includes apply too. It returns an error for which [IsNotFound] is true
+// when there isn't one.
+func (t ProjectsTable) FindByOrgIDAndSlug(ctx context.Context, db DB, orgID int, slug string, conds ...ProjectsCondition) (*Project, error) {
+	return t.one(t.FindMany(ctx, db, append([]ProjectsCondition{t.Where().OrgID(orgID).Slug(slug)}, conds...)...))
+}
+
+// UpdateByOrgIDAndSlug sets the input's columns in the row of the `projects` table
+// with `org_id` and `slug` and returns it. It returns an error for which [IsNotFound]
+// is true when there isn't one.
+func (t ProjectsTable) UpdateByOrgIDAndSlug(ctx context.Context, db DB, orgID int, slug string, input *ProjectsInput) (*Project, error) {
+	return t.one(t.UpdateMany(ctx, db, input, t.Where().OrgID(orgID).Slug(slug)))
+}
+
+// DeleteByOrgIDAndSlug deletes the row in the `projects` table with `org_id` and `slug`
+// and returns it. It returns an error for which [IsNotFound] is true when there
+// isn't one.
+func (t ProjectsTable) DeleteByOrgIDAndSlug(ctx context.Context, db DB, orgID int, slug string) (*Project, error) {
+	return t.one(t.DeleteMany(ctx, db, t.Where().OrgID(orgID).Slug(slug)))
+}
+
 // UpsertByID creates a row in the `projects` table or, if a row with the input's
 // `id` exists, updates it with the created columns. The input must set `id`.
 func (t ProjectsTable) UpsertByID(ctx context.Context, db DB, input *ProjectsInput) (*Project, error) {
@@ -197,6 +218,41 @@ func (t ProjectsTable) UpsertWithByID(ctx context.Context, db DB, create, update
 // own values, which fires UPDATE triggers. Create must set `id`.
 func (t ProjectsTable) FindOrCreateByID(ctx context.Context, db DB, create *ProjectsInput) (*Project, error) {
 	return t.upsert(ctx, db, []int{0}, create, t.New())
+}
+
+// UpsertByOrgIDAndSlug creates a row in the `projects` table or, if a row with the input's
+// `org_id` and `slug` exists, updates it with the created columns. The input must set `org_id` and `slug`.
+func (t ProjectsTable) UpsertByOrgIDAndSlug(ctx context.Context, db DB, input *ProjectsInput) (*Project, error) {
+	return t.upsert(ctx, db, []int{1, 2}, input, nil)
+}
+
+// UpsertManyByOrgIDAndSlug upserts each input like UpsertByOrgIDAndSlug with its own statement.
+// The statements are sent in one round trip and run in one transaction, or in
+// the caller's transaction if there is one.
+func (t ProjectsTable) UpsertManyByOrgIDAndSlug(ctx context.Context, db DB, inputs ...*ProjectsInput) ([]*Project, error) {
+	rows := make([]*row, len(inputs))
+	for i, input := range inputs {
+		rows[i] = input.row()
+	}
+	upserted, err := upsertMany[Project](ctx, db, `"projects"`, t.columns(), `"id", "org_id", "slug"`, rows, []int{1, 2})
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to upsert project: %w", err)
+	}
+	return upserted, nil
+}
+
+// UpsertWithByOrgIDAndSlug creates a row in the `projects` table or, if a row with
+// create's `org_id` and `slug` exists, updates it with update's columns. An update
+// without any columns leaves the existing row unchanged. Create must set `org_id` and `slug`.
+func (t ProjectsTable) UpsertWithByOrgIDAndSlug(ctx context.Context, db DB, create, update *ProjectsInput) (*Project, error) {
+	return t.upsert(ctx, db, []int{1, 2}, create, update)
+}
+
+// FindOrCreateByOrgIDAndSlug returns the row in the `projects` table with create's
+// `org_id` and `slug` or creates it. The existing row is locked and updated to its
+// own values, which fires UPDATE triggers. Create must set `org_id` and `slug`.
+func (t ProjectsTable) FindOrCreateByOrgIDAndSlug(ctx context.Context, db DB, create *ProjectsInput) (*Project, error) {
+	return t.upsert(ctx, db, []int{1, 2}, create, t.New())
 }
 
 // findMany is FindMany without wrapping its errors, so includes can add which

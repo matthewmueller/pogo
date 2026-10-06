@@ -115,7 +115,7 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 
 	{ // lint [patterns...]
 		in := &Lint{}
-		cmd := cli.Command("lint", "report association fields read from rows that didn't include them")
+		cmd := cli.Command("lint", "check code using pogo for issues")
 		cmd.Args("patterns", "package patterns (e.g. ./...)").Optional().Strings(&in.Patterns)
 		cmd.Run(func(ctx context.Context) error {
 			return c.Lint(ctx, in)
@@ -297,7 +297,7 @@ type Lint struct {
 }
 
 // errLint is returned when lint reports problems, so the command fails
-var errLint = errors.New("lint: found association fields that weren't included")
+var errLint = errors.New("lint: found problems")
 
 // Lint the packages like go vet, printing the problems to stderr
 func (c *CLI) Lint(ctx context.Context, in *Lint) error {

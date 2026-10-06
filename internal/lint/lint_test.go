@@ -15,7 +15,8 @@ import (
 )
 
 // catalog of the tables in testdata/pogo: orgs have members and projects, and
-// projects have lanes, which may have a member as their manager
+// projects have lanes, which may have a member as their manager. Projects are
+// unique by their org and slug.
 func catalog() *pogo.Catalog {
 	table := func(name string, columns ...*pogo.Column) *pogo.Table {
 		return &pogo.Table{Name: name, Columns: columns, PrimaryKey: &pogo.PrimaryKey{Columns: columns[:1]}}
@@ -40,6 +41,8 @@ func catalog() *pogo.Catalog {
 	reference(projects, "org_id", orgs)
 	reference(lanes, "project_id", projects)
 	reference(lanes, "manager_id", members)
+	// projects can be upserted by their org and slug
+	projects.UniqueConstraints = []*pogo.UniqueConstraint{{Name: "projects_org_id_slug_key", Columns: projects.Columns[1:3]}}
 	return &pogo.Catalog{Tables: []*pogo.Table{lanes, members, orgs, projects}}
 }
 

@@ -474,7 +474,7 @@ func TestUpdate(t *testing.T) {
 	// set params come before the where params
 	is.Equal(db.queries, []string{`UPDATE "teams" SET "team_name" = $1, "email" = $2 WHERE "team_name" = $3 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
 	// nothing to update
-	_, err = pogo.Teams.UpdateMany(t.Context(), db, pogo.Teams.New(), pogo.Teams.Where().TeamName("jane"))
+	_, err = pogo.Teams.UpdateMany(t.Context(), db, pogo.Teams.New(), pogo.Teams.Where().TeamName("jane")) //pogo:ignore testing the error
 	is.Equal(err.Error(), "pogo: unable to update team: no columns to update")
 }
 
@@ -561,7 +561,7 @@ func TestUpsert(t *testing.T) {
 	is.Equal(len(crons), 1)
 	// the input must set the key
 	db.queries = nil
-	_, err = pogo.Crons.UpsertByJob(t.Context(), db, pogo.Crons.New().Frequency("daily"))
+	_, err = pogo.Crons.UpsertByJob(t.Context(), db, pogo.Crons.New().Frequency("daily")) //pogo:ignore testing the error
 	is.Equal(err.Error(), `pogo: unable to upsert cron: missing "job"`)
 	is.Equal(len(db.queries), 0)
 	// keys the database generates can't be upserted by
@@ -580,7 +580,7 @@ func TestUpsertBy(t *testing.T) {
 	is.Equal(variable.Value, "4000")
 	is.Equal(variable.Count, 2)
 	// every column of the key must be set
-	_, err = pogo.Variables.UpsertByNameAndKey(t.Context(), db, pogo.Variables.New().Name("app").Value("4000").Email("a@example.com").Count(2))
+	_, err = pogo.Variables.UpsertByNameAndKey(t.Context(), db, pogo.Variables.New().Name("app").Value("4000").Email("a@example.com").Count(2)) //pogo:ignore testing the error
 	is.Equal(err.Error(), `pogo: unable to upsert variable: missing "key"`)
 	// unique constraint
 	variable, err = pogo.Variables.UpsertByValueAndEmail(t.Context(), db, pogo.Variables.New().Value("4000").Email("a@example.com").Name("app").Key("port").Count(3))
@@ -623,9 +623,9 @@ func TestUpdateDeleteAll(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "teams")
 	createTeams(t, db)
-	_, err := pogo.Teams.UpdateMany(ctx, db, pogo.Teams.New().CostPerUser(5), pogo.Teams.Where())
+	_, err := pogo.Teams.UpdateMany(ctx, db, pogo.Teams.New().CostPerUser(5), pogo.Teams.Where()) //pogo:ignore testing the error
 	is.Equal(err.Error(), "pogo: unable to update team: no filter, use UpdateAll to update every row")
-	_, err = pogo.Teams.DeleteMany(ctx, db, nil)
+	_, err = pogo.Teams.DeleteMany(ctx, db, nil) //pogo:ignore testing the error
 	is.Equal(err.Error(), "pogo: unable to delete team: no filter, use DeleteAll to delete every row")
 	// nothing ran
 	is.Equal(len(db.queries), 0)
@@ -801,7 +801,7 @@ func TestUpsertManyAtomic(t *testing.T) {
 	is.Equal(len(crons), 0)
 	// inputs must set the key, which is checked before sending anything
 	db.queries, db.batches = nil, 0
-	_, err = pogo.Crons.UpsertManyByJob(ctx, db, pogo.Crons.New().Job("standup"), pogo.Crons.New().Frequency("daily"))
+	_, err = pogo.Crons.UpsertManyByJob(ctx, db, pogo.Crons.New().Job("standup"), pogo.Crons.New().Frequency("daily")) //pogo:ignore testing the error
 	is.Equal(err.Error(), `pogo: unable to upsert cron: input 2: missing "job"`)
 	is.Equal(db.batches, 0)
 }
@@ -1304,7 +1304,7 @@ func TestIncludeLimit(t *testing.T) {
 	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
 	is.Equal(lanes[1].Cards, []*pogo.Card{})
 	// the rows found are still limited as a whole
-	lanes, err = pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Limit(1), pogo.Lanes.Include().Cards(pogo.Cards.Limit(5)))
+	lanes, err = pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Limit(1), pogo.Lanes.Include().Cards(pogo.Cards.Order().IDAsc(), pogo.Cards.Limit(5)))
 	is.NoErr(err)
 	is.Equal(len(lanes), 1)
 	is.Equal(len(lanes[0].Cards), 2)
@@ -1353,12 +1353,12 @@ func TestIncludeLimitNegative(t *testing.T) {
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
 	cards, err := pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().
-		Labels(pogo.Labels.Offset(-1)).
-		CardsByParent(pogo.Cards.Limit(-1)))
+		Labels(pogo.Labels.Offset(-1)).      //pogo:ignore testing a negative offset
+		CardsByParent(pogo.Cards.Limit(-1))) //pogo:ignore testing a negative limit
 	is.NoErr(err)
 	is.Equal(len(cards[0].Labels), 2)
 	is.Equal(cards[0].CardsByParent, []*pogo.Card{})
-	cards, err = pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().Labels(pogo.Labels.Limit(-1)))
+	cards, err = pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().Labels(pogo.Labels.Limit(-1))) //pogo:ignore testing a negative limit
 	is.NoErr(err)
 	is.Equal(cards[0].Labels, []*pogo.Label{})
 }
