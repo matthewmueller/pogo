@@ -24,12 +24,7 @@ type Dialect struct {
 	JSONEquality    bool   // jsonb compares by contents, so it has = and != filters (Postgres)
 }
 
-// Generator generates a client from the catalog, and scaffolds a model in dir
-// for each table that embeds it. The import path is where the client's root
-// package is imported from, whose last element is its name. Scaffold runs
-// before the client in clientDir is generated again, so it can see the
-// previous client.
+// Generator generates a client in a directory from the catalog
 type Generator interface {
-	Generate(importPath string, catalog *Catalog) ([]*File, error)
-	Scaffold(dir, clientDir, importPath string, catalog *Catalog) error
+	Generate(dir string, catalog *Catalog) error
 }

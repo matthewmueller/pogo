@@ -21,7 +21,7 @@ import (
 	"github.com/matthewmueller/pogo/internal/gotext"
 )
 
-// Scaffold a model package in dir for each table, which embeds the table's
+// scaffold a model package in dir for each table, which embeds the table's
 // package of the client at the import path to add methods to its rows and
 // queries. A model is then yours to change, and while it's connected, meaning
 // its Model struct only embeds the Model of its table's package, it follows
@@ -32,10 +32,10 @@ import (
 //   - When a table is dropped, the model is deleted while it's still the
 //     scaffold. Once it has your code, it's kept.
 //
-// Models that aren't connected are left alone. Scaffold before generating the
+// Models that aren't connected are left alone. It runs before generating the
 // client in clientDir again, since its previous packages have the columns
 // that renamed tables are matched by.
-func (g *Generator) Scaffold(dir, clientDir, importPath string, catalog *pogo.Catalog) error {
+func (g *Generator) scaffold(dir, clientDir, importPath string, catalog *pogo.Catalog) error {
 	scaffolds, err := g.scaffolds(importPath, catalog)
 	if err != nil {
 		return err

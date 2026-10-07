@@ -1,6 +1,8 @@
 package lint_test
 
 import (
+	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -50,11 +52,23 @@ func catalog() *pogo.Catalog {
 // testdata/pogo is generated, so the analyzer runs on the real shape
 func TestFixture(t *testing.T) {
 	is := is.New(t)
-	files, err := golang.New(logs.Default(), postgres.Dialect).Generate("example.com/app/pogo", catalog())
-	is.NoErr(err)
-	for _, file := range files {
-		is.NoErr(golden.Equal(string(file.Data), filepath.Join("testdata", "pogo", filepath.FromSlash(file.Path))))
-	}
+	dir := t.TempDir()
+	is.NoErr(os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/app/pogo\n"), 0644))
+	is.NoErr(golang.New(logs.Default(), postgres.Dialect).Generate(dir, catalog()))
+	is.NoErr(filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || path == filepath.Join(dir, "go.mod") {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		code, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return golden.Equal(string(code), filepath.Join("testdata", "pogo", rel))
+	}))
 }
 
 func TestAnalyzer(t *testing.T) {

@@ -3,8 +3,6 @@ package golang_test
 import (
 	"bytes"
 	"database/sql"
-	"fmt"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,7 +13,6 @@ import (
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/golang"
-	"github.com/matthewmueller/pogo/internal/golden"
 	"github.com/matthewmueller/pogo/internal/registry"
 	"github.com/matthewmueller/pogo/sqlite"
 	"github.com/matthewmueller/pogo/types"
@@ -44,25 +41,9 @@ func inspectSQLite(t testing.TB) *pogo.Catalog {
 
 func TestGenerateSQLite(t *testing.T) {
 	is := is.New(t)
-	files, err := golang.New(logs.Default(), sqlite.Dialect).Generate(sqliteImport, inspectSQLite(t))
+	files, err := generate(t, golang.New(logs.Default(), sqlite.Dialect), sqliteImport, inspectSQLite(t))
 	is.NoErr(err)
-	dir := filepath.Join("internal", "sqlite", "internal", "pogo")
-	generated := map[string]bool{}
-	for _, file := range files {
-		path := filepath.Join(dir, filepath.FromSlash(file.Path))
-		is.NoErr(golden.Equal(string(file.Data), path))
-		generated[path] = true
-	}
-	// files of tables that no longer exist are stale
-	is.NoErr(filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		if !generated[path] {
-			return fmt.Errorf("%s is stale", path)
-		}
-		return nil
-	}))
+	equal(t, files, filepath.Join("internal", "sqlite", "internal", "pogo"))
 }
 
 // columns without a Go type may hold values of any type in SQLite, so they're
@@ -79,7 +60,7 @@ func TestGenerateSQLiteFallback(t *testing.T) {
 			},
 		}},
 	}
-	files, err := golang.New(slog.New(slog.NewTextHandler(log, nil)), sqlite.Dialect).Generate(sqliteImport, catalog)
+	files, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), sqlite.Dialect), sqliteImport, catalog)
 	is.NoErr(err)
 	is.True(strings.Contains(log.String(), `msg="golang: no Go type for column, using string" table=items column=location type=geometry`))
 	is.True(strings.Contains(file(t, files, "row.go"), `Location string`))
@@ -92,7 +73,7 @@ func TestGenerateSQLiteFallback(t *testing.T) {
 func TestGenerateSQLiteIncludesSkipped(t *testing.T) {
 	is := is.New(t)
 	log := new(bytes.Buffer)
-	_, err := golang.New(slog.New(slog.NewTextHandler(log, nil)), sqlite.Dialect).Generate(sqliteImport, inspectSQLite(t))
+	_, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), sqlite.Dialect), sqliteImport, inspectSQLite(t))
 	is.NoErr(err)
 	// rankings.host references hosts, but Host is already the column's field
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose name collides with a column, a filter or another include" table=rankings include=Host foreign_key=rankings_host_fkey`))
@@ -113,7 +94,7 @@ func TestGenerateSQLiteDefaults(t *testing.T) {
 			},
 		}},
 	}
-	files, err := golang.New(logs.Default(), sqlite.Dialect).Generate(sqliteImport, catalog)
+	files, err := generate(t, golang.New(logs.Default(), sqlite.Dialect), sqliteImport, catalog)
 	is.NoErr(err)
 	is.True(strings.Contains(file(t, files, "team/team.go"), "Defaults: []string{`NULL`, `(true)`},"))
 }

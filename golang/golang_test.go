@@ -35,6 +35,55 @@ func getUrl() (string, error) {
 	return url, nil
 }
 
+// generate the catalog in a temporary module, whose path is the client's
+// import path, and return the generated files by their path
+func generate(t testing.TB, generator *golang.Generator, importPath string, catalog *pogo.Catalog) (map[string]string, error) {
+	t.Helper()
+	is := is.New(t)
+	dir := t.TempDir()
+	is.NoErr(os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module "+importPath+"\n"), 0644))
+	if err := generator.Generate(dir, catalog); err != nil {
+		return nil, err
+	}
+	files := map[string]string{}
+	is.NoErr(filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || path == filepath.Join(dir, "go.mod") {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		files[filepath.ToSlash(rel)] = string(data)
+		return err
+	}))
+	return files, nil
+}
+
+// equal checks that the files are the goldens in dir, which has no other files
+func equal(t testing.TB, files map[string]string, dir string) {
+	t.Helper()
+	is := is.New(t)
+	for path, code := range files {
+		is.NoErr(golden.Equal(code, filepath.Join(dir, filepath.FromSlash(path))))
+	}
+	// files of tables that no longer exist are stale
+	is.NoErr(filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if _, ok := files[filepath.ToSlash(rel)]; !ok {
+			return fmt.Errorf("%s is stale", path)
+		}
+		return nil
+	}))
+}
+
 func TestGenerate(t *testing.T) {
 	is := is.New(t)
 	log := logs.Default()
@@ -42,36 +91,19 @@ func TestGenerate(t *testing.T) {
 	is.NoErr(err)
 	catalog, err := postgres.Inspect(t.Context(), log, url)
 	is.NoErr(err)
-	files, err := golang.New(log, postgres.Dialect).Generate(importPath, catalog)
+	files, err := generate(t, golang.New(log, postgres.Dialect), importPath, catalog)
 	is.NoErr(err)
-	generated := map[string]bool{}
-	for _, file := range files {
-		path := filepath.Join("internal", "postgres", "internal", "pogo", filepath.FromSlash(file.Path))
-		is.NoErr(golden.Equal(string(file.Data), path))
-		generated[path] = true
-	}
-	// files of tables that no longer exist are stale
-	is.NoErr(filepath.WalkDir(filepath.Join("internal", "postgres", "internal", "pogo"), func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		if !generated[path] {
-			return fmt.Errorf("%s is stale", path)
-		}
-		return nil
-	}))
+	equal(t, files, filepath.Join("internal", "postgres", "internal", "pogo"))
 }
 
 // file generated at the path
-func file(t testing.TB, files []*pogo.File, path string) string {
+func file(t testing.TB, files map[string]string, path string) string {
 	t.Helper()
-	for _, file := range files {
-		if file.Path == path {
-			return string(file.Data)
-		}
+	code, ok := files[path]
+	if !ok {
+		t.Fatalf("%s wasn't generated", path)
 	}
-	t.Fatalf("%s wasn't generated", path)
-	return ""
+	return code
 }
 
 func TestGenerateConflict(t *testing.T) {
@@ -83,7 +115,7 @@ func TestGenerateConflict(t *testing.T) {
 			{Name: "bigs", Columns: []*pogo.Column{id}},
 		},
 	}
-	_, err := golang.New(logs.Default(), postgres.Dialect).Generate(importPath, catalog)
+	_, err := generate(t, golang.New(logs.Default(), postgres.Dialect), importPath, catalog)
 	is.True(err != nil)
 	is.Equal(err.Error(), "golang: tables `big` and `bigs` are both package big")
 }
@@ -99,7 +131,7 @@ func TestGenerateColumnConflict(t *testing.T) {
 			},
 		}},
 	}
-	_, err := golang.New(logs.Default(), postgres.Dialect).Generate(importPath, catalog)
+	_, err := generate(t, golang.New(logs.Default(), postgres.Dialect), importPath, catalog)
 	is.True(err != nil)
 	is.Equal(err.Error(), "pogo: Filter.IDIn is declared twice in team/team.go")
 }
@@ -117,7 +149,7 @@ func TestGenerateFallback(t *testing.T) {
 			},
 		}},
 	}
-	files, err := golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect).Generate(importPath, catalog)
+	files, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect), importPath, catalog)
 	is.NoErr(err)
 	is.True(strings.Contains(log.String(), `msg="golang: no Go type for column, using string" table=items column=embedding type=public.vector`))
 	is.True(strings.Contains(file(t, files, "row.go"), `Embedding string`))
@@ -137,7 +169,7 @@ func TestGenerateJSONKeys(t *testing.T) {
 			},
 		}},
 	}
-	files, err := golang.New(logs.Default(), postgres.Dialect).Generate(importPath, catalog)
+	files, err := generate(t, golang.New(logs.Default(), postgres.Dialect), importPath, catalog)
 	is.NoErr(err)
 	code := file(t, files, "row.go")
 	is.True(strings.Contains(code, "Type     string `json:\"type,omitzero\"`"))
@@ -153,7 +185,7 @@ func TestGenerateIncludesSkipped(t *testing.T) {
 	catalog, err := postgres.Inspect(t.Context(), logs.Default(), url)
 	is.NoErr(err)
 	log := new(bytes.Buffer)
-	_, err = golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect).Generate(importPath, catalog)
+	_, err = generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect), importPath, catalog)
 	is.NoErr(err)
 	// rankings.host references hosts, but Host is already the column's field
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose name collides with a column, a filter or another include" table=rankings include=Host foreign_key=rankings_host_fkey`))
@@ -176,7 +208,7 @@ func TestGenerateIncludeKeyTypes(t *testing.T) {
 		}},
 	}
 	log := new(bytes.Buffer)
-	files, err := golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect).Generate(importPath, &pogo.Catalog{Tables: []*pogo.Table{comments, posts}})
+	files, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect), importPath, &pogo.Catalog{Tables: []*pogo.Table{comments, posts}})
 	is.NoErr(err)
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose keys can't be matched" table=comments include=Post foreign_key=comments_post_id_fkey`))
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose keys can't be matched" table=posts include=Comments foreign_key=comments_post_id_fkey`))
@@ -197,7 +229,7 @@ func TestGenerateComments(t *testing.T) {
 			},
 		}},
 	}
-	files, err := golang.New(logs.Default(), postgres.Dialect).Generate(importPath, catalog)
+	files, err := generate(t, golang.New(logs.Default(), postgres.Dialect), importPath, catalog)
 	is.NoErr(err)
 	code := file(t, files, "row.go")
 	is.True(strings.Contains(code, "// Team is a row in the `teams` table, which package team queries.\n//\n// Teams that use the app.\n// One per workspace.\ntype Team struct {"))

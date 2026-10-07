@@ -19,8 +19,12 @@ import (
 	"github.com/matthewmueller/pogo/types"
 )
 
-// modelImport is the import path of the client that the models embed
-const modelImport = "example.com/app/internal/model/internal/pogo"
+// models makes dir the models' module, whose client is generated in
+// internal/pogo (e.g. example.com/app/internal/model/internal/pogo)
+func models(t testing.TB, dir string) {
+	t.Helper()
+	write(t, dir, "go.mod", "module example.com/app/internal/model\n")
+}
 
 // table with integer columns
 func table(name string, columns ...string) *pogo.Table {
@@ -31,9 +35,8 @@ func table(name string, columns ...string) *pogo.Table {
 	return table
 }
 
-// scaffold the models of the tables in dir like generate does, which then
-// generates the client in internal/pogo, whose packages the next scaffold
-// matches renamed tables by
+// scaffold the models of the tables in dir, along with their client in
+// internal/pogo, whose packages the next scaffold matches renamed tables by
 func scaffold(t testing.TB, dir string, tables ...*pogo.Table) {
 	t.Helper()
 	scaffoldDialect(t, postgres.Dialect, dir, tables...)
@@ -43,16 +46,10 @@ func scaffold(t testing.TB, dir string, tables ...*pogo.Table) {
 func scaffoldDialect(t testing.TB, dialect *pogo.Dialect, dir string, tables ...*pogo.Table) {
 	t.Helper()
 	is := is.New(t)
+	models(t, dir)
 	generator := golang.New(slog.New(slog.DiscardHandler), dialect)
-	catalog := &pogo.Catalog{Tables: tables}
-	clientDir := filepath.Join(dir, "internal", "pogo")
-	is.NoErr(generator.Scaffold(dir, clientDir, modelImport, catalog))
-	files, err := generator.Generate(modelImport, catalog)
-	is.NoErr(err)
-	is.NoErr(os.RemoveAll(clientDir))
-	for _, file := range files {
-		write(t, clientDir, file.Path, string(file.Data))
-	}
+	generator.Models = true
+	is.NoErr(generator.Generate(dir, &pogo.Catalog{Tables: tables}))
 }
 
 // write a file in dir
@@ -90,7 +87,10 @@ func TestScaffold(t *testing.T) {
 	dir := t.TempDir()
 	log := new(bytes.Buffer)
 	catalog := &pogo.Catalog{Tables: []*pogo.Table{table("teams", "id"), table("inputs", "id"), table("models", "id")}}
-	is.NoErr(golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect).Scaffold(dir, filepath.Join(dir, "internal", "pogo"), modelImport, catalog))
+	models(t, dir)
+	generator := golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect)
+	generator.Models = true
+	is.NoErr(generator.Generate(dir, catalog))
 	diff.TestString(t, read(t, dir, "team/team.go"), `// Package team is the model of the `+"`teams`"+` table, which adds methods to its rows and queries.
 package team
 
