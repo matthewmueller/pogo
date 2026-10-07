@@ -1,3 +1,7 @@
+# 0.2.1 / 2026-10-07
+
+- add `pogo2 version`, which prints the version pogo was built from
+
 # 0.2.0 / 2026-10-07
 
 - breaking: generate a package per table (`task.FindMany(...)`), with rows in the root package, `OrderBy()` instead of `Order()` and a `Model[Row]` to embed for adding methods
