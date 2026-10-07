@@ -5,30 +5,33 @@ import (
 	"context"
 
 	"example.com/app/pogo"
+	"example.com/app/pogo/lane"
+	"example.com/app/pogo/org"
+	"example.com/app/pogo/project"
 )
 
-func Orgs(ctx context.Context, db pogo.DB) ([]*pogo.Org, error) { // want Orgs:`returns rows that include Projects\(Lanes\(Manager\)\)`
-	return pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Include().Projects(pogo.Projects.Include().Lanes(pogo.Lanes.Include().Manager())))
+func Orgs(ctx context.Context, db pogo.Tx) ([]*pogo.Org, error) { // want Orgs:`returns rows that include Projects\(Lanes\(Manager\)\)`
+	return org.FindMany(ctx, db, org.Include().Projects(project.Include().Lanes(lane.Include().Manager())))
 }
 
-func Org(ctx context.Context, db pogo.DB, id int) (*pogo.Org, error) { // want Org:`returns rows that include Members`
-	org, err := pogo.Orgs.FindByID(ctx, db, id, pogo.Orgs.Include().Members())
+func Org(ctx context.Context, db pogo.Tx, id int) (*pogo.Org, error) { // want Org:`returns rows that include Members`
+	row, err := org.FindByID(ctx, db, id, org.Include().Members())
 	if err != nil {
 		return nil, err
 	}
-	return org, nil
+	return row, nil
 }
 
 // rows that include different associations at each return include what they
 // all do
-func Either(ctx context.Context, db pogo.DB, members bool) ([]*pogo.Org, error) { // want Either:`returns rows that include Members`
+func Either(ctx context.Context, db pogo.Tx, members bool) ([]*pogo.Org, error) { // want Either:`returns rows that include Members`
 	if members {
-		return pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Include().Members())
+		return org.FindMany(ctx, db, org.Include().Members())
 	}
-	return pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Include().Members().Projects())
+	return org.FindMany(ctx, db, org.Include().Members().Projects())
 }
 
 // rows with dynamic conditions aren't known
-func Find(ctx context.Context, db pogo.DB, conds ...pogo.OrgsCondition) ([]*pogo.Org, error) {
-	return pogo.Orgs.FindMany(ctx, db, conds...)
+func Find(ctx context.Context, db pogo.Tx, conds ...org.Condition) ([]*pogo.Org, error) {
+	return org.FindMany(ctx, db, conds...)
 }

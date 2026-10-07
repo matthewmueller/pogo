@@ -3,6 +3,8 @@ package postgresgo_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -20,7 +22,10 @@ import (
 )
 
 //go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../migrate
-//go:generate go run ../cmd/pogo generate go $TEST_POSTGRES_URL --outdir ./internal/pogo
+//go:generate go run ../cmd/pogo2 generate go $TEST_POSTGRES_URL --outdir ./internal/pogo
+
+// importPath of the generated client in internal/pogo
+const importPath = "github.com/matthewmueller/pogo/postgresgo/internal/pogo"
 
 func getUrl() (string, error) {
 	url, ok := os.LookupEnv("TEST_POSTGRES_URL")
@@ -37,11 +42,36 @@ func TestGenerate(t *testing.T) {
 	is.NoErr(err)
 	catalog, err := postgres.Inspect(t.Context(), log, url)
 	is.NoErr(err)
-	files, err := postgresgo.New(log).Generate("pogo", catalog)
+	files, err := postgresgo.New(log).Generate(importPath, catalog)
 	is.NoErr(err)
+	generated := map[string]bool{}
 	for _, file := range files {
-		is.NoErr(golden.Equal(string(file.Data), filepath.Join("internal", "pogo", file.Path)))
+		path := filepath.Join("internal", "pogo", filepath.FromSlash(file.Path))
+		is.NoErr(golden.Equal(string(file.Data), path))
+		generated[path] = true
 	}
+	// files of tables that no longer exist are stale
+	is.NoErr(filepath.WalkDir(filepath.Join("internal", "pogo"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		if !generated[path] {
+			return fmt.Errorf("%s is stale", path)
+		}
+		return nil
+	}))
+}
+
+// file generated at the path
+func file(t testing.TB, files []*pogo.File, path string) string {
+	t.Helper()
+	for _, file := range files {
+		if file.Path == path {
+			return string(file.Data)
+		}
+	}
+	t.Fatalf("%s wasn't generated", path)
+	return ""
 }
 
 func TestGenerateConflict(t *testing.T) {
@@ -53,17 +83,9 @@ func TestGenerateConflict(t *testing.T) {
 			{Name: "bigs", Columns: []*pogo.Column{id}},
 		},
 	}
-	_, err := postgresgo.New(logs.Default()).Generate("pogo", catalog)
+	_, err := postgresgo.New(logs.Default()).Generate(importPath, catalog)
 	is.True(err != nil)
-	is.Equal(err.Error(), strings.Join([]string{
-		"pogo: Big is declared in both big.go and bigs.go",
-		"pogo: Bigs is declared in both big.go and bigs.go",
-		"pogo: BigsTable is declared in both big.go and bigs.go",
-		"pogo: BigsInput is declared in both big.go and bigs.go",
-		"pogo: BigsCondition is declared in both big.go and bigs.go",
-		"pogo: BigsWhere is declared in both big.go and bigs.go",
-		"pogo: BigsOrder is declared in both big.go and bigs.go",
-	}, "\n"))
+	is.Equal(err.Error(), "postgresgo: tables `big` and `bigs` are both package big")
 }
 
 func TestGenerateColumnConflict(t *testing.T) {
@@ -77,9 +99,9 @@ func TestGenerateColumnConflict(t *testing.T) {
 			},
 		}},
 	}
-	_, err := postgresgo.New(logs.Default()).Generate("pogo", catalog)
+	_, err := postgresgo.New(logs.Default()).Generate(importPath, catalog)
 	is.True(err != nil)
-	is.Equal(err.Error(), "pogo: TeamsWhere.IDIn is declared twice in teams.go")
+	is.Equal(err.Error(), "pogo: Filter.IDIn is declared twice in team/team.go")
 }
 
 func TestGenerateFallback(t *testing.T) {
@@ -95,12 +117,11 @@ func TestGenerateFallback(t *testing.T) {
 			},
 		}},
 	}
-	files, err := postgresgo.New(slog.New(slog.NewTextHandler(log, nil))).Generate("pogo", catalog)
+	files, err := postgresgo.New(slog.New(slog.NewTextHandler(log, nil))).Generate(importPath, catalog)
 	is.NoErr(err)
-	is.Equal(len(files), 2)
 	is.True(strings.Contains(log.String(), `msg="postgresgo: no Go type for column, using string" table=items column=embedding type=public.vector`))
-	is.True(strings.Contains(string(files[1].Data), `Embedding string`))
-	is.True(strings.Contains(string(files[1].Data), `"embedding"::text`))
+	is.True(strings.Contains(file(t, files, "row.go"), `Embedding string`))
+	is.True(strings.Contains(file(t, files, "item/item.go"), `"embedding"::text`))
 }
 
 // JSON keys aren't Go identifiers, so keywords like type aren't renamed
@@ -116,9 +137,9 @@ func TestGenerateJSONKeys(t *testing.T) {
 			},
 		}},
 	}
-	files, err := postgresgo.New(logs.Default()).Generate("pogo", catalog)
+	files, err := postgresgo.New(logs.Default()).Generate(importPath, catalog)
 	is.NoErr(err)
-	code := string(files[1].Data)
+	code := file(t, files, "row.go")
 	is.True(strings.Contains(code, "Type     string `json:\"type,omitzero\"`"))
 	is.True(strings.Contains(code, "Default  string `json:\"default,omitzero\"`"))
 	is.True(strings.Contains(code, "TeamName string `json:\"team_name,omitzero\"`"))
@@ -132,7 +153,7 @@ func TestGenerateIncludesSkipped(t *testing.T) {
 	catalog, err := postgres.Inspect(t.Context(), logs.Default(), url)
 	is.NoErr(err)
 	log := new(bytes.Buffer)
-	_, err = postgresgo.New(slog.New(slog.NewTextHandler(log, nil))).Generate("pogo", catalog)
+	_, err = postgresgo.New(slog.New(slog.NewTextHandler(log, nil))).Generate(importPath, catalog)
 	is.NoErr(err)
 	// rankings.host references hosts, but Host is already the column's field
 	is.True(strings.Contains(log.String(), `msg="postgresgo: skipping include whose name collides with a column, a filter or another include" table=rankings include=Host foreign_key=rankings_host_fkey`))
@@ -155,13 +176,11 @@ func TestGenerateIncludeKeyTypes(t *testing.T) {
 		}},
 	}
 	log := new(bytes.Buffer)
-	files, err := postgresgo.New(slog.New(slog.NewTextHandler(log, nil))).Generate("pogo", &pogo.Catalog{Tables: []*pogo.Table{comments, posts}})
+	files, err := postgresgo.New(slog.New(slog.NewTextHandler(log, nil))).Generate(importPath, &pogo.Catalog{Tables: []*pogo.Table{comments, posts}})
 	is.NoErr(err)
 	is.True(strings.Contains(log.String(), `msg="postgresgo: skipping include whose keys can't be matched" table=comments include=Post foreign_key=comments_post_id_fkey`))
 	is.True(strings.Contains(log.String(), `msg="postgresgo: skipping include whose keys can't be matched" table=posts include=Comments foreign_key=comments_post_id_fkey`))
-	for _, file := range files {
-		is.True(!strings.Contains(string(file.Data), `db:"-"`))
-	}
+	is.True(!strings.Contains(file(t, files, "row.go"), `db:"-"`))
 }
 
 // database comments document the rows and their fields
@@ -178,10 +197,9 @@ func TestGenerateComments(t *testing.T) {
 			},
 		}},
 	}
-	files, err := postgresgo.New(logs.Default()).Generate("pogo", catalog)
+	files, err := postgresgo.New(logs.Default()).Generate(importPath, catalog)
 	is.NoErr(err)
-	is.Equal(files[1].Path, "teams.go")
-	code := string(files[1].Data)
-	is.True(strings.Contains(code, "// Team is a row in the `teams` table, which [Teams] queries.\n//\n// Teams that use the app.\n// One per workspace.\ntype Team struct {"))
+	code := file(t, files, "row.go")
+	is.True(strings.Contains(code, "// Team is a row in the `teams` table, which package team queries.\n//\n// Teams that use the app.\n// One per workspace.\ntype Team struct {"))
 	is.True(strings.Contains(code, "\t// Name shown in the app.\n\tName string `json:\"name,omitzero\"`"))
 }

@@ -4,7 +4,7 @@ Pogo generates a typed Go client from your Postgres schema. Rows are plain struc
 
 ## Features
 
-- A struct for each table and a value with methods to create, find, update, delete and upsert its rows
+- A struct for each table, and a package for each table with functions to create, find, update, delete and upsert its rows
 - Typed filters, sorts, limits and offsets that only compile with their own table
 - Includes derived from foreign keys: belongs to, has one, has many and many to many
 - Filters by related rows (e.g. orgs with a project named `api`)
@@ -13,40 +13,51 @@ Pogo generates a typed Go client from your Postgres schema. Rows are plain struc
 ## Install
 
 ```sh
-go install github.com/matthewmueller/pogo/cmd/pogo@latest
+go install github.com/matthewmueller/pogo/cmd/pogo2@latest
 ```
 
 ## Example
 
-Generate the client from a database:
+Generate the client from a database into a directory of your Go module:
 
 ```sh
-pogo generate go postgres://localhost:5432/app --outdir internal/pogo
+pogo2 generate go postgres://localhost:5432/app --outdir internal/pogo
+```
+
+The root package holds the rows, enums and runtime, and each table gets a package named for its row in lowercase (e.g. `standups_teammates` is `standupteammate`):
+
+```
+internal/pogo/pogo.go       runtime: pogo.Tx, pogo.IsNotFound, ...
+internal/pogo/enum.go       enums
+internal/pogo/row.go        rows: pogo.Org, pogo.Project, ...
+internal/pogo/org/org.go    functions: org.Create, org.FindMany, ...
 ```
 
 Then query it with any `*pgx.Conn`, `*pgxpool.Pool` or `pgx.Tx`:
 
 ```go
-org, err := pogo.Orgs.Create(ctx, db, pogo.Orgs.New().Name("acme"))
+acme, err := org.Create(ctx, db, org.New().Name("acme"))
 
-orgs, err := pogo.Orgs.FindMany(ctx, db,
-	pogo.Orgs.Where().NameStartsWith("ac"),
-	pogo.Orgs.Order().NameAsc(),
-	pogo.Orgs.Limit(10),
+orgs, err := org.FindMany(ctx, db,
+	org.Where().NameStartsWith("ac"),
+	org.OrderBy().NameAsc(),
+	org.Limit(10),
 )
 
-org, err = pogo.Orgs.FindByID(ctx, db, org.ID)
+acme, err = org.FindByID(ctx, db, acme.ID)
 if pogo.IsNotFound(err) {
 	// no org with that id
 }
 ```
+
+Name variables after what they hold (e.g. `acme`), not the package, so they don't shadow it.
 
 ### Includes
 
 Include related rows with the rows you find. Each include runs one query, no matter how many rows were found, and fills a field on each row:
 
 ```go
-orgs, err := pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Include().Projects())
+orgs, err := org.FindMany(ctx, db, org.Include().Projects())
 // orgs[0].Projects is []*pogo.Project
 ```
 
@@ -54,10 +65,10 @@ Includes take the related table's conditions, so they can filter, sort, limit an
 
 ```go
 // each org's 3 newest projects, with each project's lanes and their managers
-orgs, err := pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Include().Projects(
-	pogo.Projects.Order().IDDesc(),
-	pogo.Projects.Limit(3),
-	pogo.Projects.Include().Lanes(pogo.Lanes.Include().Manager()),
+orgs, err := org.FindMany(ctx, db, org.Include().Projects(
+	project.OrderBy().IDDesc(),
+	project.Limit(3),
+	project.Include().Lanes(lane.Include().Manager()),
 ))
 ```
 
@@ -67,10 +78,51 @@ Filtering by related rows is separate from including them:
 
 ```go
 // orgs with a project named api, each with all of its projects
-orgs, err := pogo.Orgs.FindMany(ctx, db,
-	pogo.Orgs.Where().Projects(pogo.Projects.Where().Slug("api")),
-	pogo.Orgs.Include().Projects(),
+orgs, err := org.FindMany(ctx, db,
+	org.Where().Projects(project.Where().Slug("api")),
+	org.Include().Projects(),
 )
+```
+
+### Models
+
+Each table's package has a `Model[Row]` with its functions as methods, which return the rows as `Row`. Embed the row and the model in your own types to add methods to them:
+
+```go
+package task
+
+import (
+	"context"
+
+	"example.com/app/internal/pogo"
+	"example.com/app/internal/pogo/task"
+)
+
+type Task struct {
+	task.Task
+}
+
+func (t *Task) URL() string {
+	return "/tasks/" + t.Slug
+}
+
+type Model struct {
+	task.Model[Task]
+}
+
+func (m *Model) Move(ctx context.Context, db pogo.Tx, id int, lane int) (*Task, error) {
+	return m.UpdateByID(ctx, db, id, m.New().LaneID(lane))
+}
+```
+
+Includes fill the fields of the embedded row. Fields that you add to the row need a `db:"-"` tag, since rows are read into its fields by position.
+
+### Lint
+
+`pogo2 lint` reports association fields read from rows that didn't include them, updates and deletes without a filter, and other mistakes:
+
+```sh
+pogo2 lint ./...
 ```
 
 ## TODO

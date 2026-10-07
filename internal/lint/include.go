@@ -121,7 +121,7 @@ func (c *checker) check(addr *ssa.FieldAddr) {
 		return
 	}
 	c.report(addr.Pos(), "pogo: %s.%s wasn't included, so it's nil: include it with %s.Include().%s()",
-		row.Obj().Name(), field.Name(), table(row), field.Name())
+		row.Obj().Name(), field.Name(), c.table(row), field.Name())
 }
 
 // includes returns what the rows included, or nil if it's unknown
@@ -182,7 +182,7 @@ func (c *checker) trace(v ssa.Value) *includes {
 // result returns what the rows in a call's result included. Rows from a
 // function include what its fact says.
 func (c *checker) result(call *ssa.Call, i int) *includes {
-	method, named := tableMethod(call)
+	method, named := tableFunc(call)
 	if method == nil {
 		fn := call.Call.StaticCallee()
 		var fact returns
@@ -216,7 +216,7 @@ func (c *checker) returned(fn *ssa.Function) *returns {
 	results := fn.Signature.Results()
 	for i := range results.Len() {
 		row := rowOf(results.At(i).Type())
-		if row == nil || includeOf(row) == nil {
+		if row == nil || !isRoot(row.Obj().Pkg()) {
 			continue
 		}
 		var set *includes
@@ -264,7 +264,7 @@ func (c *checker) conds(v ssa.Value) *includes {
 			}
 		case *ssa.Call:
 			// limits and offsets are conditions already
-			if method, _ := tableMethod(value); method == nil {
+			if fn, _ := tableFunc(value); fn == nil {
 				return nil
 			}
 		default:
@@ -275,7 +275,7 @@ func (c *checker) conds(v ssa.Value) *includes {
 }
 
 // chain returns what a chain of include methods includes, which starts with
-// a table's Include() (e.g. Orgs.Include().Projects().Members())
+// a table's Include() (e.g. org.Include().Projects().Members())
 func (c *checker) chain(v ssa.Value) *includes {
 	calls, ok := built(v)
 	if !ok {
@@ -290,70 +290,33 @@ func (c *checker) chain(v ssa.Value) *includes {
 }
 
 // association returns the row type and field of an association, which is a
-// field tagged db:"-" that the row's include builder has a method for
+// field of a row in a pogo client's root package that's tagged db:"-"
 func association(addr *ssa.FieldAddr) (*types.Named, *types.Var) {
 	pointer, ok := addr.X.Type().Underlying().(*types.Pointer)
 	if !ok {
 		return nil, nil
 	}
 	row, ok := types.Unalias(pointer.Elem()).(*types.Named)
-	if !ok {
+	if !ok || !isRoot(row.Obj().Pkg()) {
 		return nil, nil
 	}
 	fields, ok := row.Underlying().(*types.Struct)
 	if !ok || reflect.StructTag(fields.Tag(addr.Field)).Get("db") != "-" {
 		return nil, nil
 	}
-	field := fields.Field(addr.Field)
-	include := includeOf(row)
-	if include == nil {
-		return nil, nil
-	}
-	if method, _, _ := types.LookupFieldOrMethod(include, true, include.Obj().Pkg(), field.Name()); method == nil {
-		return nil, nil
-	}
-	return row, field
+	return row, fields.Field(addr.Field)
 }
 
-// includeOf returns the include builder of the row's table (e.g. OrgsInclude
-// for Org), which is the result of the table's Include method
-func includeOf(row *types.Named) *types.Named {
-	table := tableOf(row)
-	if table == nil {
-		return nil
-	}
-	method, _, _ := types.LookupFieldOrMethod(table.Type(), false, row.Obj().Pkg(), "Include")
-	fn, ok := method.(*types.Func)
-	if !ok || fn.Signature().Results().Len() != 1 {
-		return nil
-	}
-	pointer, ok := fn.Signature().Results().At(0).Type().(*types.Pointer)
-	if !ok {
-		return nil
-	}
-	named, _ := types.Unalias(pointer.Elem()).(*types.Named)
-	return named
-}
-
-// isInclude is true if the type is a pointer to an include builder, which a
-// table's Include method returns
+// isInclude is true if the type is a pointer to an include builder, which the
+// Include function of a table's package returns
 func isInclude(t types.Type) bool {
-	row := rowOf(t)
-	if row == nil {
+	builder := rowOf(t)
+	if builder == nil {
 		return false
 	}
-	scope := row.Obj().Pkg().Scope()
-	for _, name := range scope.Names() {
-		v, ok := scope.Lookup(name).(*types.Var)
-		if !ok {
-			continue
-		}
-		method, _, _ := types.LookupFieldOrMethod(v.Type(), false, v.Pkg(), "Include")
-		if fn, ok := method.(*types.Func); ok && returnsRows(fn, row) {
-			return true
-		}
-	}
-	return false
+	include, ok := builder.Obj().Pkg().Scope().Lookup("Include").(*types.Func)
+	return ok && tableOf(builder.Obj().Pkg()) != nil && include.Signature().Results().Len() == 1 &&
+		types.Identical(include.Signature().Results().At(0).Type(), t)
 }
 
 // read is true if the field's value is loaded, rather than only assigned

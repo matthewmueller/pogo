@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,6 +17,31 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/matryer/is"
 	"github.com/matthewmueller/pogo/postgresgo/internal/pogo"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/agent"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/card"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/cardlabel"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/convo"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/cron"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/exercise"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/framegoto"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/host"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/input"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/label"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/lane"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/measurement"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/member"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/memberproject"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/org"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/profile"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/project"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/report"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/reporthistory"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/session"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/standup"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/task"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/team"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/teammate"
+	"github.com/matthewmueller/pogo/postgresgo/internal/pogo/variable"
 )
 
 // testDB is a connection to the test database that records its queries
@@ -84,7 +110,7 @@ func connect(t testing.TB, tables ...string) *testDB {
 func TestCreate(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
-	team, err := pogo.Teams.Create(t.Context(), db, pogo.Teams.New().
+	row, err := team.Create(t.Context(), db, team.New().
 		Token(10).
 		TeamName("jack").
 		Scope([]string{"chat", "bot"}).
@@ -92,22 +118,22 @@ func TestCreate(t *testing.T) {
 		NullableStripeID(nil),
 	)
 	is.NoErr(err)
-	is.Equal(team.ID, 1)
-	is.Equal(team.Token, 10)
-	is.Equal(team.TeamName, "jack")
-	is.Equal(team.Scope, []string{"chat", "bot"})
-	is.Equal(*team.Email, "jack@example.com")
-	is.Equal(team.StripeID, nil)
+	is.Equal(row.ID, 1)
+	is.Equal(row.Token, 10)
+	is.Equal(row.TeamName, "jack")
+	is.Equal(row.Scope, []string{"chat", "bot"})
+	is.Equal(*row.Email, "jack@example.com")
+	is.Equal(row.StripeID, nil)
 	// defaults
-	is.Equal(team.Active, true)
-	is.Equal(team.FreeTeammates, 4)
-	is.Equal(team.CostPerUser, 1)
+	is.Equal(row.Active, true)
+	is.Equal(row.FreeTeammates, 4)
+	is.Equal(row.CostPerUser, 1)
 }
 
 func TestCreateDefaultValues(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "frame_gotos")
-	frameGoto, err := pogo.FrameGotos.Create(t.Context(), db, pogo.FrameGotos.New())
+	frameGoto, err := framegoto.Create(t.Context(), db, framegoto.New())
 	is.NoErr(err)
 	is.Equal(frameGoto.ID, 1)
 }
@@ -115,9 +141,9 @@ func TestCreateDefaultValues(t *testing.T) {
 func TestCreateUniqueViolation(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
-	_, err := pogo.Teams.Create(t.Context(), db, pogo.Teams.New().Token(10).TeamName("jack"))
+	_, err := team.Create(t.Context(), db, team.New().Token(10).TeamName("jack"))
 	is.NoErr(err)
-	_, err = pogo.Teams.Create(t.Context(), db, pogo.Teams.New().Token(10).TeamName("jill"))
+	_, err = team.Create(t.Context(), db, team.New().Token(10).TeamName("jill"))
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	is.True(ok)
 	is.Equal(pgErr.Code, "23505")
@@ -126,9 +152,9 @@ func TestCreateUniqueViolation(t *testing.T) {
 func TestCreateMany(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "crons")
-	crons, err := pogo.Crons.CreateMany(t.Context(), db,
-		pogo.Crons.New().Job("standup").Frequency("daily"),
-		pogo.Crons.New().Job("report"),
+	crons, err := cron.CreateMany(t.Context(), db,
+		cron.New().Job("standup").Frequency("daily"),
+		cron.New().Job("report"),
 	)
 	is.NoErr(err)
 	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2), ($3, DEFAULT) RETURNING "id", "job", "frequency"`})
@@ -144,9 +170,9 @@ func TestCreateMany(t *testing.T) {
 func TestCreateManyDefaults(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
-	teams, err := pogo.Teams.CreateMany(t.Context(), db,
-		pogo.Teams.New().Token(1).TeamName("jack").Active(false),
-		pogo.Teams.New().Token(2).TeamName("jill"),
+	teams, err := team.CreateMany(t.Context(), db,
+		team.New().Token(1).TeamName("jack").Active(false),
+		team.New().Token(2).TeamName("jill"),
 	)
 	is.NoErr(err)
 	is.Equal(len(teams), 2)
@@ -157,7 +183,7 @@ func TestCreateManyDefaults(t *testing.T) {
 func TestCreateManyDefaultValues(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "frame_gotos")
-	frameGotos, err := pogo.FrameGotos.CreateMany(t.Context(), db, pogo.FrameGotos.New(), pogo.FrameGotos.New())
+	frameGotos, err := framegoto.CreateMany(t.Context(), db, framegoto.New(), framegoto.New())
 	is.NoErr(err)
 	is.Equal(db.queries, []string{`INSERT INTO "frame_gotos" ("id") VALUES (DEFAULT), (DEFAULT) RETURNING "id"`})
 	is.Equal(len(frameGotos), 2)
@@ -168,7 +194,7 @@ func TestCreateManyDefaultValues(t *testing.T) {
 func TestCreateManyEmpty(t *testing.T) {
 	is := is.New(t)
 	db := connect(t)
-	crons, err := pogo.Crons.CreateMany(t.Context(), db)
+	crons, err := cron.CreateMany(t.Context(), db)
 	is.NoErr(err)
 	is.Equal(len(db.queries), 0)
 	is.Equal(crons, []*pogo.Cron{})
@@ -177,38 +203,38 @@ func TestCreateManyEmpty(t *testing.T) {
 func TestCreateEnum(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
-	team, err := pogo.Teams.Create(t.Context(), db, pogo.Teams.New().Token(10).TeamName("jack"))
+	teamRow, err := team.Create(t.Context(), db, team.New().Token(10).TeamName("jack"))
 	is.NoErr(err)
-	teammate, err := pogo.Teammates.Create(t.Context(), db, pogo.Teammates.New().
-		TeamID(team.ID).
+	teammateRow, err := teammate.Create(t.Context(), db, teammate.New().
+		TeamID(teamRow.ID).
 		SlackID("U1").
 		Username("alice").
 		Timezone("UTC"),
 	)
 	is.NoErr(err)
-	standup, err := pogo.Standups.Create(t.Context(), db, pogo.Standups.New().
-		TeamID(team.ID).
+	standupRow, err := standup.Create(t.Context(), db, standup.New().
+		TeamID(teamRow.ID).
 		Name("daily").
 		Channel("C1").
 		Time("09:00").
 		Timezone("UTC"),
 	)
 	is.NoErr(err)
-	report, err := pogo.Reports.Create(t.Context(), db, pogo.Reports.New().
-		TeammateID(teammate.ID).
-		StandupID(standup.ID).
+	reportRow, err := report.Create(t.Context(), db, report.New().
+		TeammateID(teammateRow.ID).
+		StandupID(standupRow.ID).
 		Status(pogo.ReportStatusComplete),
 	)
 	is.NoErr(err)
-	is.Equal(report.Status, pogo.ReportStatusComplete)
-	is.Equal(report.PostID, nil)
+	is.Equal(reportRow.Status, pogo.ReportStatusComplete)
+	is.Equal(reportRow.PostID, nil)
 	// defaults to ASKED
-	report, err = pogo.Reports.Create(t.Context(), db, pogo.Reports.New().
-		TeammateID(teammate.ID).
-		StandupID(standup.ID),
+	reportRow, err = report.Create(t.Context(), db, report.New().
+		TeammateID(teammateRow.ID).
+		StandupID(standupRow.ID),
 	)
 	is.NoErr(err)
-	is.Equal(report.Status, pogo.ReportStatusAsked)
+	is.Equal(reportRow.Status, pogo.ReportStatusAsked)
 }
 
 func TestCreateTypes(t *testing.T) {
@@ -216,60 +242,46 @@ func TestCreateTypes(t *testing.T) {
 	db := connect(t, "convos", "exercises", "hosts", "sessions")
 
 	// jsonb
-	convo, err := pogo.Convos.Create(t.Context(), db, pogo.Convos.New().
+	convoRow, err := convo.Create(t.Context(), db, convo.New().
 		User("alice").
 		State(json.RawMessage(`{"step":1}`)).
 		TTL(60),
 	)
 	is.NoErr(err)
-	is.Equal(string(convo.State), `{"step": 1}`)
-	is.Equal(*convo.TTL, 60)
+	is.Equal(string(convoRow.State), `{"step": 1}`)
+	is.Equal(*convoRow.TTL, 60)
 
 	// decimal
-	exercise, err := pogo.Exercises.Create(t.Context(), db, pogo.Exercises.New().Distance(1.5))
+	exerciseRow, err := exercise.Create(t.Context(), db, exercise.New().Distance(1.5))
 	is.NoErr(err)
-	is.Equal(exercise.Distance, 1.5)
+	is.Equal(exerciseRow.Distance, 1.5)
 
 	// bigserial and timestamps
 	crawledAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	host, err := pogo.Hosts.Create(t.Context(), db, pogo.Hosts.New().
+	hostRow, err := host.Create(t.Context(), db, host.New().
 		Name("example.com").
 		CrawledAt(crawledAt),
 	)
 	is.NoErr(err)
-	is.Equal(host.ID, int64(1))
-	is.True(host.CrawledAt.Equal(crawledAt))
-	is.True(!host.CreatedAt.IsZero())
+	is.Equal(hostRow.ID, int64(1))
+	is.True(hostRow.CrawledAt.Equal(crawledAt))
+	is.True(!hostRow.CreatedAt.IsZero())
 
 	// bytea and bigint
-	session, err := pogo.Sessions.Create(t.Context(), db, pogo.Sessions.New().
+	sessionRow, err := session.Create(t.Context(), db, session.New().
 		ID("abc").
 		Data([]byte("hello")).
 		Expiry(42),
 	)
 	is.NoErr(err)
-	is.Equal(session.Data, []byte("hello"))
-	is.Equal(session.Expiry, int64(42))
-}
-
-// model embeds the table to pick up its methods
-type model struct {
-	pogo.CronsTable
-}
-
-func TestCreateEmbedded(t *testing.T) {
-	is := is.New(t)
-	db := connect(t, "crons")
-	crons := &model{}
-	cron, err := crons.Create(t.Context(), db, crons.New().Job("standup"))
-	is.NoErr(err)
-	is.Equal(cron.Job, "standup")
+	is.Equal(sessionRow.Data, []byte("hello"))
+	is.Equal(sessionRow.Expiry, int64(42))
 }
 
 func TestCreateCollisions(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "inputs")
-	input, err := pogo.Inputs.Create(t.Context(), db, pogo.Inputs.New().
+	inputRow, err := input.Create(t.Context(), db, input.New().
 		In("in").
 		Columns("columns").
 		Values("values").
@@ -278,13 +290,13 @@ func TestCreateCollisions(t *testing.T) {
 		NullableValue(nil),
 	)
 	is.NoErr(err)
-	is.Equal(input.ID, 1)
-	is.Equal(*input.In, "in")
-	is.Equal(*input.Columns, "columns")
-	is.Equal(*input.Values, "values")
-	is.Equal(*input.Set, "set")
-	is.Equal(*input.Row, "row")
-	is.Equal(input.Value, nil)
+	is.Equal(inputRow.ID, 1)
+	is.Equal(*inputRow.In, "in")
+	is.Equal(*inputRow.Columns, "columns")
+	is.Equal(*inputRow.Values, "values")
+	is.Equal(*inputRow.Set, "set")
+	is.Equal(*inputRow.Row, "row")
+	is.Equal(inputRow.Value, nil)
 }
 
 // createTeams creates teams named jack, jill and john with tokens 1, 2 and 3.
@@ -292,10 +304,10 @@ func TestCreateCollisions(t *testing.T) {
 func createTeams(t testing.TB, db *testDB) []*pogo.Team {
 	t.Helper()
 	is := is.New(t)
-	teams, err := pogo.Teams.CreateMany(t.Context(), db,
-		pogo.Teams.New().Token(1).TeamName("jack").Scope([]string{"chat"}),
-		pogo.Teams.New().Token(2).TeamName("jill").Email("jill@example.com").Scope([]string{"chat", "bot"}).Active(false),
-		pogo.Teams.New().Token(3).TeamName("john"),
+	teams, err := team.CreateMany(t.Context(), db,
+		team.New().Token(1).TeamName("jack").Scope([]string{"chat"}),
+		team.New().Token(2).TeamName("jill").Email("jill@example.com").Scope([]string{"chat", "bot"}).Active(false),
+		team.New().Token(3).TeamName("john"),
 	)
 	is.NoErr(err)
 	db.queries = nil
@@ -303,8 +315,8 @@ func createTeams(t testing.TB, db *testDB) []*pogo.Team {
 }
 
 func names(teams []*pogo.Team) (names []string) {
-	for _, team := range teams {
-		names = append(names, team.TeamName)
+	for _, row := range teams {
+		names = append(names, row.TeamName)
 	}
 	return names
 }
@@ -313,19 +325,19 @@ func TestFind(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	createTeams(t, db)
-	team, err := pogo.Teams.Find(t.Context(), db, pogo.Teams.Where().TeamName("jill"))
+	row, err := team.Find(t.Context(), db, team.Where().TeamName("jill"))
 	is.NoErr(err)
-	is.Equal(team.Token, 2)
+	is.Equal(row.Token, 2)
 	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "team_name" = $1 LIMIT $2`})
 	// first by order
-	team, err = pogo.Teams.Find(t.Context(), db, pogo.Teams.Order().TokenDesc())
+	row, err = team.Find(t.Context(), db, team.OrderBy().TokenDesc())
 	is.NoErr(err)
-	is.Equal(team.TeamName, "john")
+	is.Equal(row.TeamName, "john")
 	// not found
-	team, err = pogo.Teams.Find(t.Context(), db, pogo.Teams.Where().TeamName("jim"))
+	row, err = team.Find(t.Context(), db, team.Where().TeamName("jim"))
 	is.True(pogo.IsNotFound(err))
 	is.Equal(err.Error(), "pogo: team not found")
-	is.Equal(team, nil)
+	is.Equal(row, nil)
 }
 
 func TestFindBy(t *testing.T) {
@@ -333,24 +345,24 @@ func TestFindBy(t *testing.T) {
 	db := connect(t, "teams", "variables")
 	teams := createTeams(t, db)
 	// primary key
-	team, err := pogo.Teams.FindByID(t.Context(), db, teams[1].ID)
+	teamRow, err := team.FindByID(t.Context(), db, teams[1].ID)
 	is.NoErr(err)
-	is.Equal(team.TeamName, "jill")
+	is.Equal(teamRow.TeamName, "jill")
 	// unique
-	team, err = pogo.Teams.FindByToken(t.Context(), db, 3)
+	teamRow, err = team.FindByToken(t.Context(), db, 3)
 	is.NoErr(err)
-	is.Equal(team.TeamName, "john")
-	_, err = pogo.Teams.FindByToken(t.Context(), db, 4)
+	is.Equal(teamRow.TeamName, "john")
+	_, err = team.FindByToken(t.Context(), db, 4)
 	is.True(pogo.IsNotFound(err))
 	// composite primary key and unique
-	_, err = pogo.Variables.Create(t.Context(), db, pogo.Variables.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1))
+	_, err = variable.Create(t.Context(), db, variable.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1))
 	is.NoErr(err)
-	variable, err := pogo.Variables.FindByNameAndKey(t.Context(), db, "app", "port")
+	variableRow, err := variable.FindByNameAndKey(t.Context(), db, "app", "port")
 	is.NoErr(err)
-	is.Equal(variable.Value, "3000")
-	variable, err = pogo.Variables.FindByValueAndEmail(t.Context(), db, "3000", "a@example.com")
+	is.Equal(variableRow.Value, "3000")
+	variableRow, err = variable.FindByValueAndEmail(t.Context(), db, "3000", "a@example.com")
 	is.NoErr(err)
-	is.Equal(variable.Key, "port")
+	is.Equal(variableRow.Key, "port")
 }
 
 func TestFindMany(t *testing.T) {
@@ -358,20 +370,20 @@ func TestFindMany(t *testing.T) {
 	db := connect(t, "teams")
 	createTeams(t, db)
 	// everything
-	teams, err := pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Where(), pogo.Teams.Order().TokenAsc())
+	teams, err := team.FindMany(t.Context(), db, team.Where(), team.OrderBy().TokenAsc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jack", "jill", "john"})
 	// filters are combined with AND, and params are numbered in order
 	db.queries = nil
-	teams, err = pogo.Teams.FindMany(t.Context(), db,
-		pogo.Teams.Where().TeamNameStartsWith("j").TokenGt(1),
-		pogo.Teams.Order().TeamNameDesc(),
+	teams, err = team.FindMany(t.Context(), db,
+		team.Where().TeamNameStartsWith("j").TokenGt(1),
+		team.OrderBy().TeamNameDesc(),
 	)
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"john", "jill"})
 	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "team_name" LIKE $1 || '%' AND "token" > $2 ORDER BY "team_name" DESC`})
 	// no matches
-	teams, err = pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Where().TeamName("jim"))
+	teams, err = team.FindMany(t.Context(), db, team.Where().TeamName("jim"))
 	is.NoErr(err)
 	is.Equal(teams, []*pogo.Team{})
 }
@@ -380,13 +392,13 @@ func TestWhere(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	createTeams(t, db)
-	find := func(where *pogo.TeamsWhere) []string {
+	find := func(where *team.Filter) []string {
 		t.Helper()
-		teams, err := pogo.Teams.FindMany(t.Context(), db, where, pogo.Teams.Order().TokenAsc())
+		teams, err := team.FindMany(t.Context(), db, where, team.OrderBy().TokenAsc())
 		is.NoErr(err)
 		return names(teams)
 	}
-	where := pogo.Teams.Where
+	where := team.Where
 	// strings
 	is.Equal(find(where().TeamNameNot("jack")), []string{"jill", "john"})
 	is.Equal(find(where().TeamNameContains("i")), []string{"jill"})
@@ -422,50 +434,50 @@ func TestWhereTypes(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams", "convos", "hosts", "sessions")
 	// enums
-	team, err := pogo.Teams.Create(t.Context(), db, pogo.Teams.New().Token(10).TeamName("jack"))
+	teamRow, err := team.Create(t.Context(), db, team.New().Token(10).TeamName("jack"))
 	is.NoErr(err)
-	teammate, err := pogo.Teammates.Create(t.Context(), db, pogo.Teammates.New().TeamID(team.ID).SlackID("U1").Username("alice").Timezone("UTC"))
+	teammateRow, err := teammate.Create(t.Context(), db, teammate.New().TeamID(teamRow.ID).SlackID("U1").Username("alice").Timezone("UTC"))
 	is.NoErr(err)
-	standup, err := pogo.Standups.Create(t.Context(), db, pogo.Standups.New().TeamID(team.ID).Name("daily").Channel("C1").Time("09:00").Timezone("UTC"))
+	standupRow, err := standup.Create(t.Context(), db, standup.New().TeamID(teamRow.ID).Name("daily").Channel("C1").Time("09:00").Timezone("UTC"))
 	is.NoErr(err)
-	_, err = pogo.Reports.CreateMany(t.Context(), db,
-		pogo.Reports.New().TeammateID(teammate.ID).StandupID(standup.ID).Status(pogo.ReportStatusComplete),
-		pogo.Reports.New().TeammateID(teammate.ID).StandupID(standup.ID).Status(pogo.ReportStatusSkip),
+	_, err = report.CreateMany(t.Context(), db,
+		report.New().TeammateID(teammateRow.ID).StandupID(standupRow.ID).Status(pogo.ReportStatusComplete),
+		report.New().TeammateID(teammateRow.ID).StandupID(standupRow.ID).Status(pogo.ReportStatusSkip),
 	)
 	is.NoErr(err)
-	reports, err := pogo.Reports.FindMany(t.Context(), db, pogo.Reports.Where().Status(pogo.ReportStatusSkip))
+	reports, err := report.FindMany(t.Context(), db, report.Where().Status(pogo.ReportStatusSkip))
 	is.NoErr(err)
 	is.Equal(len(reports), 1)
-	reports, err = pogo.Reports.FindMany(t.Context(), db, pogo.Reports.Where().StatusIn(pogo.ReportStatusSkip, pogo.ReportStatusComplete))
+	reports, err = report.FindMany(t.Context(), db, report.Where().StatusIn(pogo.ReportStatusSkip, pogo.ReportStatusComplete))
 	is.NoErr(err)
 	is.Equal(len(reports), 2)
 	// jsonb
-	_, err = pogo.Convos.Create(t.Context(), db, pogo.Convos.New().User("alice").State(json.RawMessage(`{"step":1}`)))
+	_, err = convo.Create(t.Context(), db, convo.New().User("alice").State(json.RawMessage(`{"step":1}`)))
 	is.NoErr(err)
-	convo, err := pogo.Convos.Find(t.Context(), db, pogo.Convos.Where().State(json.RawMessage(`{"step": 1}`)))
+	convoRow, err := convo.Find(t.Context(), db, convo.Where().State(json.RawMessage(`{"step": 1}`)))
 	is.NoErr(err)
-	is.Equal(convo.User, "alice")
+	is.Equal(convoRow.User, "alice")
 	// timestamps
 	crawledAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	_, err = pogo.Hosts.Create(t.Context(), db, pogo.Hosts.New().Name("example.com").CrawledAt(crawledAt))
+	_, err = host.Create(t.Context(), db, host.New().Name("example.com").CrawledAt(crawledAt))
 	is.NoErr(err)
-	_, err = pogo.Hosts.Find(t.Context(), db, pogo.Hosts.Where().CrawledAtGt(crawledAt.Add(-time.Hour)))
+	_, err = host.Find(t.Context(), db, host.Where().CrawledAtGt(crawledAt.Add(-time.Hour)))
 	is.NoErr(err)
-	_, err = pogo.Hosts.Find(t.Context(), db, pogo.Hosts.Where().CrawledAtGt(crawledAt))
+	_, err = host.Find(t.Context(), db, host.Where().CrawledAtGt(crawledAt))
 	is.True(pogo.IsNotFound(err))
 	// bytes
-	_, err = pogo.Sessions.Create(t.Context(), db, pogo.Sessions.New().ID("abc").Data([]byte("hello")).Expiry(42))
+	_, err = session.Create(t.Context(), db, session.New().ID("abc").Data([]byte("hello")).Expiry(42))
 	is.NoErr(err)
-	session, err := pogo.Sessions.Find(t.Context(), db, pogo.Sessions.Where().Data([]byte("hello")))
+	sessionRow, err := session.Find(t.Context(), db, session.Where().Data([]byte("hello")))
 	is.NoErr(err)
-	is.Equal(session.ID, "abc")
+	is.Equal(sessionRow.ID, "abc")
 }
 
 func TestUpdate(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	createTeams(t, db)
-	teams, err := pogo.Teams.UpdateMany(t.Context(), db, pogo.Teams.New().TeamName("jane").NullableEmail(nil), pogo.Teams.Where().TeamName("jill"))
+	teams, err := team.UpdateMany(t.Context(), db, team.New().TeamName("jane").NullableEmail(nil), team.Where().TeamName("jill"))
 	is.NoErr(err)
 	is.Equal(len(teams), 1)
 	is.Equal(teams[0].TeamName, "jane")
@@ -474,7 +486,7 @@ func TestUpdate(t *testing.T) {
 	// set params come before the where params
 	is.Equal(db.queries, []string{`UPDATE "teams" SET "team_name" = $1, "email" = $2 WHERE "team_name" = $3 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
 	// nothing to update
-	_, err = pogo.Teams.UpdateMany(t.Context(), db, pogo.Teams.New(), pogo.Teams.Where().TeamName("jane")) //pogo:ignore testing the error
+	_, err = team.UpdateMany(t.Context(), db, team.New(), team.Where().TeamName("jane")) //pogo:ignore testing the error
 	is.Equal(err.Error(), "pogo: unable to update team: no columns to update")
 }
 
@@ -482,15 +494,15 @@ func TestUpdateBy(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	teams := createTeams(t, db)
-	team, err := pogo.Teams.UpdateByID(t.Context(), db, teams[0].ID, pogo.Teams.New().Active(false))
+	row, err := team.UpdateByID(t.Context(), db, teams[0].ID, team.New().Active(false))
 	is.NoErr(err)
-	is.Equal(team.TeamName, "jack")
-	is.Equal(team.Active, false)
-	team, err = pogo.Teams.UpdateByToken(t.Context(), db, 3, pogo.Teams.New().FreeTeammates(10))
+	is.Equal(row.TeamName, "jack")
+	is.Equal(row.Active, false)
+	row, err = team.UpdateByToken(t.Context(), db, 3, team.New().FreeTeammates(10))
 	is.NoErr(err)
-	is.Equal(team.TeamName, "john")
-	is.Equal(team.FreeTeammates, 10)
-	_, err = pogo.Teams.UpdateByToken(t.Context(), db, 4, pogo.Teams.New().FreeTeammates(10))
+	is.Equal(row.TeamName, "john")
+	is.Equal(row.FreeTeammates, 10)
+	_, err = team.UpdateByToken(t.Context(), db, 4, team.New().FreeTeammates(10))
 	is.True(pogo.IsNotFound(err))
 }
 
@@ -498,16 +510,16 @@ func TestUpdateMany(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	createTeams(t, db)
-	teams, err := pogo.Teams.UpdateMany(t.Context(), db, pogo.Teams.New().CostPerUser(5), pogo.Teams.Where().TokenIn(1, 3))
+	teams, err := team.UpdateMany(t.Context(), db, team.New().CostPerUser(5), team.Where().TokenIn(1, 3))
 	is.NoErr(err)
 	is.Equal(len(teams), 2)
 	is.Equal(teams[0].CostPerUser, 5)
 	is.Equal(teams[1].CostPerUser, 5)
-	team, err := pogo.Teams.FindByToken(t.Context(), db, 2)
+	row, err := team.FindByToken(t.Context(), db, 2)
 	is.NoErr(err)
-	is.Equal(team.CostPerUser, 1)
+	is.Equal(row.CostPerUser, 1)
 	// no matches
-	teams, err = pogo.Teams.UpdateMany(t.Context(), db, pogo.Teams.New().CostPerUser(5), pogo.Teams.Where().Token(4))
+	teams, err = team.UpdateMany(t.Context(), db, team.New().CostPerUser(5), team.Where().Token(4))
 	is.NoErr(err)
 	is.Equal(teams, []*pogo.Team{})
 }
@@ -516,16 +528,16 @@ func TestDelete(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	teams := createTeams(t, db)
-	team, err := pogo.Teams.DeleteByToken(t.Context(), db, 1)
+	row, err := team.DeleteByToken(t.Context(), db, 1)
 	is.NoErr(err)
-	is.Equal(team.TeamName, "jack")
+	is.Equal(row.TeamName, "jack")
 	is.Equal(db.queries, []string{`DELETE FROM "teams" WHERE "token" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
-	team, err = pogo.Teams.DeleteByID(t.Context(), db, teams[1].ID)
+	row, err = team.DeleteByID(t.Context(), db, teams[1].ID)
 	is.NoErr(err)
-	is.Equal(team.TeamName, "jill")
-	_, err = pogo.Teams.DeleteByID(t.Context(), db, teams[1].ID)
+	is.Equal(row.TeamName, "jill")
+	_, err = team.DeleteByID(t.Context(), db, teams[1].ID)
 	is.True(pogo.IsNotFound(err))
-	remaining, err := pogo.Teams.FindMany(t.Context(), db)
+	remaining, err := team.FindMany(t.Context(), db)
 	is.NoErr(err)
 	is.Equal(names(remaining), []string{"john"})
 }
@@ -534,11 +546,11 @@ func TestDeleteMany(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	createTeams(t, db)
-	teams, err := pogo.Teams.DeleteMany(t.Context(), db, pogo.Teams.Where().TokenGte(2))
+	teams, err := team.DeleteMany(t.Context(), db, team.Where().TokenGte(2))
 	is.NoErr(err)
 	is.Equal(len(teams), 2)
 	is.Equal(db.queries, []string{`DELETE FROM "teams" WHERE "token" >= $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
-	remaining, err := pogo.Teams.FindMany(t.Context(), db)
+	remaining, err := team.FindMany(t.Context(), db)
 	is.NoErr(err)
 	is.Equal(names(remaining), []string{"jack"})
 }
@@ -547,73 +559,74 @@ func TestUpsert(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "crons")
 	// creates
-	cron, err := pogo.Crons.UpsertByJob(t.Context(), db, pogo.Crons.New().Job("standup").Frequency("daily"))
+	row, err := cron.UpsertByJob(t.Context(), db, cron.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
-	is.Equal(cron.Job, "standup")
+	is.Equal(row.Job, "standup")
 	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`})
 	// updates the set columns
-	updated, err := pogo.Crons.UpsertByJob(t.Context(), db, pogo.Crons.New().Job("standup").Frequency("weekly"))
+	updated, err := cron.UpsertByJob(t.Context(), db, cron.New().Job("standup").Frequency("weekly"))
 	is.NoErr(err)
-	is.Equal(updated.ID, cron.ID)
+	is.Equal(updated.ID, row.ID)
 	is.Equal(*updated.Frequency, "weekly")
-	crons, err := pogo.Crons.FindMany(t.Context(), db)
+	crons, err := cron.FindMany(t.Context(), db)
 	is.NoErr(err)
 	is.Equal(len(crons), 1)
 	// the input must set the key
 	db.queries = nil
-	_, err = pogo.Crons.UpsertByJob(t.Context(), db, pogo.Crons.New().Frequency("daily")) //pogo:ignore testing the error
+	_, err = cron.UpsertByJob(t.Context(), db, cron.New().Frequency("daily")) //pogo:ignore testing the error
 	is.Equal(err.Error(), `pogo: unable to upsert cron: missing "job"`)
 	is.Equal(len(db.queries), 0)
 	// keys the database generates can't be upserted by
-	_, ok := reflect.TypeOf(pogo.Crons).MethodByName("UpsertByID")
-	is.True(!ok)
+	code, err := os.ReadFile(filepath.Join("internal", "pogo", "cron", "cron.go"))
+	is.NoErr(err)
+	is.True(!strings.Contains(string(code), "func UpsertByID("))
 }
 
 func TestUpsertBy(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "variables")
 	// composite primary key
-	_, err := pogo.Variables.UpsertByNameAndKey(t.Context(), db, pogo.Variables.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1))
+	_, err := variable.UpsertByNameAndKey(t.Context(), db, variable.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1))
 	is.NoErr(err)
-	variable, err := pogo.Variables.UpsertByNameAndKey(t.Context(), db, pogo.Variables.New().Name("app").Key("port").Value("4000").Email("a@example.com").Count(2))
+	row, err := variable.UpsertByNameAndKey(t.Context(), db, variable.New().Name("app").Key("port").Value("4000").Email("a@example.com").Count(2))
 	is.NoErr(err)
-	is.Equal(variable.Value, "4000")
-	is.Equal(variable.Count, 2)
+	is.Equal(row.Value, "4000")
+	is.Equal(row.Count, 2)
 	// every column of the key must be set
-	_, err = pogo.Variables.UpsertByNameAndKey(t.Context(), db, pogo.Variables.New().Name("app").Value("4000").Email("a@example.com").Count(2)) //pogo:ignore testing the error
+	_, err = variable.UpsertByNameAndKey(t.Context(), db, variable.New().Name("app").Value("4000").Email("a@example.com").Count(2)) //pogo:ignore testing the error
 	is.Equal(err.Error(), `pogo: unable to upsert variable: missing "key"`)
 	// unique constraint
-	variable, err = pogo.Variables.UpsertByValueAndEmail(t.Context(), db, pogo.Variables.New().Value("4000").Email("a@example.com").Name("app").Key("port").Count(3))
+	row, err = variable.UpsertByValueAndEmail(t.Context(), db, variable.New().Value("4000").Email("a@example.com").Name("app").Key("port").Count(3))
 	is.NoErr(err)
-	is.Equal(variable.Count, 3)
+	is.Equal(row.Count, 3)
 }
 
 func TestLimit(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	createTeams(t, db)
-	order := pogo.Teams.Order().TokenAsc()
-	teams, err := pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Where().TokenGt(0), order, pogo.Teams.Limit(2), pogo.Teams.Offset(1))
+	order := team.OrderBy().TokenAsc()
+	teams, err := team.FindMany(t.Context(), db, team.Where().TokenGt(0), order, team.Limit(2), team.Offset(1))
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jill", "john"})
 	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "token" > $1 ORDER BY "token" ASC LIMIT $2 OFFSET $3`})
 	// pages
-	teams, err = pogo.Teams.FindMany(t.Context(), db, order, pogo.Teams.Limit(2))
+	teams, err = team.FindMany(t.Context(), db, order, team.Limit(2))
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jack", "jill"})
-	teams, err = pogo.Teams.FindMany(t.Context(), db, order, pogo.Teams.Limit(2), pogo.Teams.Offset(2))
+	teams, err = team.FindMany(t.Context(), db, order, team.Limit(2), team.Offset(2))
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"john"})
 	// the last limit is used
 	db.queries = nil
-	teams, err = pogo.Teams.FindMany(t.Context(), db, order, pogo.Teams.Limit(1), pogo.Teams.Limit(2))
+	teams, err = team.FindMany(t.Context(), db, order, team.Limit(1), team.Limit(2))
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jack", "jill"})
 	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" ORDER BY "token" ASC LIMIT $1`})
 	// find always limits to 1, but uses the offset
-	team, err := pogo.Teams.Find(t.Context(), db, order, pogo.Teams.Limit(10), pogo.Teams.Offset(1))
+	teamRow, err := team.Find(t.Context(), db, order, team.Limit(10), team.Offset(1))
 	is.NoErr(err)
-	is.Equal(team.TeamName, "jill")
+	is.Equal(teamRow.TeamName, "jill")
 }
 
 // updates and deletes need a filter with a condition, and UpdateAll and
@@ -623,31 +636,32 @@ func TestUpdateDeleteAll(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "teams")
 	createTeams(t, db)
-	_, err := pogo.Teams.UpdateMany(ctx, db, pogo.Teams.New().CostPerUser(5), pogo.Teams.Where()) //pogo:ignore testing the error
+	_, err := team.UpdateMany(ctx, db, team.New().CostPerUser(5), team.Where()) //pogo:ignore testing the error
 	is.Equal(err.Error(), "pogo: unable to update team: no filter, use UpdateAll to update every row")
-	_, err = pogo.Teams.DeleteMany(ctx, db, nil) //pogo:ignore testing the error
+	_, err = team.DeleteMany(ctx, db, nil) //pogo:ignore testing the error
 	is.Equal(err.Error(), "pogo: unable to delete team: no filter, use DeleteAll to delete every row")
 	// nothing ran
 	is.Equal(len(db.queries), 0)
-	teams, err := pogo.Teams.UpdateAll(ctx, db, pogo.Teams.New().CostPerUser(5))
+	teams, err := team.UpdateAll(ctx, db, team.New().CostPerUser(5))
 	is.NoErr(err)
 	is.Equal(len(teams), 3)
 	is.Equal(db.queries[0], `UPDATE "teams" SET "cost_per_user" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
-	teams, err = pogo.Teams.DeleteAll(ctx, db)
+	teams, err = team.DeleteAll(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(teams), 3)
 	is.Equal(db.queries[1], `DELETE FROM "teams" RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
 }
 
 // conditions and includes from another table don't compile, and neither do
-// conditions other than filters in updates and deletes
+// conditions other than filters in updates, deletes and filters by related rows
 func TestCrossTableConditions(t *testing.T) {
 	is := is.New(t)
 	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", os.DevNull, "./testdata/crosstable").CombinedOutput()
 	is.True(err != nil)
-	is.True(strings.Contains(string(out), `*pogo.CronsWhere does not implement pogo.condition[pogo.TeamsTable]`))
-	is.True(strings.Contains(string(out), `*pogo.OrgsInclude does not implement pogo.condition[pogo.ProjectsTable]`))
-	is.True(strings.Contains(string(out), `cannot use pogo.Teams.Limit(1) (value of interface type pogo.TeamsCondition) as *pogo.TeamsWhere value`))
+	is.True(strings.Contains(string(out), `*cron.Filter does not implement pogo.Condition[team.Team]`))
+	is.True(strings.Contains(string(out), `*org.Includes does not implement pogo.Condition[project.Project]`))
+	is.True(strings.Contains(string(out), `cannot use team.Limit(1) (value of interface type team.Condition) as *team.Filter value`))
+	is.True(strings.Contains(string(out), `*project.Sort does not implement pogo.Where[pogo.Project] (missing method where)`))
 }
 
 func TestConditions(t *testing.T) {
@@ -655,11 +669,11 @@ func TestConditions(t *testing.T) {
 	db := connect(t, "teams")
 	createTeams(t, db)
 	// build the conditions dynamically
-	conds := []pogo.TeamsCondition{pogo.Teams.Order().TokenAsc()}
+	conds := []team.Condition{team.OrderBy().TokenAsc()}
 	if paginate := true; paginate {
-		conds = append(conds, pogo.Teams.Limit(1), pogo.Teams.Offset(1))
+		conds = append(conds, team.Limit(1), team.Offset(1))
 	}
-	teams, err := pogo.Teams.FindMany(t.Context(), db, conds...)
+	teams, err := team.FindMany(t.Context(), db, conds...)
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jill"})
 }
@@ -668,11 +682,11 @@ func TestOrder(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	createTeams(t, db)
-	teams, err := pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Order().ActiveAsc().TokenDesc())
+	teams, err := team.FindMany(t.Context(), db, team.OrderBy().ActiveAsc().TokenDesc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jill", "john", "jack"})
 	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" ORDER BY "active" ASC, "token" DESC`})
-	teams, err = pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Order().ActiveDesc().TeamNameAsc())
+	teams, err = team.FindMany(t.Context(), db, team.OrderBy().ActiveDesc().TeamNameAsc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jack", "john", "jill"})
 }
@@ -682,11 +696,11 @@ func TestOrderNulls(t *testing.T) {
 	db := connect(t, "teams")
 	createTeams(t, db)
 	// only jill has an email
-	teams, err := pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Order().EmailAscNullsFirst().TokenAsc())
+	teams, err := team.FindMany(t.Context(), db, team.OrderBy().EmailAscNullsFirst().TokenAsc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jack", "john", "jill"})
 	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" ORDER BY "email" ASC NULLS FIRST, "token" ASC`})
-	teams, err = pogo.Teams.FindMany(t.Context(), db, pogo.Teams.Order().EmailDescNullsLast().TokenAsc())
+	teams, err = team.FindMany(t.Context(), db, team.OrderBy().EmailDescNullsLast().TokenAsc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jill", "jack", "john"})
 }
@@ -698,28 +712,28 @@ func TestUpsertWith(t *testing.T) {
 	created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	updated := created.Add(time.Hour)
 	// creates
-	host, err := pogo.Hosts.UpsertWithByName(ctx, db,
-		pogo.Hosts.New().Name("example.com").CreatedAt(created).UpdatedAt(created),
-		pogo.Hosts.New().UpdatedAt(created),
+	hostRow, err := host.UpsertWithByName(ctx, db,
+		host.New().Name("example.com").CreatedAt(created).UpdatedAt(created),
+		host.New().UpdatedAt(created),
 	)
 	is.NoErr(err)
-	is.True(host.CreatedAt.Equal(created))
+	is.True(hostRow.CreatedAt.Equal(created))
 	// updates only updated_at
 	db.queries = nil
-	host, err = pogo.Hosts.UpsertWithByName(ctx, db,
-		pogo.Hosts.New().Name("example.com").CreatedAt(updated).UpdatedAt(updated),
-		pogo.Hosts.New().UpdatedAt(updated),
+	hostRow, err = host.UpsertWithByName(ctx, db,
+		host.New().Name("example.com").CreatedAt(updated).UpdatedAt(updated),
+		host.New().UpdatedAt(updated),
 	)
 	is.NoErr(err)
-	is.True(host.CreatedAt.Equal(created))
-	is.True(host.UpdatedAt.Equal(updated))
+	is.True(hostRow.CreatedAt.Equal(created))
+	is.True(hostRow.UpdatedAt.Equal(updated))
 	is.Equal(db.queries, []string{`INSERT INTO "hosts" ("name", "created_at", "updated_at") VALUES ($1, $2, $3) ON CONFLICT ("name") DO UPDATE SET "updated_at" = $4 RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`})
 	// the update's values can differ from the created ones
-	_, err = pogo.Crons.Create(ctx, db, pogo.Crons.New().Job("standup").Frequency("daily"))
+	_, err = cron.Create(ctx, db, cron.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
-	cron, err := pogo.Crons.UpsertWithByJob(ctx, db, pogo.Crons.New().Job("standup").Frequency("monthly"), pogo.Crons.New().Frequency("weekly"))
+	cronRow, err := cron.UpsertWithByJob(ctx, db, cron.New().Job("standup").Frequency("monthly"), cron.New().Frequency("weekly"))
 	is.NoErr(err)
-	is.Equal(*cron.Frequency, "weekly")
+	is.Equal(*cronRow.Frequency, "weekly")
 }
 
 func TestFindOrCreate(t *testing.T) {
@@ -727,41 +741,41 @@ func TestFindOrCreate(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "crons", "variables")
 	// creates
-	cron, err := pogo.Crons.FindOrCreateByJob(ctx, db, pogo.Crons.New().Job("standup").Frequency("daily"))
+	cronRow, err := cron.FindOrCreateByJob(ctx, db, cron.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
-	is.Equal(*cron.Frequency, "daily")
+	is.Equal(*cronRow.Frequency, "daily")
 	// finds the existing row without changing it
 	db.queries = nil
-	found, err := pogo.Crons.FindOrCreateByJob(ctx, db, pogo.Crons.New().Job("standup").Frequency("weekly"))
+	found, err := cron.FindOrCreateByJob(ctx, db, cron.New().Job("standup").Frequency("weekly"))
 	is.NoErr(err)
-	is.Equal(found.ID, cron.ID)
+	is.Equal(found.ID, cronRow.ID)
 	is.Equal(*found.Frequency, "daily")
 	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job" RETURNING "id", "job", "frequency"`})
 	// an empty update is the same
-	found, err = pogo.Crons.UpsertWithByJob(ctx, db, pogo.Crons.New().Job("standup").Frequency("weekly"), pogo.Crons.New())
+	found, err = cron.UpsertWithByJob(ctx, db, cron.New().Job("standup").Frequency("weekly"), cron.New())
 	is.NoErr(err)
 	is.Equal(*found.Frequency, "daily")
 	// composite primary key
-	variable, err := pogo.Variables.FindOrCreateByNameAndKey(ctx, db, pogo.Variables.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1))
+	variableRow, err := variable.FindOrCreateByNameAndKey(ctx, db, variable.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1))
 	is.NoErr(err)
-	is.Equal(variable.Value, "3000")
-	variable, err = pogo.Variables.FindOrCreateByNameAndKey(ctx, db, pogo.Variables.New().Name("app").Key("port").Value("4000").Email("b@example.com").Count(2))
+	is.Equal(variableRow.Value, "3000")
+	variableRow, err = variable.FindOrCreateByNameAndKey(ctx, db, variable.New().Name("app").Key("port").Value("4000").Email("b@example.com").Count(2))
 	is.NoErr(err)
-	is.Equal(variable.Value, "3000")
-	is.Equal(variable.Count, 1)
+	is.Equal(variableRow.Value, "3000")
+	is.Equal(variableRow.Count, 1)
 }
 
 func TestUpsertMany(t *testing.T) {
 	is := is.New(t)
 	ctx := t.Context()
 	db := connect(t, "crons")
-	_, err := pogo.Crons.Create(ctx, db, pogo.Crons.New().Job("standup").Frequency("daily"))
+	_, err := cron.Create(ctx, db, cron.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
 	db.queries = nil
-	crons, err := pogo.Crons.UpsertManyByJob(ctx, db,
-		pogo.Crons.New().Job("standup").Frequency("weekly"), // updates
-		pogo.Crons.New().Job("report"),                      // creates, with different columns
-		pogo.Crons.New().Job("report").Frequency("monthly"), // the same key again
+	crons, err := cron.UpsertManyByJob(ctx, db,
+		cron.New().Job("standup").Frequency("weekly"), // updates
+		cron.New().Job("report"),                      // creates, with different columns
+		cron.New().Job("report").Frequency("monthly"), // the same key again
 	)
 	is.NoErr(err)
 	is.Equal(len(crons), 3)
@@ -780,7 +794,7 @@ func TestUpsertMany(t *testing.T) {
 	})
 	// nothing to upsert
 	db.queries, db.batches = nil, 0
-	crons, err = pogo.Crons.UpsertManyByJob(ctx, db)
+	crons, err = cron.UpsertManyByJob(ctx, db)
 	is.NoErr(err)
 	is.Equal(crons, []*pogo.Cron{})
 	is.Equal(db.batches, 0)
@@ -791,17 +805,17 @@ func TestUpsertManyAtomic(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "crons")
 	// the second input reuses the first input's id, which isn't the conflict key
-	_, err := pogo.Crons.UpsertManyByJob(ctx, db, pogo.Crons.New().Job("standup"), pogo.Crons.New().Job("report").ID(1))
+	_, err := cron.UpsertManyByJob(ctx, db, cron.New().Job("standup"), cron.New().Job("report").ID(1))
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	is.True(ok)
 	is.Equal(pgErr.Code, "23505") // unique_violation
 	// the first upsert was rolled back too
-	crons, err := pogo.Crons.FindMany(ctx, db)
+	crons, err := cron.FindMany(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(crons), 0)
 	// inputs must set the key, which is checked before sending anything
 	db.queries, db.batches = nil, 0
-	_, err = pogo.Crons.UpsertManyByJob(ctx, db, pogo.Crons.New().Job("standup"), pogo.Crons.New().Frequency("daily")) //pogo:ignore testing the error
+	_, err = cron.UpsertManyByJob(ctx, db, cron.New().Job("standup"), cron.New().Frequency("daily")) //pogo:ignore testing the error
 	is.Equal(err.Error(), `pogo: unable to upsert cron: input 2: missing "job"`)
 	is.Equal(db.batches, 0)
 }
@@ -812,18 +826,18 @@ func TestUpsertManyTransaction(t *testing.T) {
 	db := connect(t, "variables")
 	tx, err := db.Begin(ctx)
 	is.NoErr(err)
-	variables, err := pogo.Variables.UpsertManyByNameAndKey(ctx, tx,
-		pogo.Variables.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1),
-		pogo.Variables.New().Name("app").Key("host").Value("localhost").Email("b@example.com").Count(1),
+	variables, err := variable.UpsertManyByNameAndKey(ctx, tx,
+		variable.New().Name("app").Key("port").Value("3000").Email("a@example.com").Count(1),
+		variable.New().Name("app").Key("host").Value("localhost").Email("b@example.com").Count(1),
 	)
 	is.NoErr(err)
 	is.Equal(len(variables), 2)
 	// visible inside the transaction, gone after rolling back
-	variables, err = pogo.Variables.FindMany(ctx, tx)
+	variables, err = variable.FindMany(ctx, tx)
 	is.NoErr(err)
 	is.Equal(len(variables), 2)
 	is.NoErr(tx.Rollback(ctx))
-	variables, err = pogo.Variables.FindMany(ctx, db)
+	variables, err = variable.FindMany(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(variables), 0)
 }
@@ -833,25 +847,25 @@ func TestFallbackTypes(t *testing.T) {
 	is := is.New(t)
 	ctx := t.Context()
 	db := connect(t, "measurements")
-	measurement, err := pogo.Measurements.Create(ctx, db, pogo.Measurements.New().
+	row, err := measurement.Create(ctx, db, measurement.New().
 		Ratio(0.5).
 		Duration("1 day").
 		Location("(1,2)").
 		Pair("(1,hi)"),
 	)
 	is.NoErr(err)
-	is.Equal(measurement.Ratio, float32(0.5))
-	is.Equal(*measurement.Duration, "1 day")
-	is.Equal(*measurement.Location, "(1,2)")
-	is.Equal(*measurement.Pair, "(1,hi)")
+	is.Equal(row.Ratio, float32(0.5))
+	is.Equal(*row.Duration, "1 day")
+	is.Equal(*row.Location, "(1,2)")
+	is.Equal(*row.Pair, "(1,hi)")
 	is.Equal(db.queries, []string{`INSERT INTO "measurements" ("ratio", "duration", "location", "pair") VALUES ($1, $2, $3, $4) RETURNING "id", "ratio", "duration"::text, "location"::text, "pair"::text`})
-	measurement, err = pogo.Measurements.FindByID(ctx, db, measurement.ID)
+	row, err = measurement.FindByID(ctx, db, row.ID)
 	is.NoErr(err)
-	is.Equal(*measurement.Location, "(1,2)")
+	is.Equal(*row.Location, "(1,2)")
 	// no filters or sorts, since the database may not support them
-	_, ok := reflect.TypeOf(pogo.Measurements.Where()).MethodByName("Location")
+	_, ok := reflect.TypeOf(measurement.Where()).MethodByName("Location")
 	is.True(!ok)
-	_, ok = reflect.TypeOf(pogo.Measurements.Order()).MethodByName("LocationAsc")
+	_, ok = reflect.TypeOf(measurement.OrderBy()).MethodByName("LocationAsc")
 	is.True(!ok)
 }
 
@@ -863,23 +877,23 @@ func TestJSONInput(t *testing.T) {
 	type state struct {
 		Step int `json:"step"`
 	}
-	convo, err := pogo.Convos.Create(ctx, db, pogo.Convos.New().User("alice").State(state{Step: 1}))
+	row, err := convo.Create(ctx, db, convo.New().User("alice").State(state{Step: 1}))
 	is.NoErr(err)
-	is.Equal(string(convo.State), `{"step": 1}`)
-	convo, err = pogo.Convos.Find(ctx, db, pogo.Convos.Where().State(map[string]int{"step": 1}))
+	is.Equal(string(row.State), `{"step": 1}`)
+	row, err = convo.Find(ctx, db, convo.Where().State(map[string]int{"step": 1}))
 	is.NoErr(err)
-	is.Equal(convo.User, "alice")
+	is.Equal(row.User, "alice")
 	// raw JSON still works
-	convo, err = pogo.Convos.UpdateByUser(ctx, db, "alice", pogo.Convos.New().State(json.RawMessage(`{"step":2}`)))
+	row, err = convo.UpdateByUser(ctx, db, "alice", convo.New().State(json.RawMessage(`{"step":2}`)))
 	is.NoErr(err)
-	is.Equal(string(convo.State), `{"step": 2}`)
+	is.Equal(string(row.State), `{"step": 2}`)
 }
 
 func TestEnumArrays(t *testing.T) {
 	is := is.New(t)
 	ctx := t.Context()
 	db := connect(t, "report_histories")
-	history, err := pogo.ReportHistories.Create(ctx, db, pogo.ReportHistories.New().
+	history, err := reporthistory.Create(ctx, db, reporthistory.New().
 		Statuses([]pogo.ReportStatus{pogo.ReportStatusAsked, pogo.ReportStatusSkip}).
 		NullablePrevious(nil),
 	)
@@ -888,18 +902,18 @@ func TestEnumArrays(t *testing.T) {
 	is.Equal(history.Previous, nil)
 	is.Equal(db.queries, []string{`INSERT INTO "report_histories" ("statuses", "previous") VALUES ($1::text[]::"report_status"[], $2::text[]::"report_status"[]) RETURNING "id", "statuses"::text[], "previous"::text[]`})
 	// filters
-	histories, err := pogo.ReportHistories.FindMany(ctx, db, pogo.ReportHistories.Where().StatusesAll([]pogo.ReportStatus{pogo.ReportStatusSkip}).NullablePrevious(nil))
+	histories, err := reporthistory.FindMany(ctx, db, reporthistory.Where().StatusesAll([]pogo.ReportStatus{pogo.ReportStatusSkip}).NullablePrevious(nil))
 	is.NoErr(err)
 	is.Equal(len(histories), 1)
-	histories, err = pogo.ReportHistories.FindMany(ctx, db, pogo.ReportHistories.Where().StatusesAny([]pogo.ReportStatus{pogo.ReportStatusComplete}))
+	histories, err = reporthistory.FindMany(ctx, db, reporthistory.Where().StatusesAny([]pogo.ReportStatus{pogo.ReportStatusComplete}))
 	is.NoErr(err)
 	is.Equal(len(histories), 0)
 	// updates
 	previous := []pogo.ReportStatus{pogo.ReportStatusComplete}
-	history, err = pogo.ReportHistories.UpdateByID(ctx, db, history.ID, pogo.ReportHistories.New().NullablePrevious(&previous))
+	history, err = reporthistory.UpdateByID(ctx, db, history.ID, reporthistory.New().NullablePrevious(&previous))
 	is.NoErr(err)
 	is.Equal(*history.Previous, previous)
-	history, err = pogo.ReportHistories.Find(ctx, db, pogo.ReportHistories.Where().NullablePrevious(&previous))
+	history, err = reporthistory.Find(ctx, db, reporthistory.Where().NullablePrevious(&previous))
 	is.NoErr(err)
 	is.Equal(len(history.Statuses), 2)
 }
@@ -909,11 +923,11 @@ func TestMixedCaseEnum(t *testing.T) {
 	is := is.New(t)
 	ctx := t.Context()
 	db := connect(t, "tasks")
-	task, err := pogo.Tasks.Create(ctx, db, pogo.Tasks.New().State(pogo.TaskStateDone).Color("red"))
+	row, err := task.Create(ctx, db, task.New().State(pogo.TaskStateDone).Color("red"))
 	is.NoErr(err)
-	is.Equal(task.State, pogo.TaskStateDone)
-	is.Equal(*task.Color, "red")
-	tasks, err := pogo.Tasks.FindMany(ctx, db, pogo.Tasks.Where().StateIn(pogo.TaskStateDone, pogo.TaskStateTodo))
+	is.Equal(row.State, pogo.TaskStateDone)
+	is.Equal(*row.Color, "red")
+	tasks, err := task.FindMany(ctx, db, task.Where().StateIn(pogo.TaskStateDone, pogo.TaskStateTodo))
 	is.NoErr(err)
 	is.Equal(len(tasks), 1)
 }
@@ -924,39 +938,39 @@ func createOrgs(t testing.TB, db *testDB) {
 	t.Helper()
 	is := is.New(t)
 	ctx := t.Context()
-	_, err := pogo.Orgs.CreateMany(ctx, db, pogo.Orgs.New().Name("acme"), pogo.Orgs.New().Name("empty"))
+	_, err := org.CreateMany(ctx, db, org.New().Name("acme"), org.New().Name("empty"))
 	is.NoErr(err)
-	_, err = pogo.Members.CreateMany(ctx, db, pogo.Members.New().OrgID(1).Name("ann"), pogo.Members.New().OrgID(1).Name("bob"))
+	_, err = member.CreateMany(ctx, db, member.New().OrgID(1).Name("ann"), member.New().OrgID(1).Name("bob"))
 	is.NoErr(err)
-	_, err = pogo.Agents.Create(ctx, db, pogo.Agents.New().ID(1).Model("opus"))
+	_, err = agent.Create(ctx, db, agent.New().ID(1).Model("opus"))
 	is.NoErr(err)
-	_, err = pogo.Profiles.Create(ctx, db, pogo.Profiles.New().MemberID(2).Bio("hi"))
+	_, err = profile.Create(ctx, db, profile.New().MemberID(2).Bio("hi"))
 	is.NoErr(err)
-	_, err = pogo.Projects.CreateMany(ctx, db, pogo.Projects.New().OrgID(1).Slug("api"), pogo.Projects.New().OrgID(1).Slug("web"))
+	_, err = project.CreateMany(ctx, db, project.New().OrgID(1).Slug("api"), project.New().OrgID(1).Slug("web"))
 	is.NoErr(err)
-	_, err = pogo.MemberProjects.CreateMany(ctx, db,
-		pogo.MemberProjects.New().MemberID(1).ProjectID(1).Role("owner"),
-		pogo.MemberProjects.New().MemberID(2).ProjectID(1).Role("viewer"),
-		pogo.MemberProjects.New().MemberID(2).ProjectID(2).Role("owner"),
+	_, err = memberproject.CreateMany(ctx, db,
+		memberproject.New().MemberID(1).ProjectID(1).Role("owner"),
+		memberproject.New().MemberID(2).ProjectID(1).Role("viewer"),
+		memberproject.New().MemberID(2).ProjectID(2).Role("owner"),
 	)
 	is.NoErr(err)
-	_, err = pogo.Lanes.CreateMany(ctx, db,
-		pogo.Lanes.New().ProjectID(1).ManagerID(1).ReviewerID(2).Name("todo"),
-		pogo.Lanes.New().ProjectID(1).Name("done"),
+	_, err = lane.CreateMany(ctx, db,
+		lane.New().ProjectID(1).ManagerID(1).ReviewerID(2).Name("todo"),
+		lane.New().ProjectID(1).Name("done"),
 	)
 	is.NoErr(err)
-	_, err = pogo.Cards.CreateMany(ctx, db,
-		pogo.Cards.New().LaneID(1).Title("one"),
-		pogo.Cards.New().LaneID(1).ParentID(1).Title("two"),
-		pogo.Cards.New().LaneID(2).Title("three"),
+	_, err = card.CreateMany(ctx, db,
+		card.New().LaneID(1).Title("one"),
+		card.New().LaneID(1).ParentID(1).Title("two"),
+		card.New().LaneID(2).Title("three"),
 	)
 	is.NoErr(err)
-	_, err = pogo.Labels.CreateMany(ctx, db, pogo.Labels.New().Name("bug"), pogo.Labels.New().Name("feature"), pogo.Labels.New().Name("chore"))
+	_, err = label.CreateMany(ctx, db, label.New().Name("bug"), label.New().Name("feature"), label.New().Name("chore"))
 	is.NoErr(err)
-	_, err = pogo.CardLabels.CreateMany(ctx, db,
-		pogo.CardLabels.New().CardID(1).LabelID(1),
-		pogo.CardLabels.New().CardID(1).LabelID(2),
-		pogo.CardLabels.New().CardID(2).LabelID(2),
+	_, err = cardlabel.CreateMany(ctx, db,
+		cardlabel.New().CardID(1).LabelID(1),
+		cardlabel.New().CardID(1).LabelID(2),
+		cardlabel.New().CardID(2).LabelID(2),
 	)
 	is.NoErr(err)
 	db.queries = nil
@@ -975,9 +989,9 @@ func TestIncludeHasMany(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	orgs, err := pogo.Orgs.FindMany(t.Context(), db,
-		pogo.Orgs.Order().IDAsc(),
-		pogo.Orgs.Include().Projects(pogo.Projects.Order().SlugDesc()),
+	orgs, err := org.FindMany(t.Context(), db,
+		org.OrderBy().IDAsc(),
+		org.Include().Projects(project.OrderBy().SlugDesc()),
 	)
 	is.NoErr(err)
 	// in a transaction, so the queries read the same snapshot
@@ -998,7 +1012,7 @@ func TestIncludeBelongsTo(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	lanes, err := pogo.Lanes.FindMany(t.Context(), db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Include().Manager().Project())
+	lanes, err := lane.FindMany(t.Context(), db, lane.OrderBy().IDAsc(), lane.Include().Manager().Project())
 	is.NoErr(err)
 	is.Equal(len(db.queries), 5)
 	is.Equal(db.queries[2], `SELECT "id", "org_id", "name" FROM "members" WHERE "id" = ANY($1)`)
@@ -1017,7 +1031,7 @@ func TestIncludeHasOne(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	members, err := pogo.Members.FindMany(t.Context(), db, pogo.Members.Order().IDAsc(), pogo.Members.Include().Agent().Profile())
+	members, err := member.FindMany(t.Context(), db, member.OrderBy().IDAsc(), member.Include().Agent().Profile())
 	is.NoErr(err)
 	is.Equal(len(db.queries), 5)
 	// through the primary key
@@ -1033,7 +1047,7 @@ func TestIncludeManyToMany(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	cards, err := pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().Labels(pogo.Labels.Order().NameDesc()))
+	cards, err := card.FindMany(ctx, db, card.OrderBy().IDAsc(), card.Include().Labels(label.OrderBy().NameDesc()))
 	is.NoErr(err)
 	is.Equal(db.queries, []string{
 		`begin isolation level repeatable read read only`,
@@ -1042,7 +1056,7 @@ func TestIncludeManyToMany(t *testing.T) {
 		`SELECT "id", "name" FROM "labels" WHERE "id" = ANY($1) ORDER BY "name" DESC`,
 		`rollback`,
 	})
-	name := func(label *pogo.Label) string { return label.Name }
+	name := func(row *pogo.Label) string { return row.Name }
 	// in the order of the labels
 	is.Equal(pluck(cards[0].Labels, name), []string{"feature", "bug"})
 	is.Equal(pluck(cards[1].Labels, name), []string{"feature"})
@@ -1050,7 +1064,7 @@ func TestIncludeManyToMany(t *testing.T) {
 	// the cards share the label
 	is.True(cards[0].Labels[0] == cards[1].Labels[0])
 	// join tables with more columns can also include their rows
-	projects, err := pogo.Projects.FindMany(ctx, db, pogo.Projects.Order().IDAsc(), pogo.Projects.Include().Members().MemberProjects())
+	projects, err := project.FindMany(ctx, db, project.OrderBy().IDAsc(), project.Include().Members().MemberProjects())
 	is.NoErr(err)
 	is.Equal(pluck(projects[0].Members, func(m *pogo.Member) string { return m.Name }), []string{"ann", "bob"})
 	is.Equal(pluck(projects[0].MemberProjects, func(m *pogo.MemberProject) string { return m.Role }), []string{"owner", "viewer"})
@@ -1061,10 +1075,10 @@ func TestIncludeNested(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	orgs, err := pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Order().IDAsc(), pogo.Orgs.Include().Projects(
-		pogo.Projects.Include().Lanes(
-			pogo.Lanes.Order().IDAsc(),
-			pogo.Lanes.Include().Manager().Cards(pogo.Cards.Include().Parent().CardsByParent()),
+	orgs, err := org.FindMany(t.Context(), db, org.OrderBy().IDAsc(), org.Include().Projects(
+		project.Include().Lanes(
+			lane.OrderBy().IDAsc(),
+			lane.Include().Manager().Cards(card.Include().Parent().CardsByParent()),
 		),
 	))
 	is.NoErr(err)
@@ -1087,7 +1101,7 @@ func TestIncludeConditions(t *testing.T) {
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
 	// the conditions filter what's included, not which rows are found
-	orgs, err := pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Order().IDAsc(), pogo.Orgs.Include().Projects(pogo.Projects.Where().Slug("web")))
+	orgs, err := org.FindMany(t.Context(), db, org.OrderBy().IDAsc(), org.Include().Projects(project.Where().Slug("web")))
 	is.NoErr(err)
 	is.Equal(db.queries[2], `SELECT "id", "org_id", "slug" FROM "projects" WHERE "org_id" = ANY($1) AND "slug" = $2`)
 	is.Equal(len(orgs), 2)
@@ -1098,7 +1112,7 @@ func TestIncludeNoRows(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	orgs, err := pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Where().Name("missing"), pogo.Orgs.Include().Projects().Members())
+	orgs, err := org.FindMany(t.Context(), db, org.Where().Name("missing"), org.Include().Projects().Members())
 	is.NoErr(err)
 	is.Equal(len(orgs), 0)
 	is.Equal(db.queries, []string{
@@ -1113,13 +1127,116 @@ func TestIncludeFind(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	org, err := pogo.Orgs.Find(ctx, db, pogo.Orgs.Where().Name("acme"), pogo.Orgs.Include().Members())
+	row, err := org.Find(ctx, db, org.Where().Name("acme"), org.Include().Members())
 	is.NoErr(err)
-	is.Equal(len(org.Members), 2)
-	org, err = pogo.Orgs.FindByID(ctx, db, 1, pogo.Orgs.Include().Projects())
+	is.Equal(len(row.Members), 2)
+	row, err = org.FindByID(ctx, db, 1, org.Include().Projects())
 	is.NoErr(err)
-	is.Equal(len(org.Projects), 2)
-	is.Equal(org.Members, nil) //pogo:ignore asserting it's nil
+	is.Equal(len(row.Projects), 2)
+	is.Equal(row.Members, nil) //pogo:ignore asserting it's nil
+}
+
+// cronRow adds methods to the rows of the crons table
+type cronRow struct {
+	cron.Cron
+	// fields that aren't columns are skipped
+	Title string `db:"-"`
+}
+
+func (c *cronRow) Daily() bool {
+	return c.Frequency != nil && *c.Frequency == "daily"
+}
+
+// cronModel adds methods to the crons table
+type cronModel struct {
+	cron.Model[cronRow]
+}
+
+func (m *cronModel) Standup(ctx context.Context, db pogo.Tx) (*cronRow, error) {
+	return m.FindOrCreateByJob(ctx, db, m.New().Job("standup").Frequency("daily"))
+}
+
+func TestModel(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "crons")
+	crons := &cronModel{}
+	standup, err := crons.Standup(ctx, db)
+	is.NoErr(err)
+	is.Equal(standup.Job, "standup")
+	is.True(standup.Daily())
+	found, err := crons.FindByID(ctx, db, standup.ID)
+	is.NoErr(err)
+	is.Equal(found.ID, standup.ID)
+	updated, err := crons.UpdateByID(ctx, db, standup.ID, crons.New().Frequency("weekly"))
+	is.NoErr(err)
+	is.True(!updated.Daily())
+	_, err = crons.DeleteByID(ctx, db, standup.ID)
+	is.NoErr(err)
+	_, err = crons.FindByID(ctx, db, standup.ID)
+	is.True(pogo.IsNotFound(err))
+}
+
+// orgRow adds methods to the rows of the orgs table
+type orgRow struct {
+	org.Org
+}
+
+// Slugs of the org's projects, which includes fill in the embedded row
+func (o *orgRow) Slugs() (slugs []string) {
+	for _, project := range o.Projects {
+		slugs = append(slugs, project.Slug)
+	}
+	return slugs
+}
+
+// orgModel adds methods to the orgs table
+type orgModel struct {
+	org.Model[orgRow]
+}
+
+func (m *orgModel) WithProjects(ctx context.Context, db pogo.Tx) ([]*orgRow, error) {
+	return m.FindMany(ctx, db, m.OrderBy().IDAsc(), m.Include().Projects(project.Include().Org()))
+}
+
+func TestModelInclude(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	orgs := &orgModel{}
+	found, err := orgs.WithProjects(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(found), 2)
+	is.Equal(found[0].Slugs(), []string{"api", "web"})
+	is.Equal(found[0].Projects[0].Org.Name, "acme")
+	is.Equal(found[1].Slugs(), nil)
+}
+
+// orgName has the columns of the orgs table, but doesn't embed its row
+type orgName struct {
+	ID   int
+	Name string
+}
+
+// orgNameModel finds orgs as orgName
+type orgNameModel struct {
+	org.Model[orgName]
+}
+
+// rows that don't embed the table's row can't include related rows
+func TestModelIncludeNotEmbedded(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	orgs := &orgNameModel{}
+	found, err := orgs.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(found[0].Name, "acme")
+	_, err = orgs.FindMany(ctx, db, orgs.Include().Projects())
+	is.True(err != nil)
+	is.Equal(err.Error(), "pogo: unable to find org: postgresgo_test.orgName doesn't embed pogo.Org, so it can't include rows")
 }
 
 func TestIncludeJSON(t *testing.T) {
@@ -1127,16 +1244,16 @@ func TestIncludeJSON(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	orgs, err := pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Order().IDAsc(), pogo.Orgs.Include().Projects())
+	orgs, err := org.FindMany(ctx, db, org.OrderBy().IDAsc(), org.Include().Projects())
 	is.NoErr(err)
 	data, err := json.Marshal(orgs)
 	is.NoErr(err)
 	// members weren't included and empty has no projects
 	is.Equal(string(data), `[{"id":1,"name":"acme","projects":[{"id":1,"org_id":1,"slug":"api"},{"id":2,"org_id":1,"slug":"web"}]},{"id":2,"name":"empty","projects":[]}]`)
 	// a NULL foreign key leaves out the column and the included row
-	lane, err := pogo.Lanes.FindByID(ctx, db, 2, pogo.Lanes.Include().Manager())
+	laneRow, err := lane.FindByID(ctx, db, 2, lane.Include().Manager())
 	is.NoErr(err)
-	data, err = json.Marshal(lane)
+	data, err = json.Marshal(laneRow)
 	is.NoErr(err)
 	is.Equal(string(data), `{"id":2,"project_id":1,"name":"done"}`)
 }
@@ -1155,11 +1272,11 @@ func TestIncludeSnapshot(t *testing.T) {
 			is.NoErr(err)
 		}
 	}
-	lanes, err := pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Include().Project())
+	lanes, err := lane.FindMany(ctx, db, lane.Include().Project())
 	is.NoErr(err)
 	is.Equal(len(lanes), 2)
 	is.Equal(lanes[0].Project.Slug, "api")
-	lanes, err = pogo.Lanes.FindMany(ctx, db)
+	lanes, err = lane.FindMany(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(lanes), 0)
 }
@@ -1172,18 +1289,18 @@ func TestIncludeTx(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	is.NoErr(err)
 	defer tx.Rollback(ctx)
-	org, err := pogo.Orgs.Create(ctx, tx, pogo.Orgs.New().Name("acme"))
+	row, err := org.Create(ctx, tx, org.New().Name("acme"))
 	is.NoErr(err)
-	_, err = pogo.Projects.Create(ctx, tx, pogo.Projects.New().OrgID(org.ID).Slug("api"))
+	_, err = project.Create(ctx, tx, project.New().OrgID(row.ID).Slug("api"))
 	is.NoErr(err)
 	db.queries = nil
 	// the rows aren't committed, so they're only found in the transaction
-	org, err = pogo.Orgs.FindByID(ctx, tx, org.ID, pogo.Orgs.Include().Projects())
+	row, err = org.FindByID(ctx, tx, row.ID, org.Include().Projects())
 	is.NoErr(err)
-	is.Equal(len(org.Projects), 1)
+	is.Equal(len(row.Projects), 1)
 	is.Equal(len(db.queries), 2)
 	is.NoErr(tx.Commit(ctx))
-	orgs, err := pogo.Orgs.FindMany(ctx, db)
+	orgs, err := org.FindMany(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(orgs), 1)
 }
@@ -1200,18 +1317,18 @@ func TestIncludeConnTx(t *testing.T) {
 	defer conn.Close(context.Background())
 	_, err = conn.Exec(ctx, `BEGIN`)
 	is.NoErr(err)
-	org, err := pogo.Orgs.Create(ctx, conn, pogo.Orgs.New().Name("acme"))
+	row, err := org.Create(ctx, conn, org.New().Name("acme"))
 	is.NoErr(err)
-	_, err = pogo.Projects.Create(ctx, conn, pogo.Projects.New().OrgID(org.ID).Slug("api"))
+	_, err = project.Create(ctx, conn, project.New().OrgID(row.ID).Slug("api"))
 	is.NoErr(err)
-	org, err = pogo.Orgs.FindByID(ctx, conn, org.ID, pogo.Orgs.Include().Projects())
+	row, err = org.FindByID(ctx, conn, row.ID, org.Include().Projects())
 	is.NoErr(err)
-	is.Equal(len(org.Projects), 1)
+	is.Equal(len(row.Projects), 1)
 	// still in the transaction
 	is.Equal(conn.PgConn().TxStatus(), byte('T'))
 	_, err = conn.Exec(ctx, `COMMIT`)
 	is.NoErr(err)
-	orgs, err := pogo.Orgs.FindMany(ctx, db)
+	orgs, err := org.FindMany(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(orgs), 1)
 }
@@ -1220,12 +1337,12 @@ func TestWhereBelongsTo(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	lanes, err := pogo.Lanes.FindMany(t.Context(), db, pogo.Lanes.Where().Manager(pogo.Members.Where().Name("ann")))
+	lanes, err := lane.FindMany(t.Context(), db, lane.Where().Manager(member.Where().Name("ann")))
 	is.NoErr(err)
 	is.Equal(db.queries, []string{`SELECT "id", "project_id", "manager_id", "reviewer_id", "name" FROM "lanes" WHERE "manager_id" IN (SELECT "id" FROM "members" WHERE "name" = $1)`})
 	is.Equal(pluck(lanes, func(l *pogo.Lane) string { return l.Name }), []string{"todo"})
 	// a foreign key to its own table
-	cards, err := pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Where().Parent(pogo.Cards.Where().Title("one")))
+	cards, err := card.FindMany(t.Context(), db, card.Where().Parent(card.Where().Title("one")))
 	is.NoErr(err)
 	is.Equal(pluck(cards, func(c *pogo.Card) string { return c.Title }), []string{"two"})
 }
@@ -1236,17 +1353,17 @@ func TestWhereHasMany(t *testing.T) {
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
 	// any project matches
-	orgs, err := pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Where().Projects(pogo.Projects.Where()))
+	orgs, err := org.FindMany(ctx, db, org.Where().Projects(project.Where()))
 	is.NoErr(err)
 	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "orgs" WHERE "id" IN (SELECT "org_id" FROM "projects")`})
 	is.Equal(pluck(orgs, func(o *pogo.Org) string { return o.Name }), []string{"acme"})
 	// has one
-	members, err := pogo.Members.FindMany(ctx, db, pogo.Members.Where().Agent(pogo.Agents.Where().Model("opus")))
+	members, err := member.FindMany(ctx, db, member.Where().Agent(agent.Where().Model("opus")))
 	is.NoErr(err)
 	is.Equal(pluck(members, func(m *pogo.Member) string { return m.Name }), []string{"ann"})
 	// many to many
 	db.queries = nil
-	cards, err := pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), pogo.Cards.Where().Labels(pogo.Labels.Where().Name("feature")))
+	cards, err := card.FindMany(ctx, db, card.OrderBy().IDAsc(), card.Where().Labels(label.Where().Name("feature")))
 	is.NoErr(err)
 	is.Equal(db.queries, []string{`SELECT "id", "lane_id", "parent_id", "title" FROM "cards" WHERE "id" IN (SELECT "card_id" FROM "cards_labels" WHERE "label_id" IN (SELECT "id" FROM "labels" WHERE "name" = $1)) ORDER BY "id" ASC`})
 	is.Equal(pluck(cards, func(c *pogo.Card) string { return c.Title }), []string{"one", "two"})
@@ -1257,12 +1374,12 @@ func TestWhereNested(t *testing.T) {
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
 	// params are numbered in order through the subqueries
-	where := pogo.Orgs.Where().Name("acme").Projects(pogo.Projects.Where().Slug("api").Lanes(pogo.Lanes.Where().Manager(pogo.Members.Where().Name("ann"))))
-	orgs, err := pogo.Orgs.FindMany(t.Context(), db, where, pogo.Orgs.Limit(5))
+	where := org.Where().Name("acme").Projects(project.Where().Slug("api").Lanes(lane.Where().Manager(member.Where().Name("ann"))))
+	orgs, err := org.FindMany(t.Context(), db, where, org.Limit(5))
 	is.NoErr(err)
 	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "orgs" WHERE "name" = $1 AND "id" IN (SELECT "org_id" FROM "projects" WHERE "slug" = $2 AND "id" IN (SELECT "project_id" FROM "lanes" WHERE "manager_id" IN (SELECT "id" FROM "members" WHERE "name" = $3))) LIMIT $4`})
 	is.Equal(len(orgs), 1)
-	orgs, err = pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Where().Projects(pogo.Projects.Where().Lanes(pogo.Lanes.Where().Manager(pogo.Members.Where().Name("bob")))))
+	orgs, err = org.FindMany(t.Context(), db, org.Where().Projects(project.Where().Lanes(lane.Where().Manager(member.Where().Name("bob")))))
 	is.NoErr(err)
 	is.Equal(len(orgs), 0)
 }
@@ -1273,12 +1390,12 @@ func TestWhereInclude(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	orgs, err := pogo.Orgs.FindMany(ctx, db, pogo.Orgs.Where().Projects(pogo.Projects.Where().Slug("web")), pogo.Orgs.Include().Projects())
+	orgs, err := org.FindMany(ctx, db, org.Where().Projects(project.Where().Slug("web")), org.Include().Projects())
 	is.NoErr(err)
 	is.Equal(len(orgs), 1)
 	is.Equal(pluck(orgs[0].Projects, func(p *pogo.Project) string { return p.Slug }), []string{"api", "web"})
 	// updates and deletes can filter by associations too
-	lanes, err := pogo.Lanes.DeleteMany(ctx, db, pogo.Lanes.Where().Project(pogo.Projects.Where().Slug("api")).Manager(pogo.Members.Where().Name("ann")))
+	lanes, err := lane.DeleteMany(ctx, db, lane.Where().Project(project.Where().Slug("api")).Manager(member.Where().Name("ann")))
 	is.NoErr(err)
 	is.Equal(pluck(lanes, func(l *pogo.Lane) string { return l.Name }), []string{"todo"})
 }
@@ -1291,20 +1408,20 @@ func TestIncludeLimit(t *testing.T) {
 	createOrgs(t, db)
 	title := func(c *pogo.Card) string { return c.Title }
 	// the newest card in each lane
-	lanes, err := pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Include().Cards(pogo.Cards.Order().IDDesc(), pogo.Cards.Limit(1)))
+	lanes, err := lane.FindMany(ctx, db, lane.OrderBy().IDAsc(), lane.Include().Cards(card.OrderBy().IDDesc(), card.Limit(1)))
 	is.NoErr(err)
 	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" DESC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1)) AS "_pogo_rows" WHERE "_pogo_row" <= $2 ORDER BY "id" DESC`)
 	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
 	is.Equal(pluck(lanes[1].Cards, title), []string{"three"})
 	// params are numbered after the filters, and the offset is skipped first
 	db.queries = nil
-	lanes, err = pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Include().Cards(pogo.Cards.Where().TitleNot("zero"), pogo.Cards.Order().IDAsc(), pogo.Cards.Offset(1), pogo.Cards.Limit(1)))
+	lanes, err = lane.FindMany(ctx, db, lane.OrderBy().IDAsc(), lane.Include().Cards(card.Where().TitleNot("zero"), card.OrderBy().IDAsc(), card.Offset(1), card.Limit(1)))
 	is.NoErr(err)
 	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" ASC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1) AND "title" != $2) AS "_pogo_rows" WHERE "_pogo_row" > $3 AND "_pogo_row" <= $4 ORDER BY "id" ASC`)
 	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
 	is.Equal(lanes[1].Cards, []*pogo.Card{})
 	// the rows found are still limited as a whole
-	lanes, err = pogo.Lanes.FindMany(ctx, db, pogo.Lanes.Order().IDAsc(), pogo.Lanes.Limit(1), pogo.Lanes.Include().Cards(pogo.Cards.Order().IDAsc(), pogo.Cards.Limit(5)))
+	lanes, err = lane.FindMany(ctx, db, lane.OrderBy().IDAsc(), lane.Limit(1), lane.Include().Cards(card.OrderBy().IDAsc(), card.Limit(5)))
 	is.NoErr(err)
 	is.Equal(len(lanes), 1)
 	is.Equal(len(lanes[0].Cards), 2)
@@ -1317,8 +1434,8 @@ func TestIncludeLimitManyToMany(t *testing.T) {
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
 	name := func(l *pogo.Label) string { return l.Name }
-	include := pogo.Cards.Include().Labels(pogo.Labels.Where().NameNot("chore"), pogo.Labels.Order().NameAsc(), pogo.Labels.Limit(1))
-	cards, err := pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), include)
+	include := card.Include().Labels(label.Where().NameNot("chore"), label.OrderBy().NameAsc(), label.Limit(1))
+	cards, err := card.FindMany(ctx, db, card.OrderBy().IDAsc(), include)
 	is.NoErr(err)
 	// the limit applies to each card's links, so only the labels in them are found
 	is.Equal(db.queries[2], `SELECT "_pogo_parent", "_pogo_child" FROM (SELECT *, row_number() OVER (PARTITION BY "_pogo_parent" ORDER BY "name" ASC) AS "_pogo_row" FROM "labels" JOIN (SELECT "card_id" AS "_pogo_parent", "label_id" AS "_pogo_child" FROM "cards_labels" WHERE "card_id" = ANY($1)) AS "_pogo_join" ON "_pogo_join"."_pogo_child" = "labels"."id" WHERE "name" != $2) AS "_pogo_rows" WHERE "_pogo_row" <= $3 ORDER BY "name" ASC`)
@@ -1327,10 +1444,10 @@ func TestIncludeLimitManyToMany(t *testing.T) {
 	is.Equal(pluck(cards[1].Labels, name), []string{"feature"})
 	is.Equal(cards[2].Labels, []*pogo.Label{})
 	// the include can be reused
-	cards, err = pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), include)
+	cards, err = card.FindMany(ctx, db, card.OrderBy().IDAsc(), include)
 	is.NoErr(err)
 	is.Equal(pluck(cards[0].Labels, name), []string{"bug"})
-	cards, err = pogo.Cards.FindMany(ctx, db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().Labels(pogo.Labels.Order().NameAsc(), pogo.Labels.Offset(1)))
+	cards, err = card.FindMany(ctx, db, card.OrderBy().IDAsc(), card.Include().Labels(label.OrderBy().NameAsc(), label.Offset(1)))
 	is.NoErr(err)
 	is.Equal(pluck(cards[0].Labels, name), []string{"feature"})
 	is.Equal(cards[1].Labels, []*pogo.Label{})
@@ -1342,7 +1459,7 @@ func TestIncludeError(t *testing.T) {
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
 	// Postgres rejects text that isn't UTF-8
-	_, err := pogo.Orgs.FindMany(t.Context(), db, pogo.Orgs.Include().Projects(pogo.Projects.Include().Lanes(pogo.Lanes.Where().Name("\xff"))))
+	_, err := org.FindMany(t.Context(), db, org.Include().Projects(project.Include().Lanes(lane.Where().Name("\xff"))))
 	is.True(err != nil)
 	is.True(strings.HasPrefix(err.Error(), `pogo: unable to find org: include Org.Projects: include Project.Lanes: ERROR: invalid byte sequence for encoding "UTF8"`))
 }
@@ -1352,13 +1469,13 @@ func TestIncludeLimitNegative(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "orgs", "labels")
 	createOrgs(t, db)
-	cards, err := pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().
-		Labels(pogo.Labels.Offset(-1)).      //pogo:ignore testing a negative offset
-		CardsByParent(pogo.Cards.Limit(-1))) //pogo:ignore testing a negative limit
+	cards, err := card.FindMany(t.Context(), db, card.OrderBy().IDAsc(), card.Include().
+		Labels(label.Offset(-1)).      //pogo:ignore testing a negative offset
+		CardsByParent(card.Limit(-1))) //pogo:ignore testing a negative limit
 	is.NoErr(err)
 	is.Equal(len(cards[0].Labels), 2)
 	is.Equal(cards[0].CardsByParent, []*pogo.Card{})
-	cards, err = pogo.Cards.FindMany(t.Context(), db, pogo.Cards.Order().IDAsc(), pogo.Cards.Include().Labels(pogo.Labels.Limit(-1))) //pogo:ignore testing a negative limit
+	cards, err = card.FindMany(t.Context(), db, card.OrderBy().IDAsc(), card.Include().Labels(label.Limit(-1))) //pogo:ignore testing a negative limit
 	is.NoErr(err)
 	is.Equal(cards[0].Labels, []*pogo.Label{})
 }

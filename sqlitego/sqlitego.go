@@ -17,6 +17,6 @@ type Generator struct {
 
 var _ pogo.Generator = (*Generator)(nil)
 
-func (g *Generator) Generate(pkg string, catalog *pogo.Catalog) ([]*pogo.File, error) {
+func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.File, error) {
 	return nil, errors.New("sqlitego: not implemented yet")
 }

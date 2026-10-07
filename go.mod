@@ -12,6 +12,7 @@ require (
 	github.com/matthewmueller/text v0.1.0
 	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/xo/dburl v0.23.8
+	golang.org/x/mod v0.41.0
 	golang.org/x/sync v0.23.0
 	golang.org/x/tools v0.51.0
 )
@@ -38,7 +39,6 @@ require (
 	github.com/stretchr/testify v1.9.0 // indirect
 	github.com/xlab/treeprint v1.2.0 // indirect
 	golang.org/x/crypto v0.41.0 // indirect
-	golang.org/x/mod v0.41.0 // indirect
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.28.0 // indirect
 	mvdan.cc/gofumpt v0.7.0 // indirect

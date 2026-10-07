@@ -364,6 +364,13 @@ create table public.teams (
   constraint teams_token_key unique(token)
 );
 
+create table public.types (
+  id int32 not null default nextval('types_id_seq'::regclass),
+  table text not null,
+  constraint types_pkey primary key(id),
+  constraint types_table_key unique(table)
+);
+
 create table public.variable_notes (
   id int32 not null default nextval('variable_notes_id_seq'::regclass),
   variable_name text not null,

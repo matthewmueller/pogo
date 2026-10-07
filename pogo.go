@@ -14,6 +14,8 @@ type File struct {
 	Data []byte
 }
 
+// Generator generates a client from the catalog. The import path is where
+// the client's root package is imported from, whose last element is its name.
 type Generator interface {
-	Generate(pkg string, catalog *Catalog) ([]*File, error)
+	Generate(importPath string, catalog *Catalog) ([]*File, error)
 }

@@ -49,10 +49,10 @@ func catalog() *pogo.Catalog {
 // testdata/pogo is generated, so the analyzer runs on the real shape
 func TestFixture(t *testing.T) {
 	is := is.New(t)
-	files, err := postgresgo.New(logs.Default()).Generate("pogo", catalog())
+	files, err := postgresgo.New(logs.Default()).Generate("example.com/app/pogo", catalog())
 	is.NoErr(err)
 	for _, file := range files {
-		is.NoErr(golden.Equal(string(file.Data), filepath.Join("testdata", "pogo", file.Path)))
+		is.NoErr(golden.Equal(string(file.Data), filepath.Join("testdata", "pogo", filepath.FromSlash(file.Path))))
 	}
 }
 

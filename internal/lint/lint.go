@@ -45,9 +45,9 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 		}
 	}
-	ignored := ignores(pass)
+	ignored, tables := ignores(pass), tables(pass.Pkg)
 	for _, fn := range funcs {
-		c := &checker{pass: pass, sets: map[ssa.Value]*includes{}, ignored: ignored}
+		c := &checker{pass: pass, sets: map[ssa.Value]*includes{}, ignored: ignored, tables: tables}
 		for _, block := range fn.Blocks {
 			for _, instr := range block.Instrs {
 				switch instr := instr.(type) {
@@ -65,8 +65,9 @@ func run(pass *analysis.Pass) (any, error) {
 // checker checks the association fields read in a function
 type checker struct {
 	pass    *analysis.Pass
-	sets    map[ssa.Value]*includes // what each row or slice of rows included
-	ignored map[line]bool           // lines that //pogo:ignore comments ignore
+	sets    map[ssa.Value]*includes         // what each row or slice of rows included
+	ignored map[line]bool                   // lines that //pogo:ignore comments ignore
+	tables  map[*types.Named]*types.Package // table packages by their row type, for messages
 }
 
 // line in a file
@@ -95,83 +96,122 @@ func ignores(pass *analysis.Pass) map[line]bool {
 	return ignored
 }
 
-// tableOf returns the table value whose rows are the row type, which is a
-// package-level variable with a FindMany method that returns them
-func tableOf(row *types.Named) *types.Var {
-	scope := row.Obj().Pkg().Scope()
-	for _, name := range scope.Names() {
-		v, ok := scope.Lookup(name).(*types.Var)
-		if !ok {
-			continue
-		}
-		method, _, _ := types.LookupFieldOrMethod(v.Type(), false, v.Pkg(), "FindMany")
-		if fn, ok := method.(*types.Func); ok && returnsRows(fn, row) {
-			return v
-		}
+// tableOf returns the row type of a table's package, whose FindMany function
+// returns its rows, or nil if the package isn't a table's
+func tableOf(pkg *types.Package) *types.Named {
+	if pkg == nil {
+		return nil
 	}
-	return nil
+	fn, ok := pkg.Scope().Lookup("FindMany").(*types.Func)
+	if !ok || fn.Signature().Results().Len() == 0 {
+		return nil
+	}
+	row := rowOf(fn.Signature().Results().At(0).Type())
+	if row == nil || !isRoot(row.Obj().Pkg()) {
+		return nil
+	}
+	return row
 }
 
-// table is the name of the row's table value for messages (e.g. pogo.Orgs)
-func table(row *types.Named) string {
-	if table := tableOf(row); table != nil {
-		return table.Pkg().Name() + "." + table.Name()
+// isRoot is true if the package is the root package of a pogo client, which
+// has the rows and the generic builders of the table packages
+func isRoot(pkg *types.Package) bool {
+	if pkg == nil {
+		return false
 	}
-	return row.Obj().Name()
+	includes, ok := pkg.Scope().Lookup("Includes").(*types.TypeName)
+	if !ok {
+		return false
+	}
+	named, ok := includes.Type().(*types.Named)
+	return ok && named.TypeParams().Len() == 1 && pkg.Scope().Lookup("IsNotFound") != nil
 }
 
-// tableMethod returns the method of a table that's called and the table's row
-// type, or nil if the call isn't to a table's method
-func tableMethod(call *ssa.Call) (*types.Func, *types.Named) {
-	method := methodOf(call)
-	if method == nil {
+// tables are the table packages that the package imports, directly or not,
+// by their row type
+func tables(pkg *types.Package) map[*types.Named]*types.Package {
+	tables := map[*types.Named]*types.Package{}
+	seen := map[*types.Package]bool{}
+	var visit func(pkg *types.Package)
+	visit = func(pkg *types.Package) {
+		if seen[pkg] {
+			return
+		}
+		seen[pkg] = true
+		if row := tableOf(pkg); row != nil {
+			tables[row] = pkg
+		}
+		for _, imported := range pkg.Imports() {
+			visit(imported)
+		}
+	}
+	visit(pkg)
+	return tables
+}
+
+// table is the name of the row's table package for messages (e.g. org). It's
+// the imported package whose functions find the rows, or else the row's name
+// in lowercase, which the package is named unless that's reserved.
+func (c *checker) table(row *types.Named) string {
+	if pkg, ok := c.tables[row]; ok {
+		return pkg.Name()
+	}
+	return strings.ToLower(row.Obj().Name())
+}
+
+// tableFunc returns the function of a table's package that's called and the
+// table's row type, or nil if the call isn't to one
+func tableFunc(call *ssa.Call) (*types.Func, *types.Named) {
+	fn := funcOf(call)
+	if fn == nil || fn.Signature().Recv() != nil {
 		return nil, nil
 	}
-	recv, ok := types.Unalias(method.Signature().Recv().Type()).(*types.Named)
-	if !ok {
-		return nil, nil
-	}
-	findMany, _, _ := types.LookupFieldOrMethod(recv, false, recv.Obj().Pkg(), "FindMany")
-	finder, ok := findMany.(*types.Func)
-	if !ok {
-		return nil, nil
-	}
-	row := rowOf(finder.Signature().Results().At(0).Type())
+	row := tableOf(fn.Pkg())
 	if row == nil {
 		return nil, nil
 	}
-	return method, row
+	return fn, row
+}
+
+// funcOf returns the function or method that's called, or nil if it isn't
+// known when checking
+func funcOf(call *ssa.Call) *types.Func {
+	fn := call.Call.StaticCallee()
+	if fn == nil {
+		return nil
+	}
+	called, _ := fn.Object().(*types.Func)
+	return called
 }
 
 // methodOf returns the method that's called, or nil if the call isn't to a
 // method that's known when checking
 func methodOf(call *ssa.Call) *types.Func {
-	fn := call.Call.StaticCallee()
-	if fn == nil {
-		return nil
-	}
-	method, ok := fn.Object().(*types.Func)
-	if !ok || method.Signature().Recv() == nil {
+	method := funcOf(call)
+	if method == nil || method.Signature().Recv() == nil {
 		return nil
 	}
 	return method
 }
 
-// built returns the calls that built a builder, from the table's method that
-// started it to the last one (e.g. Projects.New().OrgID(1).Slug("api")). A
+// built returns the calls that built a builder, from the table's function
+// that started it to the last one (e.g. project.New().OrgID(1).Slug("api")). A
 // builder is changed by its methods, so each call must only be used by the
 // next one, or what the builder holds isn't known.
 func built(v ssa.Value) ([]*ssa.Call, bool) {
 	var calls []*ssa.Call
 	for {
 		call, ok := v.(*ssa.Call)
-		if !ok || len(*call.Referrers()) != 1 || methodOf(call) == nil {
+		if !ok || len(*call.Referrers()) != 1 {
 			return nil, false
 		}
 		calls = append(calls, call)
-		if method, _ := tableMethod(call); method != nil {
+		if fn, _ := tableFunc(call); fn != nil {
 			slices.Reverse(calls)
 			return calls, true
+		}
+		if methodOf(call) == nil {
+			return nil, false
 		}
 		v = call.Call.Args[0]
 	}

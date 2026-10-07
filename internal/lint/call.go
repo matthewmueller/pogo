@@ -8,27 +8,27 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// call checks a call to a table's method for mistakes that pogo reports at
-// runtime or that do something other than intended
+// call checks a call to a function of a table's package for mistakes that
+// pogo reports at runtime or that do something other than intended
 func (c *checker) call(call *ssa.Call) {
-	method, row := tableMethod(call)
-	if method == nil {
+	fn, row := tableFunc(call)
+	if fn == nil {
 		return
 	}
-	// the table is the first argument
-	name, args := method.Name(), call.Call.Args
+	// ctx and db are the first arguments
+	name, args := fn.Name(), call.Call.Args
 	switch {
 	case name == "UpdateMany":
-		c.filter(call, row, name, args[4], "UpdateAll", "update")
-		c.columns(call, name, args[3])
+		c.filter(call, row, name, args[3], "UpdateAll", "update")
+		c.columns(call, name, args[2])
 	case name == "DeleteMany":
-		c.filter(call, row, name, args[3], "DeleteAll", "delete")
+		c.filter(call, row, name, args[2], "DeleteAll", "delete")
 	case name == "UpdateAll" || strings.HasPrefix(name, "UpdateBy"):
 		c.columns(call, name, args[len(args)-1])
 	case name == "Find" || name == "FindMany" || strings.HasPrefix(name, "FindBy"):
 		c.order(args[len(args)-1], false)
 	default:
-		c.upsert(call, method, args)
+		c.upsert(call, fn, args)
 	}
 }
 
@@ -40,7 +40,7 @@ func (c *checker) filter(call *ssa.Call, row *types.Named, name string, where ss
 			return
 		}
 	}
-	c.report(call.Pos(), "pogo: %s needs a filter with a condition, or use %s.%s to %s every row", name, table(row), all, verb)
+	c.report(call.Pos(), "pogo: %s needs a filter with a condition, or use %s.%s to %s every row", name, c.table(row), all, verb)
 }
 
 // columns reports an update whose input doesn't set a column, which returns an
@@ -54,21 +54,21 @@ func (c *checker) columns(call *ssa.Call, name string, input ssa.Value) {
 	c.report(call.Pos(), "pogo: %s needs the input to set a column", name)
 }
 
-// upserts are the methods that need their input to set the columns of the key
-// that they're named for (e.g. UpsertByOrgIDAndSlug), which return an error
-// otherwise. The input to check is the first one after ctx and db.
+// upserts are the functions that need their input to set the columns of the
+// key that they're named for (e.g. UpsertByOrgIDAndSlug), which return an
+// error otherwise. The input to check is the first one after ctx and db.
 var upserts = []string{"UpsertManyBy", "UpsertWithBy", "UpsertBy", "FindOrCreateBy"}
 
 // upsert reports an upsert whose input doesn't set its key's columns
-func (c *checker) upsert(call *ssa.Call, method *types.Func, args []ssa.Value) {
+func (c *checker) upsert(call *ssa.Call, fn *types.Func, args []ssa.Value) {
 	for _, prefix := range upserts {
-		key, ok := strings.CutPrefix(method.Name(), prefix)
+		key, ok := strings.CutPrefix(fn.Name(), prefix)
 		if !ok {
 			continue
 		}
-		inputs := []ssa.Value{args[3]}
+		inputs := []ssa.Value{args[2]}
 		if prefix == "UpsertManyBy" {
-			if inputs, ok = elements(args[3]); !ok {
+			if inputs, ok = elements(args[2]); !ok {
 				return
 			}
 		}
@@ -78,7 +78,7 @@ func (c *checker) upsert(call *ssa.Call, method *types.Func, args []ssa.Value) {
 			if prefix == "UpsertManyBy" {
 				pos = input.Pos()
 			}
-			c.key(pos, method.Name(), key, input)
+			c.key(pos, fn.Name(), key, input)
 		}
 		return
 	}
@@ -159,15 +159,15 @@ func (c *checker) order(v ssa.Value, included bool) {
 			case !ok:
 				// a condition that isn't known may sort the rows
 				sorted = true
-			case methodOf(calls[0]).Name() == "Order":
+			case funcOf(calls[0]).Name() == "OrderBy":
 				sorted = true
-			case methodOf(calls[0]).Name() == "Include":
+			case funcOf(calls[0]).Name() == "Include":
 				for _, call := range calls[1:] {
 					c.order(call.Call.Args[len(call.Call.Args)-1], true)
 				}
 			}
 		case *ssa.Call:
-			if method, _ := tableMethod(value); method != nil && (method.Name() == "Offset" || included && method.Name() == "Limit") {
+			if fn, _ := tableFunc(value); fn != nil && (fn.Name() == "Offset" || included && fn.Name() == "Limit") {
 				limits = append(limits, value)
 			}
 		}
@@ -176,16 +176,16 @@ func (c *checker) order(v ssa.Value, included bool) {
 		return
 	}
 	for _, limit := range limits {
-		method, row := tableMethod(limit)
+		fn, row := tableFunc(limit)
 		if !included {
-			c.report(limit.Pos(), "pogo: Offset without Order skips arbitrary rows: sort them with %s.Order()", table(row))
+			c.report(limit.Pos(), "pogo: Offset without OrderBy skips arbitrary rows: sort them with %s.OrderBy()", c.table(row))
 			continue
 		}
 		verb := "picks"
-		if method.Name() == "Offset" {
+		if fn.Name() == "Offset" {
 			verb = "skips"
 		}
-		c.report(limit.Pos(), "pogo: %s without Order in an include %s arbitrary rows for each row: sort them with %s.Order()", method.Name(), verb, table(row))
+		c.report(limit.Pos(), "pogo: %s without OrderBy in an include %s arbitrary rows for each row: sort them with %s.OrderBy()", fn.Name(), verb, c.table(row))
 	}
 }
 

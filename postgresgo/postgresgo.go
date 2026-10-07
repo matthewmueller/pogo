@@ -2,14 +2,14 @@ package postgresgo
 
 import (
 	"embed"
+	"fmt"
 	"log/slog"
+	"path"
 	"slices"
-	"strings"
 
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/internal/gotext"
 	"github.com/matthewmueller/pogo/internal/imports"
-	"github.com/matthewmueller/text"
 )
 
 //go:embed *.gotext
@@ -25,31 +25,41 @@ type Generator struct {
 
 var _ pogo.Generator = (*Generator)(nil)
 
-func (g *Generator) Generate(pkg string, catalog *pogo.Catalog) ([]*pogo.File, error) {
+// Generate the root package at the import path, which has the rows, enums and
+// runtime, and a package for each table in its directory
+func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.File, error) {
 	templates, err := gotext.Parse(fsys)
 	if err != nil {
 		return nil, err
 	}
+	root := path.Base(importPath)
 	enums := make([]*Enum, len(catalog.Enums))
 	for i, enum := range catalog.Enums {
 		enums[i] = &Enum{enum}
 	}
 	tables := make([]*Table, len(catalog.Tables))
+	packages := map[string]*Table{}
 	for i, table := range catalog.Tables {
-		tables[i] = &Table{table: table}
+		tables[i] = &Table{table: table, root: root}
+		if other, ok := packages[tables[i].Package()]; ok {
+			return nil, fmt.Errorf("postgresgo: tables %s and %s are both package %s", other.Backticked(), tables[i].Backticked(), tables[i].Package())
+		}
+		packages[tables[i].Package()] = tables[i]
 	}
 	for _, table := range tables {
-		table.Includes = includes(g.log, table.table, tables)
+		table.Includes = includes(g.log, table, tables)
 	}
-	templates.Add(&gotext.File{
-		Path:     "pogo.go",
-		Template: "pogo.gotext",
-		Data: &File{
-			Package: pkg,
-			Enums:   enums,
-			Tables:  tables,
-		},
-	})
+	file := &File{
+		Package: root,
+		Import:  importPath,
+		Enums:   enums,
+		Tables:  tables,
+	}
+	templates.Add(&gotext.File{Path: "pogo.go", Template: "pogo.gotext", Data: file})
+	if len(enums) > 0 {
+		templates.Add(&gotext.File{Path: "enum.go", Template: "enum.gotext", Data: file})
+	}
+	templates.Add(&gotext.File{Path: "row.go", Template: "row.gotext", Data: file})
 	for _, table := range tables {
 		for _, column := range table.Columns() {
 			if column.Fallback() {
@@ -57,10 +67,11 @@ func (g *Generator) Generate(pkg string, catalog *pogo.Catalog) ([]*pogo.File, e
 			}
 		}
 		templates.Add(&gotext.File{
-			Path:     strings.ToLower(text.Snake(table.table.Name)) + ".go",
+			Path:     table.Path(),
 			Template: "table.gotext",
 			Data: &File{
-				Package: pkg,
+				Package: table.Package(),
+				Import:  importPath,
 				Table:   table,
 			},
 		})
@@ -71,9 +82,15 @@ func (g *Generator) Generate(pkg string, catalog *pogo.Catalog) ([]*pogo.File, e
 // File is the template data for a generated Go file
 type File struct {
 	Package string
-	Enums   []*Enum  // set for pogo.go
-	Tables  []*Table // set for pogo.go
+	Import  string   // import path of the root package
+	Enums   []*Enum  // set for the root package
+	Tables  []*Table // set for the root package
 	Table   *Table   // set for table files
+}
+
+// Root is the name of the root package
+func (f *File) Root() string {
+	return path.Base(f.Import)
 }
 
 // Example is the table that the package docs use as an example, which is the
@@ -88,15 +105,31 @@ func (f *File) Example() *Table {
 	return nil
 }
 
-// Imports used by the table file
+// RowImports are the imports used by the rows' fields
+func (f *File) RowImports() []*imports.Import {
+	set := imports.New()
+	for _, table := range f.Tables {
+		for _, column := range table.Columns() {
+			if path := column.goType().importPath; path != "" {
+				set.AddStd(path)
+			}
+		}
+	}
+	return set.List()
+}
+
+// Imports from the standard library used by the table file, which also
+// imports the root package. Inputs of JSON columns take any value, so they
+// only use their type to compare nullable ones with NULL.
 func (f *File) Imports() []*imports.Import {
 	set := imports.New()
-	// always used by table.gotext
-	set.AddStd("context", "fmt", "slices", "strings")
+	set.AddStd("context")
 	for _, column := range f.Table.Columns() {
-		if path := column.goType().importPath; path != "" {
-			set.AddStd(path)
+		path := column.goType().importPath
+		if path == "" || column.InputType() == "any" && (!column.Nullable() || len(column.Wheres()) == 0) {
+			continue
 		}
+		set.AddStd(path)
 	}
 	return set.List()
 }

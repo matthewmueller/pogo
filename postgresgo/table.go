@@ -1,6 +1,9 @@
 package postgresgo
 
 import (
+	"go/token"
+	gotypes "go/types"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +17,61 @@ import (
 // Table is a database table
 type Table struct {
 	table    *pogo.Table
+	root     string     // name of the root package, which has the rows
 	Includes []*Include // what rows can include
+}
+
+// Package is the name of the table's package, which is the singular lowercase
+// name (e.g. standups_teammates => standupteammate), or the plural one if
+// that's reserved (e.g. types)
+func (t *Table) Package() string {
+	if name := strings.ToLower(t.Pascal()); !reserved(name, t.root) {
+		return name
+	}
+	return strings.ToLower(t.Plural())
+}
+
+// Path of the table's file (e.g. task/task.go)
+func (t *Table) Path() string {
+	return path.Join(t.Package(), t.Package()+".go")
+}
+
+// declared are the names that every table package declares
+var declared = []string{"Condition", "Input", "Filter", "Sort", "Includes", "Model", "New", "Where", "OrderBy", "Limit", "Offset", "Include", "Create", "Find"}
+
+// Aliased is true if the table's package aliases its row type, which it
+// doesn't when the name is already declared (e.g. inputs => Input)
+func (t *Table) Aliased() bool {
+	return !slices.Contains(declared, t.Pascal())
+}
+
+// Row is the row type in the table's package (e.g. Task or pogo.Input)
+func (t *Table) Row() string {
+	if t.Aliased() {
+		return t.Pascal()
+	}
+	return t.Qualified()
+}
+
+// Qualified is the row type in the root package (e.g. pogo.Task)
+func (t *Table) Qualified() string {
+	return t.root + "." + t.Pascal()
+}
+
+// Targets are the other tables whose rows the table's rows can include
+func (t *Table) Targets() (targets []*Table) {
+	for _, include := range t.Includes {
+		if include.Target != t && !slices.Contains(targets, include.Target) {
+			targets = append(targets, include.Target)
+		}
+	}
+	return targets
+}
+
+// Var is the variable that describes the table in the package of a table
+// that includes its rows (e.g. projectsTable)
+func (t *Table) Var() string {
+	return t.CamelPlural() + "Table"
 }
 
 // Pascal is the singular pascal case name used for the row type
@@ -61,7 +118,7 @@ func (t *Table) Comment() []string {
 func (t *Table) Columns() []*Column {
 	columns := make([]*Column, len(t.table.Columns))
 	for i, column := range t.table.Columns {
-		columns[i] = &Column{t.table, column}
+		columns[i] = t.column(column)
 	}
 	return columns
 }
@@ -84,12 +141,32 @@ func (t *Table) Select() string {
 	return strings.Join(selects, ", ")
 }
 
+// column of the table
+func (t *Table) column(column *pogo.Column) *Column {
+	return &Column{t.table, column, t.root}
+}
+
+// Casts of the columns' params by their position, as a Go map, or "" when no
+// column needs one (e.g. map[int]string{2: `::text[]::"status"[]`})
+func (t *Table) Casts() string {
+	var casts []string
+	for i, column := range t.Columns() {
+		if cast := column.Cast(); cast != "" {
+			casts = append(casts, strconv.Itoa(i)+": `"+cast+"`")
+		}
+	}
+	if len(casts) == 0 {
+		return ""
+	}
+	return "map[int]string{" + strings.Join(casts, ", ") + "}"
+}
+
 // PrimaryKey of the table or nil if there isn't one
 func (t *Table) PrimaryKey() *Key {
 	if t.table.PrimaryKey == nil {
 		return nil
 	}
-	return &Key{t.table, t.table.PrimaryKey.Columns}
+	return &Key{t, t.table.PrimaryKey.Columns}
 }
 
 // Keys are the primary key and unique constraints of the table. Constraints
@@ -99,7 +176,7 @@ func (t *Table) Keys() (keys []*Key) {
 		keys = append(keys, pk)
 	}
 	for _, unique := range t.table.UniqueConstraints {
-		keys = append(keys, &Key{t.table, unique.Columns})
+		keys = append(keys, &Key{t, unique.Columns})
 	}
 	seen := map[string]bool{}
 	return slices.DeleteFunc(keys, func(key *Key) bool {
@@ -141,6 +218,7 @@ func eachSegment(name string, fn func(...string) string) string {
 type Column struct {
 	table  *pogo.Table
 	column *pogo.Column
+	root   string // qualifies the enum types in the table packages
 }
 
 // Name of the column in the database
@@ -235,17 +313,32 @@ func enumArrayCast(enum *types.Enum) string {
 	return "::text[]::" + strconv.Quote(enum.Name) + "[]"
 }
 
-// Type is the Go type of the column, which is a pointer if nullable
+// Type is the Go type of the row's field in the root package, which is a
+// pointer if nullable
 func (c *Column) Type() string {
+	goType, _ := toGoType(c.column.Type, "")
 	if c.column.Nullable {
-		return "*" + c.GoType()
+		return "*" + goType.name
 	}
-	return c.GoType()
+	return goType.name
 }
 
-// GoType is the Go type of the column's values, ignoring nullability
+// GoType is the Go type of the column's values in the table packages,
+// ignoring nullability
 func (c *Column) GoType() string {
 	return c.goType().name
+}
+
+// In is the format of the column's In filter, which includes find related
+// rows with (e.g. "id" = ANY(%s))
+func (c *Column) In() string {
+	in := c.Pascal() + "In"
+	for _, where := range c.Wheres() {
+		if where.Method == in {
+			return where.Format
+		}
+	}
+	return ""
 }
 
 // InputType is the type that inputs and filters take for the column. JSON
@@ -269,7 +362,7 @@ func (c *Column) TypeName() string {
 // Fallback is true if the column's type doesn't map to a Go type, so it's read
 // and written as text
 func (c *Column) Fallback() bool {
-	_, ok := toGoType(c.column.Type)
+	_, ok := toGoType(c.column.Type, "")
 	return !ok
 }
 
@@ -280,7 +373,7 @@ type goType struct {
 }
 
 func (c *Column) goType() *goType {
-	goType, _ := toGoType(c.column.Type)
+	goType, _ := toGoType(c.column.Type, c.root+".")
 	return goType
 }
 
@@ -293,9 +386,10 @@ func resolve(t types.Type) types.Type {
 	return t
 }
 
-// toGoType maps the type to a Go type. Types without one fall back to string,
-// which pgx can write as text, and they're read as text too (see Table.Select).
-func toGoType(t types.Type) (*goType, bool) {
+// toGoType maps the type to a Go type, whose enums are qualified by the
+// qualifier (e.g. pogo.). Types without one fall back to string, which pgx can
+// write as text, and they're read as text too (see Table.Select).
+func toGoType(t types.Type, qualifier string) (*goType, bool) {
 	switch t := resolve(t).(type) {
 	case *types.Bool:
 		return &goType{name: "bool"}, true
@@ -316,13 +410,13 @@ func toGoType(t types.Type) (*goType, bool) {
 	case *types.Bytes:
 		return &goType{name: "[]byte"}, true
 	case *types.Array:
-		inner, ok := toGoType(t.Inner)
+		inner, ok := toGoType(t.Inner, qualifier)
 		if !ok {
 			return &goType{name: "string"}, false
 		}
 		return &goType{name: "[]" + inner.name, importPath: inner.importPath}, true
 	case *types.Enum:
-		return &goType{name: gotext.Pascal(t.Name)}, true
+		return &goType{name: qualifier + gotext.Pascal(t.Name)}, true
 	default:
 		return &goType{name: "string"}, false
 	}
@@ -330,7 +424,7 @@ func toGoType(t types.Type) (*goType, bool) {
 
 // Key is a set of columns that uniquely identify a row
 type Key struct {
-	table   *pogo.Table
+	table   *Table
 	columns []*pogo.Column
 }
 
@@ -347,7 +441,7 @@ func (k *Key) Method() string {
 func (k *Key) Params() string {
 	params := make([]string, len(k.columns))
 	for i, column := range k.columns {
-		params[i] = param(column) + " " + (&Column{k.table, column}).InputType()
+		params[i] = param(column) + " " + k.table.column(column).InputType()
 	}
 	return strings.Join(params, ", ")
 }
@@ -390,7 +484,7 @@ func (k *Key) Backticked() string {
 func (k *Key) Positions() string {
 	positions := make([]string, len(k.columns))
 	for i, column := range k.columns {
-		positions[i] = strconv.Itoa(slices.Index(k.table.Columns, column))
+		positions[i] = strconv.Itoa(slices.Index(k.table.table.Columns, column))
 	}
 	return "[]int{" + strings.Join(positions, ", ") + "}"
 }
@@ -408,14 +502,20 @@ func (k *Key) Generated() bool {
 }
 
 // param is the name of a key column's parameter, which can't shadow the other
-// identifiers in the key's methods
+// identifiers in the key's functions
 func param(column *pogo.Column) string {
 	name := gotext.Camel(column.Name)
 	switch name {
-	case "ctx", "db", "input", "t", "conds":
+	case "ctx", "db", "input", "conds", "table", "model":
 		return name + "Value"
 	}
 	return name
+}
+
+// reserved is true if a table's package can't have the name, because it's a
+// keyword, it shadows a predeclared identifier or it's the root package's
+func reserved(name, root string) bool {
+	return token.IsKeyword(name) || gotypes.Universe.Lookup(name) != nil || name == root
 }
 
 // Enum is a database enum type
