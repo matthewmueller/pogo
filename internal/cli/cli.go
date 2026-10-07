@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"github.com/livebud/cli"
 	"github.com/matthewmueller/logs"
@@ -121,6 +123,7 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 		in := &Lint{}
 		cmd := cli.Command("lint", "check code using pogo for issues")
 		cmd.Args("patterns", "package patterns (e.g. ./...)").Optional().Strings(&in.Patterns)
+		cmd.Flag("verbose", "print each package and what its functions' rows include").Short('v').Bool(&in.Verbose).Default(false)
 		cmd.Run(func(ctx context.Context) error {
 			return c.Lint(ctx, in)
 		})
@@ -356,6 +359,26 @@ func removeStale(outDir string, files []*pogo.File) error {
 
 type Lint struct {
 	Patterns []string
+	Verbose  bool
+}
+
+// verbose prints each package that lint checked, with its problems and what
+// the rows that its functions return include, which decides what's reported
+// where they're called
+func (c *CLI) verbose(graph *checker.Graph) {
+	for _, action := range graph.Roots {
+		fmt.Fprintf(c.Stderr, "pogo: checked %s (%d problems)\n", action.Package.ID, len(action.Diagnostics))
+		var facts []analysis.ObjectFact
+		for _, fact := range action.AllObjectFacts() {
+			if fact.Object.Pkg() == action.Package.Types {
+				facts = append(facts, fact)
+			}
+		}
+		slices.SortFunc(facts, func(a, b analysis.ObjectFact) int { return cmp.Compare(a.Object.Pos(), b.Object.Pos()) })
+		for _, fact := range facts {
+			fmt.Fprintf(c.Stderr, "  %s.%s %s\n", fact.Object.Pkg().Name(), fact.Object.Name(), fact.Fact)
+		}
+	}
 }
 
 // errLint is returned when lint reports problems, so the command fails
@@ -393,6 +416,9 @@ func (c *CLI) Lint(ctx context.Context, in *Lint) error {
 	graph, err := checker.Analyze([]*analysis.Analyzer{lint.Analyzer}, pkgs, nil)
 	if err != nil {
 		return err
+	}
+	if in.Verbose {
+		c.verbose(graph)
 	}
 	if err := graph.PrintText(c.Stderr, -1); err != nil {
 		return err

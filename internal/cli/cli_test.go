@@ -135,3 +135,18 @@ func TestLint(t *testing.T) {
 	// packages without problems pass
 	is.NoErr(c.Parse(t.Context(), "lint", "./model"))
 }
+
+// -v prints what lint checked, and what the rows that functions return include
+func TestLintVerbose(t *testing.T) {
+	is := is.New(t)
+	stderr := new(strings.Builder)
+	c := cli.Default()
+	c.Dir = filepath.Join("..", "lint", "testdata")
+	c.Stdout, c.Stderr = io.Discard, stderr
+	is.NoErr(c.Parse(t.Context(), "lint", "-v", "./model"))
+	diff.TestString(t, stderr.String(), `pogo: checked example.com/app/model (0 problems)
+  model.Orgs returns rows that include Projects(Lanes(Manager))
+  model.Org returns rows that include Members
+  model.Either returns rows that include Members
+`)
+}
