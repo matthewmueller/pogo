@@ -1,3 +1,12 @@
+# 0.2.0 / 2026-10-07
+
+- breaking: generate a package per table (`task.FindMany(...)`), with rows in the root package, `OrderBy()` instead of `Order()` and a `Model[Row]` to embed for adding methods
+- breaking: `pogo2 generate <url>` takes `--target` (default `go`) and `-o`/`--out` instead of the generator argument and `--outdir`
+- add sqlite support (modernc) with the same api as postgres
+- add `generate -m` to scaffold a model package per table, which follows its table when it's renamed or dropped
+- `pogo2 lint` checks calls and rows through models, and `lint -v` prints what it checked
+- smaller library api: `postgres.Inspect` or `sqlite.Inspect`, then `golang.New(log, dialect).Generate(dir, catalog)`
+
 # 0.1.0 / 2026-10-06
 
 - switch over to pogo2 for now
