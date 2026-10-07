@@ -173,3 +173,21 @@ func TestGenerateSQLite(t *testing.T) {
 	is.NoErr(err)
 	is.True(strings.Contains(string(code), "func (row *Team) fields() []any {"))
 }
+
+// -m scaffolds models for sqlite too
+func TestGenerateSQLiteModel(t *testing.T) {
+	is := is.New(t)
+	dir := module(t)
+	path := filepath.Join(dir, "test.db")
+	db, err := sql.Open("sqlite", path)
+	is.NoErr(err)
+	_, err = db.ExecContext(t.Context(), `create table teams (id integer primary key, name text not null)`)
+	is.NoErr(err)
+	is.NoErr(db.Close())
+	is.NoErr(generate(t, dir, "sqlite:"+path, "-m"))
+	_, err = os.Stat(filepath.Join(dir, "internal", "model", "internal", "pogo", "team", "team.go"))
+	is.NoErr(err)
+	code, err := os.ReadFile(filepath.Join(dir, "internal", "model", "team", "team.go"))
+	is.NoErr(err)
+	is.True(strings.Contains(string(code), "import \"example.com/app/internal/model/internal/pogo/team\"\n"))
+}

@@ -119,7 +119,7 @@ Includes fill the fields of the embedded row. Fields that you add to the row nee
 
 ### Scaffolding models
 
-`-m` (or `--model`) scaffolds a model like the one above for each table, with the client inside the models so only they can use it:
+`-m` (or `--model`) scaffolds a model like the one above for each table, for Postgres and SQLite, with the client inside the models so only they can use it:
 
 ```sh
 pogo2 generate $DATABASE_URL -m

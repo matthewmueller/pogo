@@ -2,7 +2,6 @@ package sqlitego
 
 import (
 	"embed"
-	"errors"
 	"fmt"
 	"log/slog"
 	"path"
@@ -70,11 +69,6 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 		})
 	}
 	return templates.Generate()
-}
-
-// TODO: scaffold models like postgresgo
-func (g *Generator) Scaffold(dir, clientDir, importPath string, catalog *pogo.Catalog) error {
-	return errors.New("sqlitego: models not implemented yet")
 }
 
 // File is the template data for a generated Go file

@@ -1,0 +1,26 @@
+// Package {{ $.Package }} is the model of the {{ $.Table.Backticked }} table, which adds methods to its rows and queries.
+package {{ $.Package }}
+
+{{- if $.Table.Aliased }}
+import "{{ $.Import }}/{{ $.Package }}"
+{{- else }}
+import (
+	"{{ $.Import }}"
+	"{{ $.Import }}/{{ $.Package }}"
+)
+{{- end }}
+
+// New model of the {{ $.Table.Backticked }} table
+func New() *Model {
+	return &Model{}
+}
+
+// {{ $.Table.Pascal }} is a row in the {{ $.Table.Backticked }} table
+type {{ $.Table.Pascal }} struct {
+	{{ if $.Table.Aliased }}{{ $.Package }}.{{ $.Table.Pascal }}{{ else }}{{ $.Table.Qualified }}{{ end }}
+}
+
+// Model of the {{ $.Table.Backticked }} table
+type Model struct {
+	{{ $.Package }}.Model[{{ $.Table.Pascal }}]
+}
