@@ -8,7 +8,7 @@ import (
 
 // driver is the Go client of a database, whose runtime the root package has
 type driver struct {
-	runtime     string // template of the runtime (e.g. postgres.gotext)
+	runtime     string // template of the driver's runtime (e.g. postgres.gotext), generated as postgres.go
 	databaseSQL bool   // database/sql, which scans rows by their fields and needs times and JSON written in the database's format
 }
 

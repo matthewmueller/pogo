@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/internal/gotext"
@@ -61,7 +62,8 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 		Enums:   enums,
 		Tables:  tables,
 	}
-	templates.Add(&gotext.File{Path: "pogo.go", Template: target.driver.runtime, Data: file})
+	templates.Add(&gotext.File{Path: "pogo.go", Template: "pogo.gotext", Data: file})
+	templates.Add(&gotext.File{Path: strings.TrimSuffix(target.driver.runtime, "text"), Template: target.driver.runtime, Data: file})
 	if len(enums) > 0 {
 		templates.Add(&gotext.File{Path: "enum.go", Template: "enum.gotext", Data: file})
 	}

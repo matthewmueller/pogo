@@ -18,8 +18,7 @@
 // rows, and Limit and Offset page through them. Conditions are typed for their
 // table, so another table's conditions don't compile. UpdateMany and
 // DeleteMany take a filter made by Where, which needs a condition. UpdateAll
-// and DeleteAll change every row. Contains and the other filters that match
-// text use LIKE, which ignores the case of ASCII letters in SQLite.
+// and DeleteAll change every row.
 //
 // # Includes
 //
@@ -29,8 +28,8 @@
 // JSON. Each include runs one query, no matter how many rows were found, and
 // its conditions filter, sort and include more of the related rows. Its Limit
 // and Offset apply to each row's related rows (e.g. the newest 3 of each). The
-// queries read the same snapshot of the database in a transaction, unless db
-// is already a transaction.
+// queries read the same snapshot of the database in a transaction that only
+// reads, unless db is already a transaction.
 //
 // # Errors
 //
@@ -41,25 +40,12 @@ package pogo
 
 import (
 	"context"
-	"database/sql"
-	"database/sql/driver"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 )
-
-// Tx runs the queries. It's satisfied by *sql.DB, *sql.Conn and *sql.Tx, so
-// pass a *sql.Tx to run queries in a transaction.
-type Tx interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
 
 // errNotFound is wrapped by the errors returned when a row isn't found
 var errNotFound = errors.New("not found")
@@ -99,11 +85,12 @@ type clause[Row any] struct {
 // Row itself or a struct that embeds it to add methods. It's used by the
 // generated table packages.
 type Table[Row, Model any] struct {
-	Name     string   // quoted name of the table (e.g. "tasks")
-	Singular string   // name of a row in errors (e.g. task)
-	Select   string   // columns read into the row's fields in order
-	Columns  []string // quoted columns that inputs set, in order of the row's fields
-	Defaults []string // SQL for each column's value in a row that doesn't set it
+	Name     string         // quoted name of the table (e.g. "tasks")
+	Singular string         // name of a row in errors (e.g. task)
+	Select   string         // columns read into the row's fields in order
+	Columns  []string       // quoted columns that inputs set, in order of the row's fields
+	Casts    map[int]string // casts the params of columns need, like ::text[]::"status"[] for enum arrays
+	Defaults []string       // SQL for each column's value in a row that doesn't set it, without DEFAULT in VALUES
 }
 
 // Limit the number of rows found
@@ -208,8 +195,8 @@ func (t *Table[Row, Model]) Upsert(ctx context.Context, db Tx, key []int, create
 	return rows[0], nil
 }
 
-// UpsertMany upserts each row with its own statement, in one transaction or in
-// the caller's transaction if there is one
+// UpsertMany upserts each row with its own statement, which the driver runs in
+// one transaction or in the caller's transaction if there is one
 func (t *Table[Row, Model]) UpsertMany(ctx context.Context, db Tx, key []int, inputs ...*Values[Row]) ([]*Model, error) {
 	if len(inputs) == 0 {
 		return []*Model{}, nil
@@ -222,18 +209,9 @@ func (t *Table[Row, Model]) UpsertMany(ctx context.Context, db Tx, key []int, in
 		if stmts[i], params[i], err = t.upsert(input, key, nil); err != nil {
 			return nil, fmt.Errorf("pogo: unable to upsert %s: input %d: %w", t.Singular, i+1, err)
 		}
+		stmts[i] += ` RETURNING ` + t.Select
 	}
-	upserted := make([]*Model, len(inputs))
-	err := transaction(ctx, db, false, func(db Tx) error {
-		for i, stmt := range stmts {
-			rows, err := query[Model](ctx, db, stmt+` RETURNING `+t.Select, params[i]...)
-			if err != nil {
-				return err
-			}
-			upserted[i] = rows[0]
-		}
-		return nil
-	})
+	upserted, err := batch[Model](ctx, db, stmts, params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert %s: %w", t.Singular, err)
 	}
@@ -297,8 +275,8 @@ func (t *Table[Row, Model]) delete(ctx context.Context, db Tx, where *Filters[Ro
 }
 
 // insert builds a single INSERT for one or more rows. Columns that no row sets
-// are left out. SQLite doesn't have DEFAULT in VALUES, so rows that don't set an
-// included column use the column's default instead. The caller adds the
+// are left out, and rows that don't set an included column use its DEFAULT, or
+// the column's default without DEFAULT in VALUES. The caller adds the
 // RETURNING.
 func (t *Table[Row, Model]) insert(inputs []*Values[Row]) (stmt string, params []any) {
 	var included []int
@@ -320,11 +298,14 @@ func (t *Table[Row, Model]) insert(inputs []*Values[Row]) (stmt string, params [
 		refs := make([]string, len(included))
 		for j, i := range included {
 			if !input.isSet(i) {
-				refs[j] = t.Defaults[i]
+				refs[j] = "DEFAULT"
+				if t.Defaults != nil {
+					refs[j] = t.Defaults[i]
+				}
 				continue
 			}
 			params = append(params, input.set[i])
-			refs[j] = "?" + strconv.Itoa(len(params))
+			refs[j] = placeholder(len(params)) + t.Casts[i]
 		}
 		tuples[r] = "(" + strings.Join(refs, ", ") + ")"
 	}
@@ -364,12 +345,12 @@ func (t *Table[Row, Model]) upsert(create *Values[Row], key []int, update *Value
 }
 
 // assign sets the set columns of an input to params that follow the params
-// (e.g. "name" = ?3)
+// (e.g. "name" = $3)
 func (t *Table[Row, Model]) assign(input *Values[Row], params []any) (sets []string, _ []any) {
 	for i, column := range t.Columns {
 		if input.isSet(i) {
 			params = append(params, input.set[i])
-			sets = append(sets, column+" = ?"+strconv.Itoa(len(params)))
+			sets = append(sets, column+" = "+placeholder(len(params))+t.Casts[i])
 		}
 	}
 	return sets, params
@@ -380,40 +361,6 @@ func (t *Table[Row, Model]) assign(input *Values[Row], params []any) (sets []str
 // the rows of each key.
 func (t *Table[Row, Model]) children(ctx context.Context, db Tx, column, in string, keys any, conds []Condition[Row]) ([]*Model, error) {
 	return t.findMany(ctx, db, append([]Condition[Row]{&filter[Row]{[]string{in}, []any{keys}}, partition[Row]{column}}, conds...))
-}
-
-// JSON writes the value to a JSON column as JSON text. A nil value is NULL.
-// It's used by the generated table packages.
-func (t *Table[Row, Model]) JSON(value any) any {
-	return jsonValue{value}
-}
-
-// Time writes the time.Time or *time.Time in SQLite's format, as a date or a
-// timestamp. It's used by the generated table packages.
-func (t *Table[Row, Model]) Time(value any, date bool) any {
-	return timeValue{value, date}
-}
-
-// Times writes the times in SQLite's format, as a list param. It's used by
-// the generated table packages.
-func (t *Table[Row, Model]) Times(values []time.Time, date bool) any {
-	list := make(list, len(values))
-	for i, value := range values {
-		list[i] = timeValue{value, date}
-	}
-	return list
-}
-
-// List copies the values of a slice into a list param, which expands to a
-// param for each value (e.g. IN (?1, ?2)). It's used by the generated table
-// packages.
-func (t *Table[Row, Model]) List(values any) any {
-	slice := reflect.ValueOf(values)
-	list := make(list, slice.Len())
-	for i := range list {
-		list[i] = slice.Index(i).Interface()
-	}
-	return list
 }
 
 // Values are the columns that an input of a table's package sets, by their
@@ -524,7 +471,7 @@ func (p partition[Row]) clause() *clause[Row] {
 // the parent's key, for belongs to and has one includes. It's used by the
 // generated table packages.
 func IncludeOne[Parent, Child any, K comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child, Child], column, in string, conds []Condition[Child], parentKey func(*Parent) *K, childKey func(*Child) *K, set func(*Parent, *Child)) error {
-	children, err := target.children(ctx, db, column, in, toList(keys(parents, parentKey)), conds)
+	children, err := target.children(ctx, db, column, in, paramsOf(keys(parents, parentKey)), conds)
 	if err != nil {
 		return fmt.Errorf("include %s: %w", name, err)
 	}
@@ -540,7 +487,7 @@ func IncludeOne[Parent, Child any, K comparable](ctx context.Context, db Tx, nam
 // empty slice, which renders as [] in JSON. It's used by the generated table
 // packages.
 func IncludeMany[Parent, Child any, K comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child, Child], column, in string, conds []Condition[Child], parentKey func(*Parent) *K, childKey func(*Child) *K, set func(*Parent, []*Child)) error {
-	children, err := target.children(ctx, db, column, in, toList(keys(parents, parentKey)), conds)
+	children, err := target.children(ctx, db, column, in, paramsOf(keys(parents, parentKey)), conds)
 	if err != nil {
 		return fmt.Errorf("include %s: %w", name, err)
 	}
@@ -568,7 +515,7 @@ func IncludeThrough[Parent, Child any, P, C comparable](ctx context.Context, db 
 		return fmt.Errorf("include %s: %w", name, err)
 	}
 	childKeys := keys(linked, func(link *pair[P, C]) *C { return &link.Child })
-	children, err := target.findMany(ctx, db, append([]Condition[Child]{&filter[Child]{[]string{in}, []any{toList(childKeys)}}}, unlimited(conds)...))
+	children, err := target.findMany(ctx, db, append([]Condition[Child]{&filter[Child]{[]string{in}, []any{paramsOf(childKeys)}}}, unlimited(conds)...))
 	if err != nil {
 		return fmt.Errorf("include %s: %w", name, err)
 	}
@@ -593,7 +540,7 @@ func IncludeThrough[Parent, Child any, P, C comparable](ctx context.Context, db 
 }
 
 // clauses are the SQL clauses built from conditions. Each one starts with a
-// space if it's set (e.g. ` WHERE "id" = ?1`).
+// space if it's set (e.g. ` WHERE "id" = $1`).
 type clauses struct {
 	where     string
 	order     string
@@ -617,7 +564,7 @@ func (c *clauses) find(table, columns string) string {
 // there's more than one LIMIT or OFFSET, the last one is used.
 func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(context.Context, Tx, []*Row) error) {
 	c := new(clauses)
-	// param adds a param and returns its reference (e.g. ?3). A list adds its
+	// param adds a param and returns its reference (e.g. $3). A list adds its
 	// values and returns their references (e.g. ?3, ?4).
 	param := func(value any) string {
 		values, ok := value.(list)
@@ -627,7 +574,7 @@ func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(co
 		refs := make([]string, len(values))
 		for i, value := range values {
 			c.params = append(c.params, value)
-			refs[i] = "?" + strconv.Itoa(start+len(c.params))
+			refs[i] = placeholder(start + len(c.params))
 		}
 		return strings.Join(refs, ", ")
 	}
@@ -668,8 +615,8 @@ func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(co
 	}
 	// number the limit and offset last, so overridden ones aren't params
 	if partition == nil || (limit == nil && offset == nil) {
-		// SQLite needs a LIMIT for an OFFSET, where -1 is no limit
-		if limit == nil && offset != nil {
+		// some databases need a LIMIT for an OFFSET, where -1 is no limit
+		if offsetNeedsLimit && limit == nil && offset != nil {
 			limit = &clause[Row]{kind: "LIMIT", n: -1}
 		}
 		for _, part := range []*clause[Row]{limit, offset} {
@@ -693,45 +640,14 @@ func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(co
 	return c, preloads
 }
 
-// scanner is a row whose fields are scanned from the columns in order. A
-// model's row has its embedded row's fields.
-type scanner interface {
-	fields() []any
-}
-
-// query runs the statement and scans the returned rows into Row's fields
-func query[Row any](ctx context.Context, db Tx, stmt string, params ...any) ([]*Row, error) {
-	rows, err := db.QueryContext(ctx, stmt, params...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	results := []*Row{}
-	for rows.Next() {
-		row := new(Row)
-		scanner, ok := any(row).(scanner)
-		if !ok {
-			return nil, fmt.Errorf("%T doesn't embed a row", row)
-		}
-		if err := rows.Scan(scanner.fields()...); err != nil {
-			return nil, err
-		}
-		results = append(results, row)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return results, rows.Close()
-}
-
 // preload finds rows with the statement, then runs the preloads that include
-// their related rows. The queries run in a transaction that only reads, so
-// they read the same snapshot and included rows can't change in between.
+// their related rows. The queries read a snapshot, so included rows can't
+// change in between.
 func preload[Row, Model any](ctx context.Context, db Tx, stmt string, params []any, preloads []func(context.Context, Tx, []*Row) error) (models []*Model, err error) {
 	if len(preloads) == 0 {
 		return query[Model](ctx, db, stmt, params...)
 	}
-	err = transaction(ctx, db, true, func(db Tx) error {
+	err = snapshot(ctx, db, func(db Tx) error {
 		if models, err = query[Model](ctx, db, stmt, params...); err != nil || len(models) == 0 {
 			return err
 		}
@@ -752,99 +668,9 @@ func preload[Row, Model any](ctx context.Context, db Tx, stmt string, params []a
 	return models, nil
 }
 
-// transaction runs fn in a transaction, which is rolled back if fn fails or
-// only reads. A *sql.Conn may already be in a transaction begun with SQL, so
-// it uses a savepoint, which SQLite nests in that transaction or begins one
-// with. Other Txs that can begin a transaction, like *sql.DB, begin a new one,
-// and a *sql.Tx is used as is.
-func transaction(ctx context.Context, db Tx, readOnly bool, fn func(Tx) error) error {
-	switch db := db.(type) {
-	case *sql.Conn:
-		if _, err := db.ExecContext(ctx, `SAVEPOINT "_pogo"`); err != nil {
-			return err
-		}
-		if err := fn(db); err != nil || readOnly {
-			// rolling back to a savepoint keeps it, so it's released after, even
-			// when the context is canceled
-			cleanup := context.WithoutCancel(ctx)
-			db.ExecContext(cleanup, `ROLLBACK TO "_pogo"`)
-			db.ExecContext(cleanup, `RELEASE "_pogo"`)
-			return err
-		}
-		_, err := db.ExecContext(ctx, `RELEASE "_pogo"`)
-		return err
-	case interface {
-		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
-	}:
-		tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: readOnly})
-		if err != nil {
-			return err
-		}
-		if err := fn(tx); err != nil || readOnly {
-			tx.Rollback()
-			return err
-		}
-		return tx.Commit()
-	default:
-		return fn(db)
-	}
-}
-
 // list is a param with many values, like the values of an IN filter. It
 // expands to a param for each value, so an empty list is IN ().
 type list []any
-
-// toList copies the values into a list
-func toList[T any](values []T) list {
-	list := make(list, len(values))
-	for i, value := range values {
-		list[i] = value
-	}
-	return list
-}
-
-// jsonValue is a value that's written to a JSON column as JSON text. A nil
-// value is NULL.
-type jsonValue struct {
-	value any
-}
-
-// Value satisfies the sql/driver.Valuer interface for jsonValue
-func (j jsonValue) Value() (driver.Value, error) {
-	if j.value == nil {
-		return nil, nil
-	}
-	data, err := json.Marshal(j.value)
-	if err != nil {
-		return nil, err
-	}
-	return string(data), nil
-}
-
-// timeValue is a time that's written in SQLite's format, so it compares with
-// CURRENT_TIMESTAMP and works with SQLite's date functions, whatever the
-// driver writes times as. Timestamps are written in UTC (e.g. 2026-01-02
-// 03:04:05.5) and dates in their own time zone (e.g. 2026-01-02). A nil time
-// is NULL.
-type timeValue struct {
-	value any // time.Time or *time.Time
-	date  bool
-}
-
-// Value satisfies the sql/driver.Valuer interface for timeValue
-func (t timeValue) Value() (driver.Value, error) {
-	value, ok := t.value.(time.Time)
-	if pointer, isPointer := t.value.(*time.Time); isPointer && pointer != nil {
-		value, ok = *pointer, true
-	}
-	if !ok {
-		return nil, nil
-	}
-	if t.date {
-		return value.Format("2006-01-02"), nil
-	}
-	return value.UTC().Format("2006-01-02 15:04:05.999999999"), nil
-}
 
 // embedded returns the rows that the models embed, so includes can fill their
 // fields. Models that are the rows are returned as is.
@@ -875,10 +701,6 @@ type pair[P, C any] struct {
 	Child  C
 }
 
-func (p *pair[P, C]) fields() []any {
-	return []any{&p.Parent, &p.Child}
-}
-
 // links finds the pairs that link the parents to the target's rows, for a many
 // to many include. With a LIMIT or OFFSET, it joins the target's rows that match
 // the conditions and numbers them for each parent, so the limit applies to
@@ -886,13 +708,9 @@ func (p *pair[P, C]) fields() []any {
 // so the target's columns aren't ambiguous in the conditions.
 func links[P, C comparable, Row any](ctx context.Context, db Tx, target *Table[Row, Row], column, join, joinParent, joinChild string, parents []P, conds []Condition[Row]) ([]*pair[P, C], error) {
 	// the parents are the first params, followed by the conditions'
-	refs := make([]string, len(parents))
-	params := make([]any, len(parents))
-	for i, parent := range parents {
-		refs[i], params[i] = "?"+strconv.Itoa(i+1), parent
-	}
-	clauses, _ := conditions(len(parents), append(slices.Clip(conds), partition[Row]{`"_pogo_parent"`}))
-	in := ` FROM ` + join + ` WHERE ` + joinParent + ` IN (` + strings.Join(refs, ", ") + `)`
+	parent, params := in(joinParent, 1, parents)
+	clauses, _ := conditions(len(params), append(slices.Clip(conds), partition[Row]{`"_pogo_parent"`}))
+	in := ` FROM ` + join + ` WHERE ` + parent
 	// without a limit or offset, the target's own query filters and sorts its
 	// rows, so the join table's rows are enough
 	if clauses.partition == "" {

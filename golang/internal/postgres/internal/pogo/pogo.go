@@ -28,14 +28,14 @@
 // JSON. Each include runs one query, no matter how many rows were found, and
 // its conditions filter, sort and include more of the related rows. Its Limit
 // and Offset apply to each row's related rows (e.g. the newest 3 of each). The
-// queries read the same snapshot of the database in a read-only transaction,
-// unless db is already a transaction.
+// queries read the same snapshot of the database in a transaction that only
+// reads, unless db is already a transaction.
 //
 // # Errors
 //
 // Find and the FindBy, UpdateBy and DeleteBy functions return an error for
 // which [IsNotFound] is true when no row matches. Database errors are wrapped,
-// so errors.As finds the [pgconn.PgError] (e.g. a unique violation).
+// so errors.As finds the driver's error (e.g. a unique violation).
 package pogo
 
 import (
@@ -44,22 +44,8 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
-
-// Tx runs the queries. It's satisfied by *pgx.Conn, *pgxpool.Pool and pgx.Tx,
-// so pass a pgx.Tx to run queries in a transaction. To log queries, set a
-// pgx.QueryTracer (e.g. tracelog.TraceLog) on the connection config.
-type Tx interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-	QueryRow(context.Context, string, ...any) pgx.Row
-	SendBatch(context.Context, *pgx.Batch) pgx.BatchResults
-}
 
 // errNotFound is wrapped by the errors returned when a row isn't found
 var errNotFound = errors.New("not found")
@@ -104,6 +90,7 @@ type Table[Row, Model any] struct {
 	Select   string         // columns read into the row's fields in order
 	Columns  []string       // quoted columns that inputs set, in order of the row's fields
 	Casts    map[int]string // casts the params of columns need, like ::text[]::"status"[] for enum arrays
+	Defaults []string       // SQL for each column's value in a row that doesn't set it, without DEFAULT in VALUES
 }
 
 // Limit the number of rows found
@@ -130,8 +117,8 @@ func (t *Table[Row, Model]) CreateMany(ctx context.Context, db Tx, inputs ...*Va
 	if len(inputs) == 0 {
 		return []*Model{}, nil
 	}
-	sql, params := t.insert(inputs)
-	rows, err := query[Model](ctx, db, sql+` RETURNING `+t.Select, params...)
+	stmt, params := t.insert(inputs)
+	rows, err := query[Model](ctx, db, stmt+` RETURNING `+t.Select, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create %s: %w", t.Singular, err)
 	}
@@ -197,33 +184,34 @@ func (t *Table[Row, Model]) DeleteBy(ctx context.Context, db Tx, where *Filters[
 // Upsert creates a row or updates the row that conflicts on the key, which is
 // the positions of the key's columns. A nil update updates the created columns.
 func (t *Table[Row, Model]) Upsert(ctx context.Context, db Tx, key []int, create, update *Values[Row]) (*Model, error) {
-	sql, params, err := t.upsert(create, key, update)
+	stmt, params, err := t.upsert(create, key, update)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert %s: %w", t.Singular, err)
 	}
-	rows, err := query[Model](ctx, db, sql+` RETURNING `+t.Select, params...)
+	rows, err := query[Model](ctx, db, stmt+` RETURNING `+t.Select, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert %s: %w", t.Singular, err)
 	}
 	return rows[0], nil
 }
 
-// UpsertMany upserts each row with its own statement, sent together in one
-// batch. The batch is one round trip and runs in one transaction, or in the
-// caller's transaction if there is one.
+// UpsertMany upserts each row with its own statement, which the driver runs in
+// one transaction or in the caller's transaction if there is one
 func (t *Table[Row, Model]) UpsertMany(ctx context.Context, db Tx, key []int, inputs ...*Values[Row]) ([]*Model, error) {
 	if len(inputs) == 0 {
 		return []*Model{}, nil
 	}
-	batch := new(pgx.Batch)
+	// build the statements first, so invalid inputs don't run any of them
+	stmts := make([]string, len(inputs))
+	params := make([][]any, len(inputs))
 	for i, input := range inputs {
-		sql, params, err := t.upsert(input, key, nil)
-		if err != nil {
+		var err error
+		if stmts[i], params[i], err = t.upsert(input, key, nil); err != nil {
 			return nil, fmt.Errorf("pogo: unable to upsert %s: input %d: %w", t.Singular, i+1, err)
 		}
-		batch.Queue(sql+` RETURNING `+t.Select, params...)
+		stmts[i] += ` RETURNING ` + t.Select
 	}
-	upserted, err := t.batch(ctx, db, batch, len(inputs))
+	upserted, err := batch[Model](ctx, db, stmts, params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert %s: %w", t.Singular, err)
 	}
@@ -267,8 +255,8 @@ func (t *Table[Row, Model]) update(ctx context.Context, db Tx, input *Values[Row
 		return nil, fmt.Errorf("pogo: unable to update %s: no columns to update", t.Singular)
 	}
 	clauses, _ := conditions(len(params), []Condition[Row]{where})
-	sql := "UPDATE " + t.Name + " SET " + strings.Join(sets, ", ") + clauses.where + ` RETURNING ` + t.Select
-	rows, err := query[Model](ctx, db, sql, append(params, clauses.params...)...)
+	stmt := "UPDATE " + t.Name + " SET " + strings.Join(sets, ", ") + clauses.where + ` RETURNING ` + t.Select
+	rows, err := query[Model](ctx, db, stmt, append(params, clauses.params...)...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
 	}
@@ -287,9 +275,10 @@ func (t *Table[Row, Model]) delete(ctx context.Context, db Tx, where *Filters[Ro
 }
 
 // insert builds a single INSERT for one or more rows. Columns that no row sets
-// are left out, and rows that don't set an included column use its DEFAULT. The
-// caller adds the RETURNING.
-func (t *Table[Row, Model]) insert(inputs []*Values[Row]) (sql string, params []any) {
+// are left out, and rows that don't set an included column use its DEFAULT, or
+// the column's default without DEFAULT in VALUES. The caller adds the
+// RETURNING.
+func (t *Table[Row, Model]) insert(inputs []*Values[Row]) (stmt string, params []any) {
 	var included []int
 	for i := range t.Columns {
 		if slices.ContainsFunc(inputs, func(input *Values[Row]) bool { return input.isSet(i) }) {
@@ -310,10 +299,13 @@ func (t *Table[Row, Model]) insert(inputs []*Values[Row]) (sql string, params []
 		for j, i := range included {
 			if !input.isSet(i) {
 				refs[j] = "DEFAULT"
+				if t.Defaults != nil {
+					refs[j] = t.Defaults[i]
+				}
 				continue
 			}
 			params = append(params, input.set[i])
-			refs[j] = "$" + strconv.Itoa(len(params)) + t.Casts[i]
+			refs[j] = placeholder(len(params)) + t.Casts[i]
 		}
 		tuples[r] = "(" + strings.Join(refs, ", ") + ")"
 	}
@@ -333,7 +325,7 @@ func (t *Table[Row, Model]) upsert(create *Values[Row], key []int, update *Value
 		}
 		conflict[i] = t.Columns[position]
 	}
-	sql, params := t.insert([]*Values[Row]{create})
+	stmt, params := t.insert([]*Values[Row]{create})
 	var sets []string
 	if update == nil {
 		for i, column := range t.Columns {
@@ -349,7 +341,7 @@ func (t *Table[Row, Model]) upsert(create *Values[Row], key []int, update *Value
 			sets = append(sets, column+" = excluded."+column)
 		}
 	}
-	return sql + " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(sets, ", "), params, nil
+	return stmt + " ON CONFLICT (" + strings.Join(conflict, ", ") + ") DO UPDATE SET " + strings.Join(sets, ", "), params, nil
 }
 
 // assign sets the set columns of an input to params that follow the params
@@ -358,27 +350,10 @@ func (t *Table[Row, Model]) assign(input *Values[Row], params []any) (sets []str
 	for i, column := range t.Columns {
 		if input.isSet(i) {
 			params = append(params, input.set[i])
-			sets = append(sets, column+" = $"+strconv.Itoa(len(params))+t.Casts[i])
+			sets = append(sets, column+" = "+placeholder(len(params))+t.Casts[i])
 		}
 	}
 	return sets, params
-}
-
-// batch sends the batch and scans the row that each of its n queries returns
-func (t *Table[Row, Model]) batch(ctx context.Context, db Tx, batch *pgx.Batch, n int) ([]*Model, error) {
-	results := db.SendBatch(ctx, batch)
-	defer results.Close()
-	rows := make([]*Model, n)
-	for i := range rows {
-		queried, err := results.Query()
-		if err != nil {
-			return nil, err
-		}
-		if rows[i], err = pgx.CollectExactlyOneRow(queried, pgx.RowToAddrOfStructByPos[Model]); err != nil {
-			return nil, err
-		}
-	}
-	return rows, results.Close()
 }
 
 // children finds the rows whose column is one of the keys, using the column's
@@ -434,7 +409,7 @@ func (f *filter[Row]) clause() *clause[Row] {
 
 func (f *filter[Row]) where() {}
 
-// Sorts are the sorts of a table package's Order, in the order they're added.
+// Sorts are the sorts of a table package's OrderBy, in the order they're added.
 // It's used by the generated table packages.
 type Sorts[Row any] struct {
 	sort[Row]
@@ -496,7 +471,7 @@ func (p partition[Row]) clause() *clause[Row] {
 // the parent's key, for belongs to and has one includes. It's used by the
 // generated table packages.
 func IncludeOne[Parent, Child any, K comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child, Child], column, in string, conds []Condition[Child], parentKey func(*Parent) *K, childKey func(*Child) *K, set func(*Parent, *Child)) error {
-	children, err := target.children(ctx, db, column, in, keys(parents, parentKey), conds)
+	children, err := target.children(ctx, db, column, in, paramsOf(keys(parents, parentKey)), conds)
 	if err != nil {
 		return fmt.Errorf("include %s: %w", name, err)
 	}
@@ -512,7 +487,7 @@ func IncludeOne[Parent, Child any, K comparable](ctx context.Context, db Tx, nam
 // empty slice, which renders as [] in JSON. It's used by the generated table
 // packages.
 func IncludeMany[Parent, Child any, K comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child, Child], column, in string, conds []Condition[Child], parentKey func(*Parent) *K, childKey func(*Child) *K, set func(*Parent, []*Child)) error {
-	children, err := target.children(ctx, db, column, in, keys(parents, parentKey), conds)
+	children, err := target.children(ctx, db, column, in, paramsOf(keys(parents, parentKey)), conds)
 	if err != nil {
 		return fmt.Errorf("include %s: %w", name, err)
 	}
@@ -540,7 +515,7 @@ func IncludeThrough[Parent, Child any, P, C comparable](ctx context.Context, db 
 		return fmt.Errorf("include %s: %w", name, err)
 	}
 	childKeys := keys(linked, func(link *pair[P, C]) *C { return &link.Child })
-	children, err := target.findMany(ctx, db, append([]Condition[Child]{&filter[Child]{[]string{in}, []any{childKeys}}}, unlimited(conds)...))
+	children, err := target.findMany(ctx, db, append([]Condition[Child]{&filter[Child]{[]string{in}, []any{paramsOf(childKeys)}}}, unlimited(conds)...))
 	if err != nil {
 		return fmt.Errorf("include %s: %w", name, err)
 	}
@@ -589,10 +564,19 @@ func (c *clauses) find(table, columns string) string {
 // there's more than one LIMIT or OFFSET, the last one is used.
 func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(context.Context, Tx, []*Row) error) {
 	c := new(clauses)
-	// param adds a param and returns its reference (e.g. $3)
+	// param adds a param and returns its reference (e.g. $3). A list adds its
+	// values and returns their references (e.g. ?3, ?4).
 	param := func(value any) string {
-		c.params = append(c.params, value)
-		return "$" + strconv.Itoa(start+len(c.params))
+		values, ok := value.(list)
+		if !ok {
+			values = list{value}
+		}
+		refs := make([]string, len(values))
+		for i, value := range values {
+			c.params = append(c.params, value)
+			refs[i] = placeholder(start + len(c.params))
+		}
+		return strings.Join(refs, ", ")
 	}
 	var wheres, orders []string
 	var limit, offset, partition *clause[Row]
@@ -631,6 +615,10 @@ func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(co
 	}
 	// number the limit and offset last, so overridden ones aren't params
 	if partition == nil || (limit == nil && offset == nil) {
+		// some databases need a LIMIT for an OFFSET, where -1 is no limit
+		if offsetNeedsLimit && limit == nil && offset != nil {
+			limit = &clause[Row]{kind: "LIMIT", n: -1}
+		}
 		for _, part := range []*clause[Row]{limit, offset} {
 			if part != nil {
 				c.limit += " " + part.kind + " " + param(part.n)
@@ -652,51 +640,37 @@ func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(co
 	return c, preloads
 }
 
-// query runs the sql and scans the returned rows into Row's fields by position
-func query[Row any](ctx context.Context, db Tx, sql string, params ...any) ([]*Row, error) {
-	rows, err := db.Query(ctx, sql, params...)
-	if err != nil {
-		return nil, err
+// preload finds rows with the statement, then runs the preloads that include
+// their related rows. The queries read a snapshot, so included rows can't
+// change in between.
+func preload[Row, Model any](ctx context.Context, db Tx, stmt string, params []any, preloads []func(context.Context, Tx, []*Row) error) (models []*Model, err error) {
+	if len(preloads) == 0 {
+		return query[Model](ctx, db, stmt, params...)
 	}
-	return pgx.CollectRows(rows, pgx.RowToAddrOfStructByPos[Row])
-}
-
-// preload finds rows with the sql, then runs the preloads that include their
-// related rows. The queries run in a read-only REPEATABLE READ transaction, so
-// they read the same snapshot and included rows can't change in between. A
-// transaction that's passed in is used as is, so its isolation level decides.
-func preload[Row, Model any](ctx context.Context, db Tx, sql string, params []any, preloads []func(context.Context, Tx, []*Row) error) ([]*Model, error) {
-	begin, ok := db.(interface {
-		BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
-	})
-	// a connection can also be in a transaction begun with SQL
-	if conn, isConn := db.(interface{ PgConn() *pgconn.PgConn }); isConn && conn.PgConn().TxStatus() != 'I' {
-		ok = false
-	}
-	if ok && len(preloads) > 0 {
-		tx, err := begin.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	err = snapshot(ctx, db, func(db Tx) error {
+		if models, err = query[Model](ctx, db, stmt, params...); err != nil || len(models) == 0 {
+			return err
+		}
+		rows, err := embedded[Row](models)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		// the transaction only reads, so there's nothing to commit
-		defer tx.Rollback(ctx)
-		db = tx
-	}
-	models, err := query[Model](ctx, db, sql, params...)
-	if err != nil || len(models) == 0 || len(preloads) == 0 {
-		return models, err
-	}
-	rows, err := embedded[Row](models)
+		for _, preload := range preloads {
+			if err := preload(ctx, db, rows); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	for _, preload := range preloads {
-		if err := preload(ctx, db, rows); err != nil {
-			return nil, err
-		}
 	}
 	return models, nil
 }
+
+// list is a param with many values, like the values of an IN filter. It
+// expands to a param for each value, so an empty list is IN ().
+type list []any
 
 // embedded returns the rows that the models embed, so includes can fill their
 // fields. Models that are the rows are returned as is.
@@ -733,16 +707,18 @@ type pair[P, C any] struct {
 // each parent's rows. The join table is in a subquery with only _pogo_ columns,
 // so the target's columns aren't ambiguous in the conditions.
 func links[P, C comparable, Row any](ctx context.Context, db Tx, target *Table[Row, Row], column, join, joinParent, joinChild string, parents []P, conds []Condition[Row]) ([]*pair[P, C], error) {
-	clauses, _ := conditions(1, append(slices.Clip(conds), partition[Row]{`"_pogo_parent"`}))
-	in := ` FROM ` + join + ` WHERE ` + joinParent + ` = ANY($1)`
+	// the parents are the first params, followed by the conditions'
+	parent, params := in(joinParent, 1, parents)
+	clauses, _ := conditions(len(params), append(slices.Clip(conds), partition[Row]{`"_pogo_parent"`}))
+	in := ` FROM ` + join + ` WHERE ` + parent
 	// without a limit or offset, the target's own query filters and sorts its
 	// rows, so the join table's rows are enough
 	if clauses.partition == "" {
-		return query[pair[P, C]](ctx, db, `SELECT `+joinParent+`, `+joinChild+in, parents)
+		return query[pair[P, C]](ctx, db, `SELECT `+joinParent+`, `+joinChild+in, params...)
 	}
 	from := target.Name + ` JOIN (SELECT ` + joinParent + ` AS "_pogo_parent", ` + joinChild + ` AS "_pogo_child"` + in +
 		`) AS "_pogo_join" ON "_pogo_join"."_pogo_child" = ` + target.Name + `.` + column
-	return query[pair[P, C]](ctx, db, clauses.find(from, `"_pogo_parent", "_pogo_child"`), append([]any{parents}, clauses.params...)...)
+	return query[pair[P, C]](ctx, db, clauses.find(from, `"_pogo_parent", "_pogo_child"`), append(params, clauses.params...)...)
 }
 
 // unlimited are the conditions without their LIMIT and OFFSET
