@@ -13,7 +13,7 @@ import (
 	"github.com/matthewmueller/pogo/types"
 )
 
-//go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../migrate
+//go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../internal/migrate
 
 func getUrl() (string, error) {
 	url, ok := os.LookupEnv("TEST_POSTGRES_URL")

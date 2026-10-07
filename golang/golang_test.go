@@ -21,7 +21,7 @@ import (
 	"github.com/matthewmueller/pogo/types"
 )
 
-//go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../migrate
+//go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../internal/migrate
 //go:generate go run ../cmd/pogo2 generate $TEST_POSTGRES_URL -o ./internal/postgres/internal/pogo
 
 // importPath of the generated postgres client, which its integration tests use
