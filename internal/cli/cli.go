@@ -105,12 +105,12 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 		})
 	}
 
-	{ // generate <generator> <url>
+	{ // generate <url>
 		in := &Generate{}
 		cmd := cli.Command("generate", "generate the database client")
-		cmd.Arg("generator", "target generator (e.g. go)").Enum(&in.Language, "go")
 		cmd.Arg("url", "database url").Env("DATABASE_URL").String(&in.Url)
-		cmd.Flag("outdir", "output directory").String(&in.OutDir).Default("internal/pogo")
+		cmd.Flag("target", "target generator").Enum(&in.Language, "go").Default("go")
+		cmd.Flag("out", "output directory").Short('o').Optional().String(&in.OutDir)
 		cmd.Run(func(ctx context.Context) error {
 			return c.Generate(ctx, in)
 		})
@@ -218,7 +218,7 @@ func generator(log *slog.Logger, scheme, language string) (pogo.Generator, error
 type Generate struct {
 	Language string
 	Url      string
-	OutDir   string
+	OutDir   *string
 }
 
 func (c *CLI) Generate(ctx context.Context, in *Generate) error {
@@ -242,8 +242,11 @@ func (c *CLI) Generate(ctx context.Context, in *Generate) error {
 	if err != nil {
 		return err
 	}
-	outDir, err := c.resolve(in.OutDir)
-	if err != nil {
+	outDir := "internal/pogo"
+	if in.OutDir != nil {
+		outDir = *in.OutDir
+	}
+	if outDir, err = c.resolve(outDir); err != nil {
 		return err
 	}
 	importPath, err := importPath(outDir)

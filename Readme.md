@@ -21,7 +21,7 @@ go install github.com/matthewmueller/pogo/cmd/pogo2@latest
 Generate the client from a database into a directory of your Go module:
 
 ```sh
-pogo2 generate go postgres://localhost:5432/app --outdir internal/pogo
+pogo2 generate postgres://localhost:5432/app -o internal/pogo
 ```
 
 The root package holds the rows, enums and runtime, and each table gets a package named for its row in lowercase (e.g. `standups_teammates` is `standupteammate`):

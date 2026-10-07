@@ -22,7 +22,7 @@ import (
 )
 
 //go:generate go tool migrate reset --db $TEST_POSTGRES_URL --dir ../migrate
-//go:generate go run ../cmd/pogo2 generate go $TEST_POSTGRES_URL --outdir ./internal/pogo
+//go:generate go run ../cmd/pogo2 generate $TEST_POSTGRES_URL -o ./internal/pogo
 
 // importPath of the generated client in internal/pogo
 const importPath = "github.com/matthewmueller/pogo/postgresgo/internal/pogo"

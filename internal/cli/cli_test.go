@@ -36,9 +36,9 @@ func generate(t testing.TB, dir, url string, flags ...string) error {
 	c.Dir = dir
 	c.Stdout, c.Stderr = io.Discard, io.Discard
 	if len(flags) == 0 {
-		flags = []string{"--outdir", "pogo"}
+		flags = []string{"-o", "pogo"}
 	}
-	return c.Parse(t.Context(), append([]string{"generate", "go", url}, flags...)...)
+	return c.Parse(t.Context(), append([]string{"generate", url}, flags...)...)
 }
 
 // aliases like postgresql:// work
