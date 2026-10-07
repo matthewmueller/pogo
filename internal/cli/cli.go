@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 
 	"github.com/livebud/cli"
@@ -129,6 +130,14 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 		cmd.Flag("verbose", "print each package and what its functions' rows include").Short('v').Bool(&in.Verbose).Default(false)
 		cmd.Run(func(ctx context.Context) error {
 			return c.Lint(ctx, in)
+		})
+	}
+
+	{ // version
+		in := &Version{}
+		cmd := cli.Command("version", "print the version of pogo")
+		cmd.Run(func(ctx context.Context) error {
+			return c.Version(ctx, in)
 		})
 	}
 
@@ -327,4 +336,22 @@ func (c *CLI) Lint(ctx context.Context, in *Lint) error {
 		}
 	}
 	return nil
+}
+
+type Version struct{}
+
+// Version prints the version of pogo, which is the module version it was
+// built from (e.g. v0.2.0), or dev without one, like with go run
+func (c *CLI) Version(ctx context.Context, in *Version) error {
+	fmt.Fprintln(c.Stdout, version())
+	return nil
+}
+
+// version of the module pogo was built from, or dev without one
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return "dev"
+	}
+	return info.Main.Version
 }

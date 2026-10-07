@@ -191,3 +191,14 @@ func TestGenerateSQLiteModel(t *testing.T) {
 	is.NoErr(err)
 	is.True(strings.Contains(string(code), "import \"example.com/app/internal/model/internal/pogo/team\"\n"))
 }
+
+// version prints dev when pogo isn't built from a module version
+func TestVersion(t *testing.T) {
+	is := is.New(t)
+	stdout := new(strings.Builder)
+	c := cli.Default()
+	c.Stdout, c.Stderr = stdout, io.Discard
+	is.NoErr(c.Parse(t.Context(), "version"))
+	// tests aren't built from a module version
+	is.Equal(stdout.String(), "dev\n")
+}
