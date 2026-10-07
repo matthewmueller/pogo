@@ -33,4 +33,15 @@ type {{ $table.Pascal }} struct {
 	{{ $include.Name }} {{ $include.Type }} `json:"{{ $include.JSON }},omitzero" db:"-"`
 	{{- end }}
 }
+{{- if $table.ScanFields }}
+
+// fields of the row in the order of the table's columns, for scanning
+func (row *{{ $table.Pascal }}) fields() []any {
+	return []any{
+		{{- range $column := $table.Columns }}
+		&row.{{ $column.Pascal }},
+		{{- end }}
+	}
+}
+{{- end }}
 {{- end }}

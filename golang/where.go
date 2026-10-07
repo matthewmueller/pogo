@@ -126,17 +126,17 @@ func (c *Column) Wheres() []*Where {
 	inputType, goType := c.InputType(), c.GoType()
 	name, backticked, pascal := c.SQLName(), c.Backticked(), c.Pascal()
 	var wheres []*Where
-	for _, op := range operators(c.dialect, resolve(c.column.Type)) {
+	for _, op := range operators(c.target.dialect, resolve(c.column.Type)) {
 		where := &Where{
 			Method:      pascal + op.suffix,
 			Param:       "value " + inputType,
-			Arg:         "value",
+			Arg:         c.Value("value"),
 			Format:      fmt.Sprintf(op.format, name),
 			Description: backticked + " " + op.description + " value",
 		}
 		// copy the values so they're never nil (NULL) and can't change after
 		if op.variadic {
-			where.Param, where.Arg = "values ..."+inputType, "append([]"+inputType+"{}, values...)"
+			where.Param, where.Arg = "values ..."+inputType, c.List("values")
 			where.Description = backticked + " " + op.description + " values"
 		}
 		wheres = append(wheres, where)
@@ -146,14 +146,14 @@ func (c *Column) Wheres() []*Where {
 		wheres = append(wheres, &Where{
 			Method:      "Nullable" + pascal,
 			Param:       "value *" + goType,
-			Arg:         "value",
+			Arg:         c.Value("value"),
 			Format:      name + " = %s" + c.Cast(),
 			NullFormat:  name + " IS NULL",
 			Description: backticked + " equals value or is NULL if value is nil",
 		}, &Where{
 			Method:      "Nullable" + pascal + "Not",
 			Param:       "value *" + goType,
-			Arg:         "value",
+			Arg:         c.Value("value"),
 			Format:      name + " != %s" + c.Cast(),
 			NullFormat:  name + " IS NOT NULL",
 			Description: backticked + " doesn't equal value or isn't NULL if value is nil",

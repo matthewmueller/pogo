@@ -17,16 +17,15 @@ import (
 // Table is a database table
 type Table struct {
 	table    *pogo.Table
-	root     string        // name of the root package, which has the rows
-	dialect  *pogo.Dialect // SQL of the table's database
-	Includes []*Include    // what rows can include
+	target   *target    // what the table is generated for
+	Includes []*Include // what rows can include
 }
 
 // Package is the name of the table's package, which is the singular lowercase
 // name (e.g. standups_teammates => standupteammate), or the plural one if
 // that's reserved (e.g. types)
 func (t *Table) Package() string {
-	if name := strings.ToLower(t.Pascal()); !reserved(name, t.root) {
+	if name := strings.ToLower(t.Pascal()); !reserved(name, t.target.root) {
 		return name
 	}
 	return strings.ToLower(t.Plural())
@@ -56,7 +55,7 @@ func (t *Table) Row() string {
 
 // Qualified is the row type in the root package (e.g. pogo.Task)
 func (t *Table) Qualified() string {
-	return t.root + "." + t.Pascal()
+	return t.target.root + "." + t.Pascal()
 }
 
 // Targets are the other tables whose rows the table's rows can include
@@ -125,13 +124,19 @@ func (t *Table) Columns() []*Column {
 }
 
 // Select is the list of columns to read into the row (e.g. "id", "name").
-// Columns without a Go type are read as text.
+// pgx reads columns without a Go type as text. database/sql reads JSON, which
+// SQLite stores as text, as a blob, since it only scans into json.RawMessage
+// as one.
 func (t *Table) Select() string {
 	columns := t.Columns()
 	selects := make([]string, len(columns))
 	for i, column := range columns {
 		selects[i] = column.SQLName()
 		switch {
+		case t.target.driver.databaseSQL:
+			if column.JSONInput() {
+				selects[i] = "CAST(" + selects[i] + " AS BLOB)"
+			}
 		case column.Fallback():
 			selects[i] += "::text"
 		case column.Cast() != "":
@@ -144,7 +149,7 @@ func (t *Table) Select() string {
 
 // column of the table
 func (t *Table) column(column *pogo.Column) *Column {
-	return &Column{t.table, column, t.root, t.dialect}
+	return &Column{t.table, column, t.target}
 }
 
 // Casts of the columns' params by their position, as a Go map, or "" when no
@@ -160,6 +165,32 @@ func (t *Table) Casts() string {
 		return ""
 	}
 	return "map[int]string{" + strings.Join(casts, ", ") + "}"
+}
+
+// Defaults of the columns in order, as a Go slice of the SQL that a row uses
+// for a column it doesn't set (e.g. []string{`NULL`, `(0)`}), or "" when the
+// dialect has DEFAULT in VALUES
+func (t *Table) Defaults() string {
+	if t.target.dialect.Defaults {
+		return ""
+	}
+	columns := t.Columns()
+	defaults := make([]string, len(columns))
+	for i, column := range columns {
+		defaults[i] = "`" + column.Default() + "`"
+	}
+	return "[]string{" + strings.Join(defaults, ", ") + "}"
+}
+
+// Batched is true if the driver sends many statements in one round trip
+func (t *Table) Batched() bool {
+	return !t.target.driver.databaseSQL
+}
+
+// ScanFields is true if rows are scanned through their fields() method, which
+// database/sql needs
+func (t *Table) ScanFields() bool {
+	return t.target.driver.databaseSQL
 }
 
 // PrimaryKey of the table or nil if there isn't one
@@ -194,7 +225,7 @@ func (t *Table) Keys() (keys []*Key) {
 // can, database-generated keys (e.g. serial ids) are left out, because
 // upserting by a made up id doesn't advance the sequence.
 func (t *Table) UpsertKeys() []*Key {
-	if t.dialect.UpsertGenerated {
+	if t.target.dialect.UpsertGenerated {
 		return t.Keys()
 	}
 	return slices.DeleteFunc(t.Keys(), (*Key).Generated)
@@ -220,10 +251,9 @@ func eachSegment(name string, fn func(...string) string) string {
 
 // Column is a table column
 type Column struct {
-	table   *pogo.Table
-	column  *pogo.Column
-	root    string        // qualifies the enum types in the table packages
-	dialect *pogo.Dialect // SQL of the column's database
+	table  *pogo.Table
+	column *pogo.Column
+	target *target // what the column is generated for
 }
 
 // Name of the column in the database
@@ -288,7 +318,7 @@ func (c *Column) Sorts() []*Sort {
 	if !c.column.Nullable {
 		return []*Sort{{"Asc", "ASC", "ASC"}, {"Desc", "DESC", "DESC"}}
 	}
-	if c.dialect.NullsFirst {
+	if c.target.dialect.NullsFirst {
 		return []*Sort{
 			{"Asc", "ASC", "ASC with NULLs first"},
 			{"Desc", "DESC", "DESC with NULLs last"},
@@ -319,6 +349,58 @@ func (c *Column) Cast() string {
 		}
 	}
 	return ""
+}
+
+// Default is the SQL for the column's default, which a row that doesn't set
+// the column uses when other rows in the same INSERT do, in dialects without
+// DEFAULT in VALUES. Without a default it's NULL, which also gives an INTEGER
+// PRIMARY KEY a new rowid in SQLite.
+func (c *Column) Default() string {
+	if c.column.Default == nil {
+		return "NULL"
+	}
+	return "(" + *c.column.Default + ")"
+}
+
+// JSONInput is true for JSON columns, whose inputs are marshaled to JSON
+func (c *Column) JSONInput() bool {
+	_, ok := resolve(c.column.Type).(*types.JSON)
+	return ok
+}
+
+// Value wraps the param expression, so database/sql writes it in the
+// database's format (e.g. table.Time(value, true) for a date)
+func (c *Column) Value(expr string) string {
+	if !c.target.driver.databaseSQL {
+		return expr
+	}
+	switch resolve(c.column.Type).(type) {
+	case *types.JSON:
+		return "table.JSON(" + expr + ")"
+	case *types.Date:
+		return "table.Time(" + expr + ", true)"
+	case *types.Timestamp:
+		return "table.Time(" + expr + ", false)"
+	}
+	return expr
+}
+
+// List copies the values of the param expression, so they can't change after
+// (e.g. append([]int{}, values...)). Without arrays in the dialect, they're a
+// list param written in the database's format (e.g. table.List(values)).
+func (c *Column) List(expr string) string {
+	if c.target.dialect.Arrays {
+		return "append([]" + c.InputType() + "{}, " + expr + "...)"
+	}
+	if c.target.driver.databaseSQL {
+		switch resolve(c.column.Type).(type) {
+		case *types.Date:
+			return "table.Times(" + expr + ", true)"
+		case *types.Timestamp:
+			return "table.Times(" + expr + ", false)"
+		}
+	}
+	return "table.List(" + expr + ")"
 }
 
 // enumArrayCast casts a text[] param to an array of the enum. pgx can't encode
@@ -358,7 +440,7 @@ func (c *Column) In() string {
 // InputType is the type that inputs and filters take for the column. JSON
 // columns take any value, which is marshaled to JSON.
 func (c *Column) InputType() string {
-	if _, ok := resolve(c.column.Type).(*types.JSON); ok {
+	if c.JSONInput() {
 		return "any"
 	}
 	return c.GoType()
@@ -387,7 +469,7 @@ type goType struct {
 }
 
 func (c *Column) goType() *goType {
-	goType, _ := toGoType(c.column.Type, c.root+".")
+	goType, _ := toGoType(c.column.Type, c.target.root+".")
 	return goType
 }
 

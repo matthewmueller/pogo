@@ -32,6 +32,9 @@ var table = &{{ $.Root }}.Table[{{ $row }}, {{ $row }}]{
 	{{- with $t.Casts }}
 	Casts:    {{ . }},
 	{{- end }}
+	{{- with $t.Defaults }}
+	Defaults: {{ . }},
+	{{- end }}
 }
 {{- with $t.Targets }}
 
@@ -164,8 +167,13 @@ func UpsertBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, input *I
 }
 
 // UpsertManyBy{{ $key.Method }} upserts each input like [UpsertBy{{ $key.Method }}] with its own statement.
+{{- if $t.Batched }}
 // The statements are sent in one round trip and run in one transaction, or in
 // the caller's transaction if there is one.
+{{- else }}
+// The statements run in one transaction, or in the caller's transaction if
+// there is one.
+{{- end }}
 func UpsertManyBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, inputs ...*Input) ([]*{{ $row }}, error) {
 	return table.UpsertMany(ctx, db, {{ $key.Positions }}, valuesOf(inputs)...)
 }
@@ -322,14 +330,14 @@ type Input {{ $.Root }}.Values[{{ $row }}]
 {{- if eq $column.InputType "any" }}. The value is marshaled to JSON.
 {{- end }}
 func (in *Input) {{ $column.Pascal }}(value {{ $column.InputType }}) *Input {
-	in.values().Set({{ $i }}, value)
+	in.values().Set({{ $i }}, {{ $column.Value "value" }})
 	return in
 }
 {{- if and $column.Nullable (ne $column.InputType "any") }}
 
 // Nullable{{ $column.Pascal }} sets the {{ $column.Backticked }} column, which is NULL if value is nil
 func (in *Input) Nullable{{ $column.Pascal }}(value *{{ $column.GoType }}) *Input {
-	in.values().Set({{ $i }}, value)
+	in.values().Set({{ $i }}, {{ $column.Value "value" }})
 	return in
 }
 {{- end }}

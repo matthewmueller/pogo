@@ -35,6 +35,10 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 		return nil, err
 	}
 	root := path.Base(importPath)
+	target, err := newTarget(root, g.dialect)
+	if err != nil {
+		return nil, err
+	}
 	enums := make([]*Enum, len(catalog.Enums))
 	for i, enum := range catalog.Enums {
 		enums[i] = &Enum{enum}
@@ -42,7 +46,7 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 	tables := make([]*Table, len(catalog.Tables))
 	packages := map[string]*Table{}
 	for i, table := range catalog.Tables {
-		tables[i] = &Table{table: table, root: root, dialect: g.dialect}
+		tables[i] = &Table{table: table, target: target}
 		if other, ok := packages[tables[i].Package()]; ok {
 			return nil, fmt.Errorf("golang: tables %s and %s are both package %s", other.Backticked(), tables[i].Backticked(), tables[i].Package())
 		}
@@ -57,7 +61,7 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 		Enums:   enums,
 		Tables:  tables,
 	}
-	templates.Add(&gotext.File{Path: "pogo.go", Template: "pogo.gotext", Data: file})
+	templates.Add(&gotext.File{Path: "pogo.go", Template: target.driver.runtime, Data: file})
 	if len(enums) > 0 {
 		templates.Add(&gotext.File{Path: "enum.go", Template: "enum.gotext", Data: file})
 	}

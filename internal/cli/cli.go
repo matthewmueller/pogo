@@ -22,7 +22,6 @@ import (
 	"github.com/matthewmueller/pogo/internal/lint"
 	"github.com/matthewmueller/pogo/postgres"
 	"github.com/matthewmueller/pogo/sqlite"
-	"github.com/matthewmueller/pogo/sqlitego"
 	"github.com/xo/dburl"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/tools/go/analysis"
@@ -210,7 +209,7 @@ func generator(log *slog.Logger, scheme, language string) (pogo.Generator, error
 	case "sqlite":
 		switch language {
 		case "go":
-			return sqlitego.New(log), nil
+			return golang.New(log, sqlite.Dialect), nil
 		default:
 			return nil, fmt.Errorf("unsupported language for %s: %s", scheme, language)
 		}

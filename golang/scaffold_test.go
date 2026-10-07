@@ -15,6 +15,7 @@ import (
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/golang"
 	"github.com/matthewmueller/pogo/postgres"
+	"github.com/matthewmueller/pogo/sqlite"
 	"github.com/matthewmueller/pogo/types"
 )
 
@@ -35,8 +36,14 @@ func table(name string, columns ...string) *pogo.Table {
 // matches renamed tables by
 func scaffold(t testing.TB, dir string, tables ...*pogo.Table) {
 	t.Helper()
+	scaffoldDialect(t, postgres.Dialect, dir, tables...)
+}
+
+// scaffoldDialect scaffolds the models like scaffold for the dialect
+func scaffoldDialect(t testing.TB, dialect *pogo.Dialect, dir string, tables ...*pogo.Table) {
+	t.Helper()
 	is := is.New(t)
-	generator := golang.New(slog.New(slog.DiscardHandler), postgres.Dialect)
+	generator := golang.New(slog.New(slog.DiscardHandler), dialect)
 	catalog := &pogo.Catalog{Tables: tables}
 	clientDir := filepath.Join(dir, "internal", "pogo")
 	is.NoErr(generator.Scaffold(dir, clientDir, modelImport, catalog))
@@ -273,4 +280,41 @@ func TestScaffoldDelete(t *testing.T) {
 	is.True(!exists(t, dir, "lane"))
 	// the generated client in internal is never a model
 	is.True(exists(t, dir, "internal/pogo/todo/todo.go"))
+}
+
+// models follow their tables in sqlite too, whose client scans rows through
+// their fields
+func TestScaffoldSQLiteRename(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffoldDialect(t, sqlite.Dialect, dir, table("tasks", "id", "slug", "lane_id", "done"))
+	write(t, dir, "task/task.go", read(t, dir, "task/task.go")+"\n// Done is true if the task is done\nfunc (t *Task) Done() bool {\n\treturn t.Task.Done != 0\n}\n")
+	// 4 of the 5 columns match
+	scaffoldDialect(t, sqlite.Dialect, dir, table("todos", "id", "slug", "lane_id", "done", "due"))
+	is.True(!exists(t, dir, "task"))
+	diff.TestString(t, read(t, dir, "todo/todo.go"), `// Package todo is the model of the `+"`todos`"+` table, which adds methods to its rows and queries.
+package todo
+
+import "example.com/app/internal/model/internal/pogo/todo"
+
+// New model of the `+"`todos`"+` table
+func New() *Model {
+	return &Model{}
+}
+
+// Todo is a row in the `+"`todos`"+` table
+type Todo struct {
+	todo.Todo
+}
+
+// Model of the `+"`todos`"+` table
+type Model struct {
+	todo.Model[Todo]
+}
+
+// Done is true if the task is done
+func (t *Todo) Done() bool {
+	return t.Todo.Done != 0
+}
+`)
 }
