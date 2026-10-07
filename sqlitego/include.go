@@ -24,6 +24,7 @@ const (
 // table whose rows can be included through a foreign key
 type Include struct {
 	Name      string  // field on the row (e.g. Projects)
+	Parent    *Table  // table whose rows include the target's
 	Target    *Table  // table of the included rows
 	ParentKey *Column // column of the table that's matched with ChildKey or Join.ParentKey
 	ChildKey  *Column // column of the target that's matched with ParentKey or Join.ChildKey
@@ -45,6 +46,15 @@ func (i *Include) Type() string {
 		return "[]*" + i.Target.Pascal()
 	}
 	return "*" + i.Target.Pascal()
+}
+
+// Var is the variable that describes the target in the parent's package,
+// which is the parent's own when the table includes its own rows
+func (i *Include) Var() string {
+	if i.Target == i.Parent {
+		return "table"
+	}
+	return i.Target.Var()
 }
 
 // Many is true if the include has many rows for each row
@@ -75,9 +85,8 @@ func (i *Include) Rows(which string) string {
 
 // Field documents the include's field on the row, including when it's nil
 func (i *Include) Field() []string {
-	parent := &Table{table: i.ParentKey.table}
 	field := i.Name + " is " + i.Rows("this") + "."
-	unset := "It's nil unless included with [" + parent.Plural() + "Include." + i.Name + "]"
+	unset := "It's nil unless included with " + i.Parent.Package() + ".Include()." + i.Name + "()"
 	switch {
 	case i.Many():
 		field = i.Name + " are " + i.Rows("this") + "."
@@ -141,7 +150,8 @@ func matches(key, column *Column) bool {
 // keys with more than one column are skipped, and so are includes whose keys
 // can't be matched or whose name collides with a column, a filter or another
 // include.
-func includes(log *slog.Logger, table *pogo.Table, tables []*Table) []*Include {
+func includes(log *slog.Logger, parent *Table, tables []*Table) []*Include {
+	table := parent.table
 	// tableOf a catalog table, which has the includes of an include's target
 	tableOf := make(map[*pogo.Table]*Table, len(tables))
 	for _, t := range tables {
@@ -155,9 +165,10 @@ func includes(log *slog.Logger, table *pogo.Table, tables []*Table) []*Include {
 		}
 		includes = append(includes, &Include{
 			Name:      role(foreign),
+			Parent:    parent,
 			Target:    tableOf[foreign.Reference.Table],
-			ParentKey: &Column{table, foreign.Columns[0]},
-			ChildKey:  &Column{foreign.Reference.Table, foreign.Reference.Columns[0]},
+			ParentKey: parent.column(foreign.Columns[0]),
+			ChildKey:  tableOf[foreign.Reference.Table].column(foreign.Reference.Columns[0]),
 			kind:      belongsTo,
 			foreign:   foreign,
 		})
@@ -175,9 +186,10 @@ func includes(log *slog.Logger, table *pogo.Table, tables []*Table) []*Include {
 		for _, foreign := range references {
 			include := &Include{
 				Name:      target.Plural(),
+				Parent:    parent,
 				Target:    target,
-				ParentKey: &Column{table, foreign.Reference.Columns[0]},
-				ChildKey:  &Column{child, foreign.Columns[0]},
+				ParentKey: parent.column(foreign.Reference.Columns[0]),
+				ChildKey:  target.column(foreign.Columns[0]),
 				kind:      hasMany,
 				foreign:   foreign,
 			}
@@ -197,13 +209,14 @@ func includes(log *slog.Logger, table *pogo.Table, tables []*Table) []*Include {
 			through := join[1-i]
 			includes = append(includes, &Include{
 				Name:      tableOf[through.Reference.Table].Plural(),
+				Parent:    parent,
 				Target:    tableOf[through.Reference.Table],
-				ParentKey: &Column{table, foreign.Reference.Columns[0]},
-				ChildKey:  &Column{through.Reference.Table, through.Reference.Columns[0]},
+				ParentKey: parent.column(foreign.Reference.Columns[0]),
+				ChildKey:  tableOf[through.Reference.Table].column(through.Reference.Columns[0]),
 				Join: &Join{
 					Table:     target,
-					ParentKey: &Column{child, foreign.Columns[0]},
-					ChildKey:  &Column{child, through.Columns[0]},
+					ParentKey: target.column(foreign.Columns[0]),
+					ChildKey:  target.column(through.Columns[0]),
 				},
 				kind:    manyToMany,
 				foreign: foreign,
@@ -221,7 +234,7 @@ func includes(log *slog.Logger, table *pogo.Table, tables []*Table) []*Include {
 	// Includes are fields on the row and filters on the where builder.
 	names := map[string]int{}
 	for _, column := range table.Columns {
-		column := &Column{table, column}
+		column := parent.column(column)
 		names[column.Pascal()]++
 		for _, where := range column.Wheres() {
 			if where.Method != column.Pascal() {

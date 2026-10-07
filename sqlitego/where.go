@@ -10,7 +10,7 @@ import (
 type Where struct {
 	Method      string // e.g. NameContains
 	Param       string // e.g. value string
-	Arg         string // e.g. value, toList(values) or timeList(values, false)
+	Arg         string // e.g. value, table.List(values) or table.Times(values, false)
 	Format      string // e.g. "name" LIKE '%%' || %s || '%%'
 	NullFormat  string // used when a nullable value is nil
 	Description string // e.g. `name` contains value

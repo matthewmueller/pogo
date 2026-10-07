@@ -3,6 +3,8 @@ package sqlitego_test
 import (
 	"bytes"
 	"database/sql"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -44,13 +46,41 @@ func inspect(t testing.TB) *pogo.Catalog {
 	return catalog
 }
 
+// importPath of the generated client in internal/pogo
+const importPath = "github.com/matthewmueller/pogo/sqlitego/internal/pogo"
+
 func TestGenerate(t *testing.T) {
 	is := is.New(t)
-	files, err := sqlitego.New(logs.Default()).Generate("pogo", inspect(t))
+	files, err := sqlitego.New(logs.Default()).Generate(importPath, inspect(t))
 	is.NoErr(err)
+	generated := map[string]bool{}
 	for _, file := range files {
-		is.NoErr(golden.Equal(string(file.Data), filepath.Join("internal", "pogo", file.Path)))
+		path := filepath.Join("internal", "pogo", filepath.FromSlash(file.Path))
+		is.NoErr(golden.Equal(string(file.Data), path))
+		generated[path] = true
 	}
+	// files of tables that no longer exist are stale
+	is.NoErr(filepath.WalkDir(filepath.Join("internal", "pogo"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		if !generated[path] {
+			return fmt.Errorf("%s is stale", path)
+		}
+		return nil
+	}))
+}
+
+// file generated at the path
+func file(t testing.TB, files []*pogo.File, path string) string {
+	t.Helper()
+	for _, file := range files {
+		if file.Path == path {
+			return string(file.Data)
+		}
+	}
+	t.Fatalf("%s wasn't generated", path)
+	return ""
 }
 
 func TestGenerateConflict(t *testing.T) {
@@ -62,17 +92,9 @@ func TestGenerateConflict(t *testing.T) {
 			{Name: "bigs", Columns: []*pogo.Column{id}},
 		},
 	}
-	_, err := sqlitego.New(logs.Default()).Generate("pogo", catalog)
+	_, err := sqlitego.New(logs.Default()).Generate(importPath, catalog)
 	is.True(err != nil)
-	is.Equal(err.Error(), strings.Join([]string{
-		"pogo: Big is declared in both big.go and bigs.go",
-		"pogo: Bigs is declared in both big.go and bigs.go",
-		"pogo: BigsTable is declared in both big.go and bigs.go",
-		"pogo: BigsInput is declared in both big.go and bigs.go",
-		"pogo: BigsCondition is declared in both big.go and bigs.go",
-		"pogo: BigsWhere is declared in both big.go and bigs.go",
-		"pogo: BigsOrder is declared in both big.go and bigs.go",
-	}, "\n"))
+	is.Equal(err.Error(), "sqlitego: tables `big` and `bigs` are both package big")
 }
 
 func TestGenerateColumnConflict(t *testing.T) {
@@ -86,9 +108,9 @@ func TestGenerateColumnConflict(t *testing.T) {
 			},
 		}},
 	}
-	_, err := sqlitego.New(logs.Default()).Generate("pogo", catalog)
+	_, err := sqlitego.New(logs.Default()).Generate(importPath, catalog)
 	is.True(err != nil)
-	is.Equal(err.Error(), "pogo: TeamsWhere.IDIn is declared twice in teams.go")
+	is.Equal(err.Error(), "pogo: Filter.IDIn is declared twice in team/team.go")
 }
 
 func TestGenerateFallback(t *testing.T) {
@@ -103,15 +125,14 @@ func TestGenerateFallback(t *testing.T) {
 			},
 		}},
 	}
-	files, err := sqlitego.New(slog.New(slog.NewTextHandler(log, nil))).Generate("pogo", catalog)
+	files, err := sqlitego.New(slog.New(slog.NewTextHandler(log, nil))).Generate(importPath, catalog)
 	is.NoErr(err)
-	is.Equal(len(files), 2)
 	is.True(strings.Contains(log.String(), `msg="sqlitego: no Go type for column, using string" table=items column=location type=geometry`))
-	code := string(files[1].Data)
-	is.True(strings.Contains(code, `Location string`))
+	is.True(strings.Contains(file(t, files, "row.go"), `Location string`))
 	// values of any type can't be filtered or sorted
-	is.True(!strings.Contains(code, `func (w *ItemsWhere) Location(`))
-	is.True(!strings.Contains(code, `func (o *ItemsOrder) LocationAsc(`))
+	code := file(t, files, "item/item.go")
+	is.True(!strings.Contains(code, `func (f *Filter) Location(`))
+	is.True(!strings.Contains(code, `func (s *Sort) LocationAsc(`))
 }
 
 // JSON keys aren't Go identifiers, so keywords like type aren't renamed
@@ -127,9 +148,9 @@ func TestGenerateJSONKeys(t *testing.T) {
 			},
 		}},
 	}
-	files, err := sqlitego.New(logs.Default()).Generate("pogo", catalog)
+	files, err := sqlitego.New(logs.Default()).Generate(importPath, catalog)
 	is.NoErr(err)
-	code := string(files[1].Data)
+	code := file(t, files, "row.go")
 	is.True(strings.Contains(code, "Type     string `json:\"type,omitzero\"`"))
 	is.True(strings.Contains(code, "Default  string `json:\"default,omitzero\"`"))
 	is.True(strings.Contains(code, "TeamName string `json:\"team_name,omitzero\"`"))
@@ -139,7 +160,7 @@ func TestGenerateJSONKeys(t *testing.T) {
 func TestGenerateIncludesSkipped(t *testing.T) {
 	is := is.New(t)
 	log := new(bytes.Buffer)
-	_, err := sqlitego.New(slog.New(slog.NewTextHandler(log, nil))).Generate("pogo", inspect(t))
+	_, err := sqlitego.New(slog.New(slog.NewTextHandler(log, nil))).Generate(importPath, inspect(t))
 	is.NoErr(err)
 	// rankings.host references hosts, but Host is already the column's field
 	is.True(strings.Contains(log.String(), `msg="sqlitego: skipping include whose name collides with a column, a filter or another include" table=rankings include=Host foreign_key=rankings_host_fkey`))
@@ -162,13 +183,11 @@ func TestGenerateIncludeKeyTypes(t *testing.T) {
 		}},
 	}
 	log := new(bytes.Buffer)
-	files, err := sqlitego.New(slog.New(slog.NewTextHandler(log, nil))).Generate("pogo", &pogo.Catalog{Tables: []*pogo.Table{comments, posts}})
+	files, err := sqlitego.New(slog.New(slog.NewTextHandler(log, nil))).Generate(importPath, &pogo.Catalog{Tables: []*pogo.Table{comments, posts}})
 	is.NoErr(err)
 	is.True(strings.Contains(log.String(), `msg="sqlitego: skipping include whose keys can't be matched" table=comments include=Post foreign_key=comments_post_id_fkey`))
 	is.True(strings.Contains(log.String(), `msg="sqlitego: skipping include whose keys can't be matched" table=posts include=Comments foreign_key=comments_post_id_fkey`))
-	for _, file := range files {
-		is.True(!strings.Contains(string(file.Data), `db:"-"`))
-	}
+	is.True(!strings.Contains(file(t, files, "row.go"), `db:"-"`))
 }
 
 // columns without a default are NULL when other rows of an insert set them
@@ -184,8 +203,7 @@ func TestGenerateDefaults(t *testing.T) {
 			},
 		}},
 	}
-	files, err := sqlitego.New(logs.Default()).Generate("pogo", catalog)
+	files, err := sqlitego.New(logs.Default()).Generate(importPath, catalog)
 	is.NoErr(err)
-	code := string(files[1].Data)
-	is.True(strings.Contains(code, "{`\"id\"`, `NULL`},\n\t\t{`\"active\"`, `(true)`},"))
+	is.True(strings.Contains(file(t, files, "team/team.go"), "Defaults: []string{`NULL`, `(true)`},"))
 }

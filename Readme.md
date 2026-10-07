@@ -153,7 +153,7 @@ Generate from a SQLite database file the same way:
 pogo2 generate sqlite:app.db -o internal/pogo
 ```
 
-The client has the same API on top of `database/sql`, so query it with any `*sql.DB`, `*sql.Conn` or `*sql.Tx` opened with a SQLite driver like `modernc.org/sqlite`, which pogo uses itself. Where SQLite differs from Postgres:
+The client has the same packages and API on top of `database/sql`, so query it with any `*sql.DB`, `*sql.Conn` or `*sql.Tx` opened with a SQLite driver like `modernc.org/sqlite`, which pogo uses itself. Where SQLite differs from Postgres:
 
 - Unique indexes are keys too, unless they're partial or on an expression, so they get `FindBy`, `UpdateBy`, `DeleteBy` and `UpsertBy` methods.
 - `INTEGER PRIMARY KEY` columns can be upserted by, since new rowids always come after the largest one.
@@ -162,6 +162,7 @@ The client has the same API on top of `database/sql`, so query it with any `*sql
 - JSON columns take any value, which is marshaled to text, and don't have filters.
 - Tables without a primary key don't get a `rowid` field or keyed methods.
 - Includes read in a transaction, so use WAL mode to keep them from blocking writes on other connections.
+- A model's row has to embed the table's row, since rows are read into the embedded row's fields.
 - Times are written in SQLite's format, whatever the driver's own format is, so they compare with `CURRENT_TIMESTAMP` and work with SQLite's date functions. Timestamps are written in UTC, and dates in their own time zone.
 
 For example, with `modernc.org/sqlite` in WAL mode:

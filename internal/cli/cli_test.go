@@ -166,7 +166,10 @@ func TestGenerateSQLite(t *testing.T) {
 	is.NoErr(err)
 	is.NoErr(db.Close())
 	is.NoErr(generate(t, dir, "sqlite:"+path))
-	code, err := os.ReadFile(filepath.Join(dir, "pogo", "teams.go"))
+	code, err := os.ReadFile(filepath.Join(dir, "pogo", "team", "team.go"))
+	is.NoErr(err)
+	is.True(strings.Contains(string(code), "\t\"example.com/app/pogo\"\n"))
+	code, err = os.ReadFile(filepath.Join(dir, "pogo", "row.go"))
 	is.NoErr(err)
 	is.True(strings.Contains(string(code), "func (row *Team) fields() []any {"))
 }

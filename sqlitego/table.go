@@ -1,6 +1,9 @@
 package sqlitego
 
 import (
+	"go/token"
+	gotypes "go/types"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +17,61 @@ import (
 // Table is a database table
 type Table struct {
 	table    *pogo.Table
+	root     string     // name of the root package, which has the rows
 	Includes []*Include // what rows can include
+}
+
+// Package is the name of the table's package, which is the singular lowercase
+// name (e.g. standups_teammates => standupteammate), or the plural one if
+// that's reserved (e.g. types)
+func (t *Table) Package() string {
+	if name := strings.ToLower(t.Pascal()); !reserved(name, t.root) {
+		return name
+	}
+	return strings.ToLower(t.Plural())
+}
+
+// Path of the table's file (e.g. task/task.go)
+func (t *Table) Path() string {
+	return path.Join(t.Package(), t.Package()+".go")
+}
+
+// declared are the names that every table package declares
+var declared = []string{"Condition", "Input", "Filter", "Sort", "Includes", "Model", "New", "Where", "OrderBy", "Limit", "Offset", "Include", "Create", "Find"}
+
+// Aliased is true if the table's package aliases its row type, which it
+// doesn't when the name is already declared (e.g. inputs => Input)
+func (t *Table) Aliased() bool {
+	return !slices.Contains(declared, t.Pascal())
+}
+
+// Row is the row type in the table's package (e.g. Task or pogo.Input)
+func (t *Table) Row() string {
+	if t.Aliased() {
+		return t.Pascal()
+	}
+	return t.Qualified()
+}
+
+// Qualified is the row type in the root package (e.g. pogo.Task)
+func (t *Table) Qualified() string {
+	return t.root + "." + t.Pascal()
+}
+
+// Targets are the other tables whose rows the table's rows can include
+func (t *Table) Targets() (targets []*Table) {
+	for _, include := range t.Includes {
+		if include.Target != t && !slices.Contains(targets, include.Target) {
+			targets = append(targets, include.Target)
+		}
+	}
+	return targets
+}
+
+// Var is the variable that describes the table in the package of a table
+// that includes its rows (e.g. projectsTable)
+func (t *Table) Var() string {
+	return t.CamelPlural() + "Table"
 }
 
 // Pascal is the singular pascal case name used for the row type
@@ -60,7 +117,7 @@ func (t *Table) Comment() []string {
 func (t *Table) Columns() []*Column {
 	columns := make([]*Column, len(t.table.Columns))
 	for i, column := range t.table.Columns {
-		columns[i] = &Column{t.table, column}
+		columns[i] = t.column(column)
 	}
 	return columns
 }
@@ -79,12 +136,28 @@ func (t *Table) Select() string {
 	return strings.Join(selects, ", ")
 }
 
+// column of the table
+func (t *Table) column(column *pogo.Column) *Column {
+	return &Column{t.table, column}
+}
+
+// Defaults of the columns in order, as a Go slice of the SQL that a row uses
+// for a column it doesn't set (e.g. []string{`NULL`, `(0)`})
+func (t *Table) Defaults() string {
+	columns := t.Columns()
+	defaults := make([]string, len(columns))
+	for i, column := range columns {
+		defaults[i] = "`" + column.Default() + "`"
+	}
+	return "[]string{" + strings.Join(defaults, ", ") + "}"
+}
+
 // PrimaryKey of the table or nil if there isn't one
 func (t *Table) PrimaryKey() *Key {
 	if t.table.PrimaryKey == nil {
 		return nil
 	}
-	return &Key{t.table, t.table.PrimaryKey.Columns}
+	return &Key{t, t.table.PrimaryKey.Columns}
 }
 
 // Keys are the primary key and unique constraints of the table. Constraints
@@ -94,7 +167,7 @@ func (t *Table) Keys() (keys []*Key) {
 		keys = append(keys, pk)
 	}
 	for _, unique := range t.table.UniqueConstraints {
-		keys = append(keys, &Key{t.table, unique.Columns})
+		keys = append(keys, &Key{t, unique.Columns})
 	}
 	seen := map[string]bool{}
 	return slices.DeleteFunc(keys, func(key *Key) bool {
@@ -223,40 +296,30 @@ func (c *Column) JSONInput() bool {
 	return ok
 }
 
-// TimeInput is true for date and timestamp columns, whose inputs are written
-// in SQLite's format
-func (c *Column) TimeInput() bool {
-	switch resolve(c.column.Type).(type) {
-	case *types.Date, *types.Timestamp:
-		return true
-	}
-	return false
-}
-
 // Value wraps the param expression, so it's written in the column's format
-// (e.g. timeValue{value, true} for a date)
+// (e.g. table.Time(value, true) for a date)
 func (c *Column) Value(expr string) string {
 	switch resolve(c.column.Type).(type) {
 	case *types.JSON:
-		return "jsonValue{" + expr + "}"
+		return "table.JSON(" + expr + ")"
 	case *types.Date:
-		return "timeValue{" + expr + ", true}"
+		return "table.Time(" + expr + ", true)"
 	case *types.Timestamp:
-		return "timeValue{" + expr + ", false}"
+		return "table.Time(" + expr + ", false)"
 	}
 	return expr
 }
 
 // List copies the values of the param expression into a list param, written
-// in the column's format (e.g. toList(values))
+// in the column's format (e.g. table.List(values))
 func (c *Column) List(expr string) string {
 	switch resolve(c.column.Type).(type) {
 	case *types.Date:
-		return "timeList(" + expr + ", true)"
+		return "table.Times(" + expr + ", true)"
 	case *types.Timestamp:
-		return "timeList(" + expr + ", false)"
+		return "table.Times(" + expr + ", false)"
 	}
-	return "toList(" + expr + ")"
+	return "table.List(" + expr + ")"
 }
 
 // Type is the Go type of the column, which is a pointer if nullable
@@ -270,6 +333,18 @@ func (c *Column) Type() string {
 // GoType is the Go type of the column's values, ignoring nullability
 func (c *Column) GoType() string {
 	return c.goType().name
+}
+
+// In is the format of the column's In filter, which includes find related
+// rows with (e.g. "id" IN (%s))
+func (c *Column) In() string {
+	in := c.Pascal() + "In"
+	for _, where := range c.Wheres() {
+		if where.Method == in {
+			return where.Format
+		}
+	}
+	return ""
 }
 
 // InputType is the type that inputs and filters take for the column. JSON
@@ -342,7 +417,7 @@ func toGoType(t types.Type) (*goType, bool) {
 
 // Key is a set of columns that uniquely identify a row
 type Key struct {
-	table   *pogo.Table
+	table   *Table
 	columns []*pogo.Column
 }
 
@@ -359,7 +434,7 @@ func (k *Key) Method() string {
 func (k *Key) Params() string {
 	params := make([]string, len(k.columns))
 	for i, column := range k.columns {
-		params[i] = param(column) + " " + (&Column{k.table, column}).InputType()
+		params[i] = param(column) + " " + k.table.column(column).InputType()
 	}
 	return strings.Join(params, ", ")
 }
@@ -402,18 +477,24 @@ func (k *Key) Backticked() string {
 func (k *Key) Positions() string {
 	positions := make([]string, len(k.columns))
 	for i, column := range k.columns {
-		positions[i] = strconv.Itoa(slices.Index(k.table.Columns, column))
+		positions[i] = strconv.Itoa(slices.Index(k.table.table.Columns, column))
 	}
 	return "[]int{" + strings.Join(positions, ", ") + "}"
 }
 
 // param is the name of a key column's parameter, which can't shadow the other
-// identifiers in the key's methods
+// identifiers in the key's functions
 func param(column *pogo.Column) string {
 	name := gotext.Camel(column.Name)
 	switch name {
-	case "ctx", "db", "input", "t", "conds":
+	case "ctx", "db", "input", "conds", "table", "model":
 		return name + "Value"
 	}
 	return name
+}
+
+// reserved is true if a table's package can't have the name, because it's a
+// keyword, it shadows a predeclared identifier or it's the root package's
+func reserved(name, root string) bool {
+	return token.IsKeyword(name) || gotypes.Universe.Lookup(name) != nil || name == root
 }

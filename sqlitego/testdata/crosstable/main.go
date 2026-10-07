@@ -1,15 +1,20 @@
 // Package main checks that conditions and includes from one table can't be used
-// with another, and that updates and deletes only take a filter
+// with another, that updates and deletes only take a filter, and that filters
+// by related rows only take the related table's filter
 package main
 
 import (
 	"context"
 
-	"github.com/matthewmueller/pogo/sqlitego/internal/pogo"
+	"github.com/matthewmueller/pogo/sqlitego/internal/pogo/cron"
+	"github.com/matthewmueller/pogo/sqlitego/internal/pogo/org"
+	"github.com/matthewmueller/pogo/sqlitego/internal/pogo/project"
+	"github.com/matthewmueller/pogo/sqlitego/internal/pogo/team"
 )
 
 func main() {
-	pogo.Teams.FindMany(context.Background(), nil, pogo.Crons.Where().Job("standup"))
-	pogo.Projects.FindMany(context.Background(), nil, pogo.Orgs.Include().Projects())
-	pogo.Teams.DeleteMany(context.Background(), nil, pogo.Teams.Limit(1))
+	team.FindMany(context.Background(), nil, cron.Where().Job("standup"))
+	project.FindMany(context.Background(), nil, org.Include().Projects())
+	team.DeleteMany(context.Background(), nil, team.Limit(1))
+	org.FindMany(context.Background(), nil, org.Where().Projects(project.OrderBy().IDAsc()))
 }

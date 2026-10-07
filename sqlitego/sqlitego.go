@@ -3,15 +3,14 @@ package sqlitego
 import (
 	"embed"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path"
 	"slices"
-	"strings"
 
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/internal/gotext"
 	"github.com/matthewmueller/pogo/internal/imports"
-	"github.com/matthewmueller/text"
 )
 
 //go:embed *.gotext
@@ -27,29 +26,33 @@ type Generator struct {
 
 var _ pogo.Generator = (*Generator)(nil)
 
-// Generate the client in a single package, named for the last element of the
-// import path
+// Generate the root package at the import path, which has the rows and
+// runtime, and a package for each table in its directory
 func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.File, error) {
-	pkg := path.Base(importPath)
 	templates, err := gotext.Parse(fsys)
 	if err != nil {
 		return nil, err
 	}
+	root := path.Base(importPath)
 	tables := make([]*Table, len(catalog.Tables))
+	packages := map[string]*Table{}
 	for i, table := range catalog.Tables {
-		tables[i] = &Table{table: table}
+		tables[i] = &Table{table: table, root: root}
+		if other, ok := packages[tables[i].Package()]; ok {
+			return nil, fmt.Errorf("sqlitego: tables %s and %s are both package %s", other.Backticked(), tables[i].Backticked(), tables[i].Package())
+		}
+		packages[tables[i].Package()] = tables[i]
 	}
 	for _, table := range tables {
-		table.Includes = includes(g.log, table.table, tables)
+		table.Includes = includes(g.log, table, tables)
 	}
-	templates.Add(&gotext.File{
-		Path:     "pogo.go",
-		Template: "pogo.gotext",
-		Data: &File{
-			Package: pkg,
-			Tables:  tables,
-		},
-	})
+	file := &File{
+		Package: root,
+		Import:  importPath,
+		Tables:  tables,
+	}
+	templates.Add(&gotext.File{Path: "pogo.go", Template: "pogo.gotext", Data: file})
+	templates.Add(&gotext.File{Path: "row.go", Template: "row.gotext", Data: file})
 	for _, table := range tables {
 		for _, column := range table.Columns() {
 			if column.Fallback() {
@@ -57,10 +60,11 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 			}
 		}
 		templates.Add(&gotext.File{
-			Path:     strings.ToLower(text.Snake(table.table.Name)) + ".go",
+			Path:     table.Path(),
 			Template: "table.gotext",
 			Data: &File{
-				Package: pkg,
+				Package: table.Package(),
+				Import:  importPath,
 				Table:   table,
 			},
 		})
@@ -68,11 +72,22 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 	return templates.Generate()
 }
 
+// TODO: scaffold models like postgresgo
+func (g *Generator) Scaffold(dir, clientDir, importPath string, catalog *pogo.Catalog) error {
+	return errors.New("sqlitego: models not implemented yet")
+}
+
 // File is the template data for a generated Go file
 type File struct {
 	Package string
-	Tables  []*Table // set for pogo.go
+	Import  string   // import path of the root package
+	Tables  []*Table // set for the root package
 	Table   *Table   // set for table files
+}
+
+// Root is the name of the root package
+func (f *File) Root() string {
+	return path.Base(f.Import)
 }
 
 // Example is the table that the package docs use as an example, which is the
@@ -87,35 +102,29 @@ func (f *File) Example() *Table {
 	return nil
 }
 
-// JSON is true if a table has a JSON column, whose inputs are marshaled
-func (f *File) JSON() bool {
-	return slices.ContainsFunc(f.Tables, func(table *Table) bool {
-		return slices.ContainsFunc(table.Columns(), (*Column).JSONInput)
-	})
-}
-
-// Time is true if a table has a date or timestamp column, whose inputs are
-// written in SQLite's format
-func (f *File) Time() bool {
-	return slices.ContainsFunc(f.Tables, func(table *Table) bool {
-		return slices.ContainsFunc(table.Columns(), (*Column).TimeInput)
-	})
-}
-
-// Imports used by the table file
-func (f *File) Imports() []*imports.Import {
+// RowImports are the imports used by the rows' fields
+func (f *File) RowImports() []*imports.Import {
 	set := imports.New()
-	// always used by table.gotext
-	set.AddStd("context", "fmt", "slices", "strings")
-	for _, column := range f.Table.Columns() {
-		if path := column.goType().importPath; path != "" {
-			set.AddStd(path)
+	for _, table := range f.Tables {
+		for _, column := range table.Columns() {
+			if path := column.goType().importPath; path != "" {
+				set.AddStd(path)
+			}
 		}
 	}
 	return set.List()
 }
 
-// TODO: scaffold models like postgresgo once the client is a package per table
-func (g *Generator) Scaffold(dir, clientDir, importPath string, catalog *pogo.Catalog) error {
-	return errors.New("sqlitego: models not implemented yet")
+// Imports from the standard library used by the table file, which also
+// imports the root package. Inputs of JSON columns take any value, and they
+// don't have filters.
+func (f *File) Imports() []*imports.Import {
+	set := imports.New()
+	set.AddStd("context")
+	for _, column := range f.Table.Columns() {
+		if path := column.goType().importPath; path != "" && !column.JSONInput() {
+			set.AddStd(path)
+		}
+	}
+	return set.List()
 }
