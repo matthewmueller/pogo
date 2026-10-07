@@ -1,0 +1,276 @@
+package golang_test
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/matryer/is"
+	"github.com/matthewmueller/diff"
+	"github.com/matthewmueller/pogo"
+	"github.com/matthewmueller/pogo/golang"
+	"github.com/matthewmueller/pogo/postgres"
+	"github.com/matthewmueller/pogo/types"
+)
+
+// modelImport is the import path of the client that the models embed
+const modelImport = "example.com/app/internal/model/internal/pogo"
+
+// table with integer columns
+func table(name string, columns ...string) *pogo.Table {
+	table := &pogo.Table{Name: name}
+	for _, column := range columns {
+		table.Columns = append(table.Columns, &pogo.Column{Name: column, Type: &types.Int32{}})
+	}
+	return table
+}
+
+// scaffold the models of the tables in dir like generate does, which then
+// generates the client in internal/pogo, whose packages the next scaffold
+// matches renamed tables by
+func scaffold(t testing.TB, dir string, tables ...*pogo.Table) {
+	t.Helper()
+	is := is.New(t)
+	generator := golang.New(slog.New(slog.DiscardHandler), postgres.Dialect)
+	catalog := &pogo.Catalog{Tables: tables}
+	clientDir := filepath.Join(dir, "internal", "pogo")
+	is.NoErr(generator.Scaffold(dir, clientDir, modelImport, catalog))
+	files, err := generator.Generate(modelImport, catalog)
+	is.NoErr(err)
+	is.NoErr(os.RemoveAll(clientDir))
+	for _, file := range files {
+		write(t, clientDir, file.Path, string(file.Data))
+	}
+}
+
+// write a file in dir
+func write(t testing.TB, dir, path, code string) {
+	t.Helper()
+	is := is.New(t)
+	is.NoErr(os.MkdirAll(filepath.Join(dir, filepath.Dir(path)), 0755))
+	is.NoErr(os.WriteFile(filepath.Join(dir, path), []byte(code), 0644))
+}
+
+// read a file in dir
+func read(t testing.TB, dir, path string) string {
+	t.Helper()
+	is := is.New(t)
+	data, err := os.ReadFile(filepath.Join(dir, path))
+	is.NoErr(err)
+	return string(data)
+}
+
+// exists is true if the path in dir exists
+func exists(t testing.TB, dir, path string) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(dir, path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	is.New(t).NoErr(err)
+	return true
+}
+
+// models embed their table's package, or the root package when the table's
+// package can't alias its row (e.g. Input is the input builder)
+func TestScaffold(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	log := new(bytes.Buffer)
+	catalog := &pogo.Catalog{Tables: []*pogo.Table{table("teams", "id"), table("inputs", "id"), table("models", "id")}}
+	is.NoErr(golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect).Scaffold(dir, filepath.Join(dir, "internal", "pogo"), modelImport, catalog))
+	diff.TestString(t, read(t, dir, "team/team.go"), `// Package team is the model of the `+"`teams`"+` table, which adds methods to its rows and queries.
+package team
+
+import "example.com/app/internal/model/internal/pogo/team"
+
+// New model of the `+"`teams`"+` table
+func New() *Model {
+	return &Model{}
+}
+
+// Team is a row in the `+"`teams`"+` table
+type Team struct {
+	team.Team
+}
+
+// Model of the `+"`teams`"+` table
+type Model struct {
+	team.Model[Team]
+}
+`)
+	diff.TestString(t, read(t, dir, "input/input.go"), `// Package input is the model of the `+"`inputs`"+` table, which adds methods to its rows and queries.
+package input
+
+import (
+	"example.com/app/internal/model/internal/pogo"
+	"example.com/app/internal/model/internal/pogo/input"
+)
+
+// New model of the `+"`inputs`"+` table
+func New() *Model {
+	return &Model{}
+}
+
+// Input is a row in the `+"`inputs`"+` table
+type Input struct {
+	pogo.Input
+}
+
+// Model of the `+"`inputs`"+` table
+type Model struct {
+	input.Model[Input]
+}
+`)
+	// a model can't declare Model twice
+	is.True(!exists(t, dir, "model"))
+	is.True(strings.Contains(log.String(), `msg="golang: skipping model whose names collide" table=models package=model`))
+}
+
+// tasks is the model of the tasks table, with handwritten methods
+const tasks = `// Package task is the model of the ` + "`tasks`" + ` table
+package task
+
+import "example.com/app/internal/model/internal/pogo/task"
+
+// Task is a row in the ` + "`tasks`" + ` table
+type Task struct {
+	task.Task
+}
+
+// URL of the task
+func (t *Task) URL() string {
+	return "/tasks/" + t.Slug
+}
+
+type Model struct {
+	task.Model[Task]
+}
+
+func (m *Model) Find(slug string) (*Task, error) {
+	return &Task{Task: task.Task{Slug: slug}}, nil
+}
+`
+
+// models are scaffolded once, and then they're yours
+func TestScaffoldOnce(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id"))
+	is.True(exists(t, dir, "task/task.go"))
+	write(t, dir, "task/task.go", tasks)
+	scaffold(t, dir, table("tasks", "id"))
+	is.Equal(read(t, dir, "task/task.go"), tasks)
+}
+
+// a connected model is renamed when its table is replaced by a new table with
+// most of its columns
+func TestScaffoldRename(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id", "slug", "lane_id", "done"))
+	write(t, dir, "task/task.go", tasks)
+	write(t, dir, "task/other.go", "package task\n\nimport \"example.com/app/other\"\n\nvar _ = other.Task\n")
+	// 4 of the 5 columns match
+	scaffold(t, dir, table("todos", "id", "slug", "lane_id", "done", "due"))
+	is.True(!exists(t, dir, "task"))
+	diff.TestString(t, read(t, dir, "todo/todo.go"), `// Package todo is the model of the `+"`todos`"+` table
+package todo
+
+import "example.com/app/internal/model/internal/pogo/todo"
+
+// Todo is a row in the `+"`todos`"+` table
+type Todo struct {
+	todo.Todo
+}
+
+// URL of the task
+func (t *Todo) URL() string {
+	return "/tasks/" + t.Slug
+}
+
+type Model struct {
+	todo.Model[Todo]
+}
+
+func (m *Model) Find(slug string) (*Todo, error) {
+	return &Todo{Todo: todo.Todo{Slug: slug}}, nil
+}
+`)
+	// selectors of other packages aren't the row
+	is.Equal(read(t, dir, "todo/other.go"), "package todo\n\nimport \"example.com/app/other\"\n\nvar _ = other.Task\n")
+}
+
+// tables with too few of the same columns are a drop and a create
+func TestScaffoldRenameDifferent(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id", "slug", "lane_id"))
+	write(t, dir, "task/task.go", tasks)
+	// 2 of the 4 columns match
+	scaffold(t, dir, table("todos", "id", "slug", "title", "body"))
+	is.Equal(read(t, dir, "task/task.go"), tasks)
+	is.True(exists(t, dir, "todo/todo.go"))
+}
+
+// a dropped table that matches more than one new table isn't renamed
+func TestScaffoldRenameAmbiguous(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id", "slug"))
+	write(t, dir, "task/task.go", tasks)
+	scaffold(t, dir, table("todos", "id", "slug"), table("chores", "id", "slug"))
+	is.Equal(read(t, dir, "task/task.go"), tasks)
+	is.True(exists(t, dir, "todo/todo.go"))
+	is.True(exists(t, dir, "chore/chore.go"))
+}
+
+// a rename doesn't replace a package that already exists
+func TestScaffoldRenameExists(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id", "slug"))
+	write(t, dir, "task/task.go", tasks)
+	write(t, dir, "todo/todo.go", "package todo\n")
+	scaffold(t, dir, table("todos", "id", "slug"))
+	is.Equal(read(t, dir, "todo/todo.go"), "package todo\n")
+	is.Equal(read(t, dir, "task/task.go"), tasks)
+}
+
+// models that embed more than their table's model are left alone
+func TestScaffoldUnconnected(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id", "slug"), table("lanes", "id"))
+	extra := "package task\n\nimport \"example.com/app/internal/model/internal/pogo/task\"\n\ntype Task struct {\n\ttask.Task\n}\n\ntype Model struct {\n\ttask.Model[Task]\n\tcache map[int]*Task\n}\n"
+	write(t, dir, "task/task.go", extra)
+	other := "package lane\n\nimport \"example.com/app/internal/model/internal/pogo/task\"\n\ntype Model struct {\n\ttask.Model[task.Task]\n}\n"
+	write(t, dir, "lane/lane.go", other)
+	// renamed
+	scaffold(t, dir, table("todos", "id", "slug"), table("lanes", "id"))
+	is.Equal(read(t, dir, "task/task.go"), extra)
+	// dropped
+	scaffold(t, dir, table("todos", "id", "slug"))
+	is.Equal(read(t, dir, "lane/lane.go"), other)
+}
+
+// connected models of dropped tables are deleted while they're the scaffold,
+// and kept once they have your code
+func TestScaffoldDelete(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id"), table("lanes", "id"), table("cards", "id"))
+	write(t, dir, "task/task.go", tasks)
+	write(t, dir, "card/card_test.go", "package card\n")
+	scaffold(t, dir, table("todos", "title"))
+	is.Equal(read(t, dir, "task/task.go"), tasks)
+	is.True(exists(t, dir, "card/card.go"))
+	is.True(!exists(t, dir, "lane"))
+	// the generated client in internal is never a model
+	is.True(exists(t, dir, "internal/pogo/todo/todo.go"))
+}

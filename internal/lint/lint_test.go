@@ -7,9 +7,10 @@ import (
 	"github.com/matryer/is"
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
+	"github.com/matthewmueller/pogo/golang"
 	"github.com/matthewmueller/pogo/internal/golden"
 	"github.com/matthewmueller/pogo/internal/lint"
-	"github.com/matthewmueller/pogo/postgresgo"
+	"github.com/matthewmueller/pogo/postgres"
 	"github.com/matthewmueller/pogo/types"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
@@ -49,7 +50,7 @@ func catalog() *pogo.Catalog {
 // testdata/pogo is generated, so the analyzer runs on the real shape
 func TestFixture(t *testing.T) {
 	is := is.New(t)
-	files, err := postgresgo.New(logs.Default()).Generate("example.com/app/pogo", catalog())
+	files, err := golang.New(logs.Default(), postgres.Dialect).Generate("example.com/app/pogo", catalog())
 	is.NoErr(err)
 	for _, file := range files {
 		is.NoErr(golden.Equal(string(file.Data), filepath.Join("testdata", "pogo", filepath.FromSlash(file.Path))))

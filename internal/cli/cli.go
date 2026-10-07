@@ -18,9 +18,9 @@ import (
 	"github.com/livebud/cli"
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
+	"github.com/matthewmueller/pogo/golang"
 	"github.com/matthewmueller/pogo/internal/lint"
 	"github.com/matthewmueller/pogo/postgres"
-	"github.com/matthewmueller/pogo/postgresgo"
 	"github.com/matthewmueller/pogo/sqlite"
 	"github.com/matthewmueller/pogo/sqlitego"
 	"github.com/xo/dburl"
@@ -203,7 +203,7 @@ func generator(log *slog.Logger, scheme, language string) (pogo.Generator, error
 	case "postgres":
 		switch language {
 		case "go":
-			return postgresgo.New(log), nil
+			return golang.New(log, postgres.Dialect), nil
 		default:
 			return nil, fmt.Errorf("unsupported language for %s: %s", scheme, language)
 		}
