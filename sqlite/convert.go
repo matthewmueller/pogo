@@ -5,15 +5,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/matthewmueller/pogo/registry"
+	"github.com/matthewmueller/pogo/internal/registry"
 	"github.com/matthewmueller/pogo/types"
 )
 
-// Convert a column's declared SQLite type into a schema type. Known type names
+// convert a column's declared SQLite type into a schema type. Known type names
 // map like their Postgres counterparts, other names follow SQLite's affinity
 // rules (https://sqlite.org/datatype3.html#determination_of_column_affinity)
 // and the rest are unresolved, so generators fall back to strings.
-func Convert(reg *registry.Registry, declared string) (types.Type, error) {
+func convert(reg *registry.Registry, declared string) (types.Type, error) {
 	name, params := extractParams(strings.ToLower(strings.Join(strings.Fields(declared), " ")))
 	switch name {
 	case "boolean", "bool":

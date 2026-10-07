@@ -16,7 +16,7 @@ import (
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/golang"
 	"github.com/matthewmueller/pogo/internal/golden"
-	"github.com/matthewmueller/pogo/registry"
+	"github.com/matthewmueller/pogo/internal/registry"
 	"github.com/matthewmueller/pogo/sqlite"
 	"github.com/matthewmueller/pogo/types"
 )

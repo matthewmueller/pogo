@@ -8,8 +8,8 @@ import (
 	"github.com/matthewmueller/pogo/types"
 )
 
-// Where is a method on the where builder that filters rows by a column
-type Where struct {
+// where is a method on the where builder that filters rows by a column
+type where struct {
 	Method      string // e.g. NameContains
 	Param       string // e.g. value string
 	Arg         string // e.g. value or append([]int{}, values...)
@@ -122,12 +122,12 @@ func concat(operators ...[]*operator) (all []*operator) {
 }
 
 // Wheres are the methods for filtering rows by the column
-func (c *Column) Wheres() []*Where {
+func (c *column) Wheres() []*where {
 	inputType, goType := c.InputType(), c.GoType()
 	name, backticked, pascal := c.SQLName(), c.Backticked(), c.Pascal()
-	var wheres []*Where
+	var wheres []*where
 	for _, op := range operators(c.target.dialect, resolve(c.column.Type)) {
-		where := &Where{
+		where := &where{
 			Method:      pascal + op.suffix,
 			Param:       "value " + inputType,
 			Arg:         c.Value("value"),
@@ -143,14 +143,14 @@ func (c *Column) Wheres() []*Where {
 	}
 	// nullable columns can also be compared with NULL
 	if c.column.Nullable && len(wheres) > 0 {
-		wheres = append(wheres, &Where{
+		wheres = append(wheres, &where{
 			Method:      "Nullable" + pascal,
 			Param:       "value *" + goType,
 			Arg:         c.Value("value"),
 			Format:      name + " = %s" + c.Cast(),
 			NullFormat:  name + " IS NULL",
 			Description: backticked + " equals value or is NULL if value is nil",
-		}, &Where{
+		}, &where{
 			Method:      "Nullable" + pascal + "Not",
 			Param:       "value *" + goType,
 			Arg:         c.Value("value"),

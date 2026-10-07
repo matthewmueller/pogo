@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/matthewmueller/pogo"
-	"github.com/matthewmueller/pogo/registry"
+	"github.com/matthewmueller/pogo/internal/registry"
 	"github.com/matthewmueller/pogo/types"
 )
 
@@ -770,7 +770,7 @@ func (c *Inspector) unmarshalParams(schema string, paramsJSON []byte) ([]*pogo.P
 		if err != nil {
 			return nil, fmt.Errorf("invalid type format: %w", err)
 		}
-		schemaType, err := Convert(c.reg, schema, rawType)
+		schemaType, err := convert(c.reg, schema, rawType)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert type for param %q: %w", raw.Name, err)
 		}
@@ -800,7 +800,7 @@ func (c *Inspector) unmarshalResults(schema string, resultsJSON []byte) ([]*pogo
 		if err != nil {
 			return nil, fmt.Errorf("invalid type format: %w", err)
 		}
-		schemaType, err := Convert(c.reg, schema, rawType)
+		schemaType, err := convert(c.reg, schema, rawType)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert type for result %q: %w", raw.Name, err)
 		}
@@ -971,10 +971,10 @@ func (c *Inspector) inspectDomains(ctx context.Context, log *slog.Logger) (domai
 // includes their modifiers (e.g. character varying(255)).
 func (c *Inspector) convert(formatted, typeSchema, typeName string, isArray bool) (types.Type, error) {
 	if typeSchema == "pg_catalog" {
-		return Convert(c.reg, typeSchema, formatted)
+		return convert(c.reg, typeSchema, formatted)
 	}
 	if isArray {
 		typeName += "[]"
 	}
-	return Convert(c.reg, typeSchema, typeName)
+	return convert(c.reg, typeSchema, typeName)
 }

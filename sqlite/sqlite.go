@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"log/slog"
 
-	"github.com/matthewmueller/pogo/registry"
+	"github.com/matthewmueller/pogo/internal/registry"
 
 	// sqlite driver
 	_ "modernc.org/sqlite"

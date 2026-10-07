@@ -5,7 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/matthewmueller/pogo/registry"
+	"github.com/matthewmueller/pogo/internal/registry"
 )
 
 func Dial(ctx context.Context, log *slog.Logger, dsn string) (*Inspector, error) {

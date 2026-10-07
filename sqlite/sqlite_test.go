@@ -12,7 +12,6 @@ import (
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/internal/golden"
-	"github.com/matthewmueller/pogo/registry"
 	"github.com/matthewmueller/pogo/sqlite"
 	"github.com/matthewmueller/pogo/types"
 )
@@ -146,13 +145,19 @@ func TestInspectGeneratedColumns(t *testing.T) {
 	is.Equal(documents.Columns[2].Generated, byte('s'))
 }
 
-// convert the declared type with a new registry
+// convert the declared type by inspecting a table with a column of the type
 func convert(t testing.TB, declared string) types.Type {
 	t.Helper()
 	is := is.New(t)
-	typ, err := sqlite.Convert(registry.New(), declared)
+	path := filepath.Join(t.TempDir(), "convert.db")
+	db, err := sql.Open("sqlite", path)
 	is.NoErr(err)
-	return typ
+	defer db.Close()
+	_, err = db.ExecContext(t.Context(), "create table t (c "+declared+")")
+	is.NoErr(err)
+	catalog, err := sqlite.Inspect(t.Context(), logs.Default(), path)
+	is.NoErr(err)
+	return catalog.Tables[0].Columns[0].Type
 }
 
 func TestConvert(t *testing.T) {

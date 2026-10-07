@@ -56,8 +56,8 @@ func (g *Generator) scaffolds(importPath string, catalog *pogo.Catalog) ([]*scaf
 		return nil, err
 	}
 	var models []*scaffold
-	for _, table := range catalog.Tables {
-		table := &Table{table: table, target: target}
+	for _, t := range catalog.Tables {
+		table := &table{table: t, target: target}
 		if pascal := table.Pascal(); pascal == "Model" || pascal == "New" || table.Package() == "internal" {
 			g.log.Warn("golang: skipping model whose names collide", "table", table.table.Name, "package", table.Package())
 			continue
@@ -65,7 +65,7 @@ func (g *Generator) scaffolds(importPath string, catalog *pogo.Catalog) ([]*scaf
 		templates.Add(&gotext.File{
 			Path:     table.Path(),
 			Template: "model.gotext",
-			Data:     &File{Package: table.Package(), Import: importPath, Table: table},
+			Data:     &file{Package: table.Package(), Import: importPath, Table: table},
 		})
 		columns := make([]string, len(table.table.Columns))
 		for i, column := range table.table.Columns {

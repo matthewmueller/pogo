@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/matthewmueller/pogo"
-	"github.com/matthewmueller/pogo/registry"
+	"github.com/matthewmueller/pogo/internal/registry"
 )
 
 func Inspect(ctx context.Context, log *slog.Logger, dsn string) (*pogo.Catalog, error) {
@@ -126,7 +126,7 @@ func (c *Inspector) inspectColumns(ctx context.Context, table *pogo.Table) error
 		case 3:
 			column.Generated = 's'
 		}
-		column.Type, err = Convert(c.reg, declared)
+		column.Type, err = convert(c.reg, declared)
 		if err != nil {
 			return fmt.Errorf("sqlite: unable to convert the type of %q.%q: %w", table.Name, column.Name, err)
 		}

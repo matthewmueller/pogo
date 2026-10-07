@@ -40,14 +40,14 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 	if err != nil {
 		return nil, err
 	}
-	enums := make([]*Enum, len(catalog.Enums))
-	for i, enum := range catalog.Enums {
-		enums[i] = &Enum{enum}
+	enums := make([]*enum, len(catalog.Enums))
+	for i, e := range catalog.Enums {
+		enums[i] = &enum{e}
 	}
-	tables := make([]*Table, len(catalog.Tables))
-	packages := map[string]*Table{}
-	for i, table := range catalog.Tables {
-		tables[i] = &Table{table: table, target: target}
+	tables := make([]*table, len(catalog.Tables))
+	packages := map[string]*table{}
+	for i, t := range catalog.Tables {
+		tables[i] = &table{table: t, target: target}
 		if other, ok := packages[tables[i].Package()]; ok {
 			return nil, fmt.Errorf("golang: tables %s and %s are both package %s", other.Backticked(), tables[i].Backticked(), tables[i].Package())
 		}
@@ -56,18 +56,18 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 	for _, table := range tables {
 		table.Includes = includes(g.log, table, tables)
 	}
-	file := &File{
+	data := &file{
 		Package: root,
 		Import:  importPath,
 		Enums:   enums,
 		Tables:  tables,
 	}
-	templates.Add(&gotext.File{Path: "pogo.go", Template: "pogo.gotext", Data: file})
-	templates.Add(&gotext.File{Path: strings.TrimSuffix(target.driver.runtime, "text"), Template: target.driver.runtime, Data: file})
+	templates.Add(&gotext.File{Path: "pogo.go", Template: "pogo.gotext", Data: data})
+	templates.Add(&gotext.File{Path: strings.TrimSuffix(target.driver.runtime, "text"), Template: target.driver.runtime, Data: data})
 	if len(enums) > 0 {
-		templates.Add(&gotext.File{Path: "enum.go", Template: "enum.gotext", Data: file})
+		templates.Add(&gotext.File{Path: "enum.go", Template: "enum.gotext", Data: data})
 	}
-	templates.Add(&gotext.File{Path: "row.go", Template: "row.gotext", Data: file})
+	templates.Add(&gotext.File{Path: "row.go", Template: "row.gotext", Data: data})
 	for _, table := range tables {
 		for _, column := range table.Columns() {
 			if column.Fallback() {
@@ -77,7 +77,7 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 		templates.Add(&gotext.File{
 			Path:     table.Path(),
 			Template: "table.gotext",
-			Data: &File{
+			Data: &file{
 				Package: table.Package(),
 				Import:  importPath,
 				Table:   table,
@@ -87,24 +87,24 @@ func (g *Generator) Generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 	return templates.Generate()
 }
 
-// File is the template data for a generated Go file
-type File struct {
+// file is the template data for a generated Go file
+type file struct {
 	Package string
 	Import  string   // import path of the root package
-	Enums   []*Enum  // set for the root package
-	Tables  []*Table // set for the root package
-	Table   *Table   // set for table files
+	Enums   []*enum  // set for the root package
+	Tables  []*table // set for the root package
+	Table   *table   // set for table files
 }
 
 // Root is the name of the root package
-func (f *File) Root() string {
+func (f *file) Root() string {
 	return path.Base(f.Import)
 }
 
 // Example is the table that the package docs use as an example, which is the
 // first one with includes, or else the first one. It's nil without tables.
-func (f *File) Example() *Table {
-	if i := slices.IndexFunc(f.Tables, func(table *Table) bool { return len(table.Includes) > 0 }); i >= 0 {
+func (f *file) Example() *table {
+	if i := slices.IndexFunc(f.Tables, func(table *table) bool { return len(table.Includes) > 0 }); i >= 0 {
 		return f.Tables[i]
 	}
 	if len(f.Tables) > 0 {
@@ -114,7 +114,7 @@ func (f *File) Example() *Table {
 }
 
 // RowImports are the imports used by the rows' fields
-func (f *File) RowImports() []*imports.Import {
+func (f *file) RowImports() []*imports.Import {
 	set := imports.New()
 	for _, table := range f.Tables {
 		for _, column := range table.Columns() {
@@ -129,7 +129,7 @@ func (f *File) RowImports() []*imports.Import {
 // Imports from the standard library used by the table file, which also
 // imports the root package. Inputs of JSON columns take any value, so they
 // only use their type to compare nullable ones with NULL.
-func (f *File) Imports() []*imports.Import {
+func (f *file) Imports() []*imports.Import {
 	set := imports.New()
 	set.AddStd("context")
 	for _, column := range f.Table.Columns() {

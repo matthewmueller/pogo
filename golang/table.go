@@ -14,17 +14,17 @@ import (
 	"github.com/matthewmueller/text"
 )
 
-// Table is a database table
-type Table struct {
+// table is a database table
+type table struct {
 	table    *pogo.Table
 	target   *target    // what the table is generated for
-	Includes []*Include // what rows can include
+	Includes []*include // what rows can include
 }
 
 // Package is the name of the table's package, which is the singular lowercase
 // name (e.g. standups_teammates => standupteammate), or the plural one if
 // that's reserved (e.g. types)
-func (t *Table) Package() string {
+func (t *table) Package() string {
 	if name := strings.ToLower(t.Pascal()); !reserved(name, t.target.root) {
 		return name
 	}
@@ -32,7 +32,7 @@ func (t *Table) Package() string {
 }
 
 // Path of the table's file (e.g. task/task.go)
-func (t *Table) Path() string {
+func (t *table) Path() string {
 	return path.Join(t.Package(), t.Package()+".go")
 }
 
@@ -41,12 +41,12 @@ var declared = []string{"Condition", "Input", "Filter", "Sort", "Includes", "Mod
 
 // Aliased is true if the table's package aliases its row type, which it
 // doesn't when the name is already declared (e.g. inputs => Input)
-func (t *Table) Aliased() bool {
+func (t *table) Aliased() bool {
 	return !slices.Contains(declared, t.Pascal())
 }
 
 // Row is the row type in the table's package (e.g. Task or pogo.Input)
-func (t *Table) Row() string {
+func (t *table) Row() string {
 	if t.Aliased() {
 		return t.Pascal()
 	}
@@ -54,12 +54,12 @@ func (t *Table) Row() string {
 }
 
 // Qualified is the row type in the root package (e.g. pogo.Task)
-func (t *Table) Qualified() string {
+func (t *table) Qualified() string {
 	return t.target.root + "." + t.Pascal()
 }
 
 // Targets are the other tables whose rows the table's rows can include
-func (t *Table) Targets() (targets []*Table) {
+func (t *table) Targets() (targets []*table) {
 	for _, include := range t.Includes {
 		if include.Target != t && !slices.Contains(targets, include.Target) {
 			targets = append(targets, include.Target)
@@ -70,53 +70,53 @@ func (t *Table) Targets() (targets []*Table) {
 
 // Var is the variable that describes the table in the package of a table
 // that includes its rows (e.g. projectsTable)
-func (t *Table) Var() string {
+func (t *table) Var() string {
 	return t.CamelPlural() + "Table"
 }
 
 // Pascal is the singular pascal case name used for the row type
 // (e.g. standups_teammates => StandupTeammate)
-func (t *Table) Pascal() string {
+func (t *table) Pascal() string {
 	return eachSegment(t.table.Name, gotext.Singular)
 }
 
 // Plural is the plural pascal case name used for the table value
 // (e.g. standups_teammates => StandupTeammates)
-func (t *Table) Plural() string {
+func (t *table) Plural() string {
 	return gotext.Plural(t.Pascal())
 }
 
 // Camel is the singular camel case name used for row variables
 // (e.g. standups_teammates => standupTeammate)
-func (t *Table) Camel() string {
+func (t *table) Camel() string {
 	return gotext.Camel(t.Pascal())
 }
 
 // Backticked is the name of the table in backticks for docs (e.g. `blogs`)
-func (t *Table) Backticked() string {
+func (t *table) Backticked() string {
 	return backtick(t.table.Name)
 }
 
 // CamelPlural is the plural camel case name used for row slices
 // (e.g. standups_teammates => standupTeammates)
-func (t *Table) CamelPlural() string {
+func (t *table) CamelPlural() string {
 	return gotext.Camel(t.Plural())
 }
 
 // SQLName is the quoted name of the table. It's not schema-qualified so the
 // search_path decides the schema at runtime (e.g. "blogs")
-func (t *Table) SQLName() string {
+func (t *table) SQLName() string {
 	return strconv.Quote(t.table.Name)
 }
 
 // Comment on the table in the database, split into lines
-func (t *Table) Comment() []string {
+func (t *table) Comment() []string {
 	return lines(t.table.Comment)
 }
 
 // Columns of the table in ordinal order
-func (t *Table) Columns() []*Column {
-	columns := make([]*Column, len(t.table.Columns))
+func (t *table) Columns() []*column {
+	columns := make([]*column, len(t.table.Columns))
 	for i, column := range t.table.Columns {
 		columns[i] = t.column(column)
 	}
@@ -127,7 +127,7 @@ func (t *Table) Columns() []*Column {
 // pgx reads columns without a Go type as text. database/sql reads JSON, which
 // SQLite stores as text, as a blob, since it only scans into json.RawMessage
 // as one.
-func (t *Table) Select() string {
+func (t *table) Select() string {
 	columns := t.Columns()
 	selects := make([]string, len(columns))
 	for i, column := range columns {
@@ -148,13 +148,13 @@ func (t *Table) Select() string {
 }
 
 // column of the table
-func (t *Table) column(column *pogo.Column) *Column {
-	return &Column{t.table, column, t.target}
+func (t *table) column(c *pogo.Column) *column {
+	return &column{t.table, c, t.target}
 }
 
 // Casts of the columns' params by their position, as a Go map, or "" when no
 // column needs one (e.g. map[int]string{2: `::text[]::"status"[]`})
-func (t *Table) Casts() string {
+func (t *table) Casts() string {
 	var casts []string
 	for i, column := range t.Columns() {
 		if cast := column.Cast(); cast != "" {
@@ -170,7 +170,7 @@ func (t *Table) Casts() string {
 // Defaults of the columns in order, as a Go slice of the SQL that a row uses
 // for a column it doesn't set (e.g. []string{`NULL`, `(0)`}), or "" when the
 // dialect has DEFAULT in VALUES
-func (t *Table) Defaults() string {
+func (t *table) Defaults() string {
 	if t.target.dialect.Defaults {
 		return ""
 	}
@@ -183,35 +183,35 @@ func (t *Table) Defaults() string {
 }
 
 // Batched is true if the driver sends many statements in one round trip
-func (t *Table) Batched() bool {
+func (t *table) Batched() bool {
 	return !t.target.driver.databaseSQL
 }
 
 // ScanFields is true if rows are scanned through their fields() method, which
 // database/sql needs
-func (t *Table) ScanFields() bool {
+func (t *table) ScanFields() bool {
 	return t.target.driver.databaseSQL
 }
 
 // PrimaryKey of the table or nil if there isn't one
-func (t *Table) PrimaryKey() *Key {
+func (t *table) PrimaryKey() *key {
 	if t.table.PrimaryKey == nil {
 		return nil
 	}
-	return &Key{t, t.table.PrimaryKey.Columns}
+	return &key{t, t.table.PrimaryKey.Columns}
 }
 
 // Keys are the primary key and unique constraints of the table. Constraints
 // on the same columns are only included once.
-func (t *Table) Keys() (keys []*Key) {
+func (t *table) Keys() (keys []*key) {
 	if pk := t.PrimaryKey(); pk != nil {
 		keys = append(keys, pk)
 	}
 	for _, unique := range t.table.UniqueConstraints {
-		keys = append(keys, &Key{t, unique.Columns})
+		keys = append(keys, &key{t, unique.Columns})
 	}
 	seen := map[string]bool{}
-	return slices.DeleteFunc(keys, func(key *Key) bool {
+	return slices.DeleteFunc(keys, func(key *key) bool {
 		method := key.Method()
 		if seen[method] {
 			return true
@@ -224,11 +224,11 @@ func (t *Table) Keys() (keys []*Key) {
 // UpsertKeys are the keys that rows can be upserted by. Unless the dialect
 // can, database-generated keys (e.g. serial ids) are left out, because
 // upserting by a made up id doesn't advance the sequence.
-func (t *Table) UpsertKeys() []*Key {
+func (t *table) UpsertKeys() []*key {
 	if t.target.dialect.UpsertGenerated {
 		return t.Keys()
 	}
-	return slices.DeleteFunc(t.Keys(), (*Key).Generated)
+	return slices.DeleteFunc(t.Keys(), (*key).Generated)
 }
 
 // lines of a comment, without blank lines around it
@@ -249,59 +249,59 @@ func eachSegment(name string, fn func(...string) string) string {
 	return strings.Join(segments, "")
 }
 
-// Column is a table column
-type Column struct {
+// column is a table column
+type column struct {
 	table  *pogo.Table
 	column *pogo.Column
 	target *target // what the column is generated for
 }
 
 // Name of the column in the database
-func (c *Column) Name() string {
+func (c *column) Name() string {
 	return c.column.Name
 }
 
 // Comment on the column in the database, split into lines
-func (c *Column) Comment() []string {
+func (c *column) Comment() []string {
 	return lines(c.column.Comment)
 }
 
 // Pascal case name of the column
-func (c *Column) Pascal() string {
+func (c *column) Pascal() string {
 	return gotext.Pascal(c.column.Name)
 }
 
 // Qualified is the column's name with its table's (e.g. teammates.team_id)
-func (c *Column) Qualified() string {
+func (c *column) Qualified() string {
 	return c.table.Name + "." + c.column.Name
 }
 
 // Backticked is the name of the column in backticks for docs (e.g. `team_id`)
-func (c *Column) Backticked() string {
+func (c *column) Backticked() string {
 	return backtick(c.column.Name)
 }
 
 // SQLName is the quoted name of the column (e.g. "team_id")
-func (c *Column) SQLName() string {
+func (c *column) SQLName() string {
 	return strconv.Quote(c.column.Name)
 }
 
 // Nullable is true if the column can be NULL
-func (c *Column) Nullable() bool {
+func (c *column) Nullable() bool {
 	return c.column.Nullable
 }
 
 // Ref is a pointer to the column's value in the row variable, which is nil
 // when the value is NULL (e.g. &team.ID or team.Email)
-func (c *Column) Ref(row string) string {
+func (c *column) Ref(row string) string {
 	if c.column.Nullable {
 		return row + "." + c.Pascal()
 	}
 	return "&" + row + "." + c.Pascal()
 }
 
-// Sort is an ORDER BY direction for a column
-type Sort struct {
+// sort is an ORDER BY direction for a column
+type sort struct {
 	Method      string // e.g. DescNullsLast
 	SQL         string // e.g. DESC NULLS LAST
 	Description string // e.g. DESC with NULLs last
@@ -310,23 +310,23 @@ type Sort struct {
 // Sorts are the ways to order rows by the column. NULLs sort last with ASC and
 // first with DESC, unless the dialect sorts them first, so nullable columns
 // can also flip that.
-func (c *Column) Sorts() []*Sort {
+func (c *column) Sorts() []*sort {
 	// the database may not be able to order types without a Go type
 	if c.Fallback() {
 		return nil
 	}
 	if !c.column.Nullable {
-		return []*Sort{{"Asc", "ASC", "ASC"}, {"Desc", "DESC", "DESC"}}
+		return []*sort{{"Asc", "ASC", "ASC"}, {"Desc", "DESC", "DESC"}}
 	}
 	if c.target.dialect.NullsFirst {
-		return []*Sort{
+		return []*sort{
 			{"Asc", "ASC", "ASC with NULLs first"},
 			{"Desc", "DESC", "DESC with NULLs last"},
 			{"AscNullsLast", "ASC NULLS LAST", "ASC with NULLs last"},
 			{"DescNullsFirst", "DESC NULLS FIRST", "DESC with NULLs first"},
 		}
 	}
-	return []*Sort{
+	return []*sort{
 		{"Asc", "ASC", "ASC with NULLs last"},
 		{"Desc", "DESC", "DESC with NULLs first"},
 		{"AscNullsFirst", "ASC NULLS FIRST", "ASC with NULLs first"},
@@ -336,13 +336,13 @@ func (c *Column) Sorts() []*Sort {
 
 // JSON key of the column. It's not a Go identifier, so it uses text instead
 // of gotext, which renames keywords (e.g. type => _type).
-func (c *Column) JSON() string {
+func (c *column) JSON() string {
 	return strings.ToLower(text.Snake(c.column.Name))
 }
 
 // Cast is what the column's params need to be cast to, because pgx can't
 // encode them as is. Enum arrays are sent as text[] and cast to the enum array.
-func (c *Column) Cast() string {
+func (c *column) Cast() string {
 	if array, ok := resolve(c.column.Type).(*types.Array); ok {
 		if enum, ok := resolve(array.Inner).(*types.Enum); ok {
 			return enumArrayCast(enum)
@@ -355,7 +355,7 @@ func (c *Column) Cast() string {
 // the column uses when other rows in the same INSERT do, in dialects without
 // DEFAULT in VALUES. Without a default it's NULL, which also gives an INTEGER
 // PRIMARY KEY a new rowid in SQLite.
-func (c *Column) Default() string {
+func (c *column) Default() string {
 	if c.column.Default == nil {
 		return "NULL"
 	}
@@ -363,14 +363,14 @@ func (c *Column) Default() string {
 }
 
 // JSONInput is true for JSON columns, whose inputs are marshaled to JSON
-func (c *Column) JSONInput() bool {
+func (c *column) JSONInput() bool {
 	_, ok := resolve(c.column.Type).(*types.JSON)
 	return ok
 }
 
 // Value wraps the param expression, so database/sql writes it in the
 // database's format (e.g. table.Time(value, true) for a date)
-func (c *Column) Value(expr string) string {
+func (c *column) Value(expr string) string {
 	if !c.target.driver.databaseSQL {
 		return expr
 	}
@@ -388,7 +388,7 @@ func (c *Column) Value(expr string) string {
 // List copies the values of the param expression, so they can't change after
 // (e.g. append([]int{}, values...)). Without arrays in the dialect, they're a
 // list param written in the database's format (e.g. table.List(values)).
-func (c *Column) List(expr string) string {
+func (c *column) List(expr string) string {
 	if c.target.dialect.Arrays {
 		return "append([]" + c.InputType() + "{}, " + expr + "...)"
 	}
@@ -411,7 +411,7 @@ func enumArrayCast(enum *types.Enum) string {
 
 // Type is the Go type of the row's field in the root package, which is a
 // pointer if nullable
-func (c *Column) Type() string {
+func (c *column) Type() string {
 	goType, _ := toGoType(c.column.Type, "")
 	if c.column.Nullable {
 		return "*" + goType.name
@@ -421,13 +421,13 @@ func (c *Column) Type() string {
 
 // GoType is the Go type of the column's values in the table packages,
 // ignoring nullability
-func (c *Column) GoType() string {
+func (c *column) GoType() string {
 	return c.goType().name
 }
 
 // In is the format of the column's In filter, which includes find related
 // rows with (e.g. "id" = ANY(%s))
-func (c *Column) In() string {
+func (c *column) In() string {
 	in := c.Pascal() + "In"
 	for _, where := range c.Wheres() {
 		if where.Method == in {
@@ -439,7 +439,7 @@ func (c *Column) In() string {
 
 // InputType is the type that inputs and filters take for the column. JSON
 // columns take any value, which is marshaled to JSON.
-func (c *Column) InputType() string {
+func (c *column) InputType() string {
 	if c.JSONInput() {
 		return "any"
 	}
@@ -447,7 +447,7 @@ func (c *Column) InputType() string {
 }
 
 // TypeName is the name of the column's database type (e.g. public.point)
-func (c *Column) TypeName() string {
+func (c *column) TypeName() string {
 	// composite types print as their definition
 	if t, ok := resolve(c.column.Type).(*types.Struct); ok {
 		return t.Identifier()
@@ -457,7 +457,7 @@ func (c *Column) TypeName() string {
 
 // Fallback is true if the column's type doesn't map to a Go type, so it's read
 // and written as text
-func (c *Column) Fallback() bool {
+func (c *column) Fallback() bool {
 	_, ok := toGoType(c.column.Type, "")
 	return !ok
 }
@@ -468,7 +468,7 @@ type goType struct {
 	importPath string
 }
 
-func (c *Column) goType() *goType {
+func (c *column) goType() *goType {
 	goType, _ := toGoType(c.column.Type, c.target.root+".")
 	return goType
 }
@@ -518,14 +518,14 @@ func toGoType(t types.Type, qualifier string) (*goType, bool) {
 	}
 }
 
-// Key is a set of columns that uniquely identify a row
-type Key struct {
-	table   *Table
+// key is a set of columns that uniquely identify a row
+type key struct {
+	table   *table
 	columns []*pogo.Column
 }
 
 // Method is the suffix of the key's methods (e.g. FindByTeamIDAndName)
-func (k *Key) Method() string {
+func (k *key) Method() string {
 	names := make([]string, len(k.columns))
 	for i, column := range k.columns {
 		names[i] = gotext.Pascal(column.Name)
@@ -534,7 +534,7 @@ func (k *Key) Method() string {
 }
 
 // Params of the key's methods (e.g. teamID int, name string)
-func (k *Key) Params() string {
+func (k *key) Params() string {
 	params := make([]string, len(k.columns))
 	for i, column := range k.columns {
 		params[i] = param(column) + " " + k.table.column(column).InputType()
@@ -543,7 +543,7 @@ func (k *Key) Params() string {
 }
 
 // Args are the names of the key's params (e.g. teamID, name)
-func (k *Key) Args() string {
+func (k *key) Args() string {
 	args := make([]string, len(k.columns))
 	for i, column := range k.columns {
 		args[i] = param(column)
@@ -552,7 +552,7 @@ func (k *Key) Args() string {
 }
 
 // Where filters by the key's params (e.g. .TeamID(teamID).Name(name))
-func (k *Key) Where() string {
+func (k *key) Where() string {
 	var where strings.Builder
 	for _, column := range k.columns {
 		where.WriteString(".")
@@ -565,7 +565,7 @@ func (k *Key) Where() string {
 }
 
 // Backticked are the names of the key's columns in backticks for docs (e.g. `team_id` and `name`)
-func (k *Key) Backticked() string {
+func (k *key) Backticked() string {
 	names := make([]string, len(k.columns))
 	for i, column := range k.columns {
 		names[i] = backtick(column.Name)
@@ -577,7 +577,7 @@ func (k *Key) Backticked() string {
 }
 
 // Positions of the key's columns in the table as a Go slice (e.g. []int{1, 2})
-func (k *Key) Positions() string {
+func (k *key) Positions() string {
 	positions := make([]string, len(k.columns))
 	for i, column := range k.columns {
 		positions[i] = strconv.Itoa(slices.Index(k.table.table.Columns, column))
@@ -587,7 +587,7 @@ func (k *Key) Positions() string {
 
 // Generated is true if the database generates every column in the key, like
 // serial and identity columns
-func (k *Key) Generated() bool {
+func (k *key) Generated() bool {
 	for _, column := range k.columns {
 		serial := column.Default != nil && strings.HasPrefix(*column.Default, "nextval(")
 		if !serial && column.Identity == 0 && column.Generated == 0 {
@@ -614,36 +614,36 @@ func reserved(name, root string) bool {
 	return token.IsKeyword(name) || gotypes.Universe.Lookup(name) != nil || name == root
 }
 
-// Enum is a database enum type
-type Enum struct {
+// enum is a database enum type
+type enum struct {
 	enum *types.Enum
 }
 
 // Name of the enum in the database
-func (e *Enum) Name() string {
+func (e *enum) Name() string {
 	return e.enum.Name
 }
 
 // Pascal case name of the enum
-func (e *Enum) Pascal() string {
+func (e *enum) Pascal() string {
 	return gotext.Pascal(e.enum.Name)
 }
 
 // Values of the enum
-func (e *Enum) Values() []*EnumValue {
-	values := make([]*EnumValue, len(e.enum.Values))
+func (e *enum) Values() []*enumValue {
+	values := make([]*enumValue, len(e.enum.Values))
 	for i, value := range e.enum.Values {
-		values[i] = &EnumValue{value}
+		values[i] = &enumValue{value}
 	}
 	return values
 }
 
-// EnumValue is a value of an enum
-type EnumValue struct {
+// enumValue is a value of an enum
+type enumValue struct {
 	Label string
 }
 
 // Pascal case name of the value
-func (v *EnumValue) Pascal() string {
+func (v *enumValue) Pascal() string {
 	return gotext.Pascal(v.Label)
 }
