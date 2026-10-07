@@ -1,6 +1,6 @@
 # Pogo
 
-Pogo generates a typed Go client from your Postgres schema. Rows are plain structs, queries are typed per table, and related rows load with one query per association instead of one per row.
+Pogo generates a typed Go client from your Postgres or SQLite schema. Rows are plain structs, queries are typed per table, and related rows load with one query per association instead of one per row.
 
 ## Features
 
@@ -145,6 +145,31 @@ Models that embed anything else are never touched again.
 pogo2 lint ./...
 ```
 
+### SQLite
+
+Generate from a SQLite database file the same way:
+
+```sh
+pogo2 generate sqlite:app.db -o internal/pogo
+```
+
+The client has the same API on top of `database/sql`, so query it with any `*sql.DB`, `*sql.Conn` or `*sql.Tx` opened with a SQLite driver like `modernc.org/sqlite`, which pogo uses itself. Where SQLite differs from Postgres:
+
+- Unique indexes are keys too, unless they're partial or on an expression, so they get `FindBy`, `UpdateBy`, `DeleteBy` and `UpsertBy` methods.
+- `INTEGER PRIMARY KEY` columns can be upserted by, since new rowids always come after the largest one.
+- `Contains` and the other text filters use `LIKE`, which ignores the case of ASCII letters.
+- NULLs sort first with `Asc`, so nullable columns have `AscNullsLast` and `DescNullsFirst` instead.
+- JSON columns take any value, which is marshaled to text, and don't have filters.
+- Tables without a primary key don't get a `rowid` field or keyed methods.
+- Includes read in a transaction, so use WAL mode to keep them from blocking writes on other connections.
+- Times are written in SQLite's format, whatever the driver's own format is, so they compare with `CURRENT_TIMESTAMP` and work with SQLite's date functions. Timestamps are written in UTC, and dates in their own time zone.
+
+For example, with `modernc.org/sqlite` in WAL mode:
+
+```go
+db, err := sql.Open("sqlite", "app.db?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
+```
+
 ## TODO
 
 ### PostgreSQL
@@ -152,5 +177,3 @@ pogo2 lint ./...
 - [ ] Introspection
 - [ ] Implement Create
 - [ ] Add Range type
-
-### SQLite
