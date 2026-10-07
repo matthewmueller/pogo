@@ -149,6 +149,11 @@ func (c *checker) trace(v ssa.Value) *includes {
 		return c.includes(v.X)
 	case *ssa.Index:
 		return c.includes(v.X)
+	case *ssa.FieldAddr:
+		// the row that a model's row embeds includes what the model's row did
+		if embeds(v) {
+			return c.includes(v.X)
+		}
 	case *ssa.UnOp:
 		if v.Op != token.MUL {
 			return nil
@@ -216,7 +221,7 @@ func (c *checker) returned(fn *ssa.Function) *returns {
 	results := fn.Signature.Results()
 	for i := range results.Len() {
 		row := rowOf(results.At(i).Type())
-		if row == nil || !isRoot(row.Obj().Pkg()) {
+		if row == nil || !isRow(row) {
 			continue
 		}
 		var set *includes
@@ -362,6 +367,13 @@ func mask(v ssa.Value, set *includes, seen map[masking]bool) bool {
 				return true
 			}
 		case *ssa.FieldAddr:
+			// the row that a model's row embeds is the same rows
+			if embeds(ref) {
+				if mask(ref, set, seen) {
+					return true
+				}
+				continue
+			}
 			_, field := association(ref)
 			if field == nil {
 				continue

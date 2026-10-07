@@ -160,10 +160,14 @@ func (c *checker) table(row *types.Named) string {
 }
 
 // tableFunc returns the function of a table's package that's called and the
-// table's row type, or nil if the call isn't to one
+// table's row type, or nil if the call isn't to one. The methods of its Model
+// are its functions too, like when a model embeds it (e.g. m.FindMany).
 func tableFunc(call *ssa.Call) (*types.Func, *types.Named) {
 	fn := funcOf(call)
-	if fn == nil || fn.Signature().Recv() != nil {
+	if fn == nil {
+		return nil, nil
+	}
+	if recv := fn.Signature().Recv(); recv != nil && !isModel(recv.Type()) {
 		return nil, nil
 	}
 	row := tableOf(fn.Pkg())
@@ -171,6 +175,25 @@ func tableFunc(call *ssa.Call) (*types.Func, *types.Named) {
 		return nil, nil
 	}
 	return fn, row
+}
+
+// isModel is true if the type is named Model, which in a table's package has
+// the package's functions as methods
+func isModel(t types.Type) bool {
+	if pointer, ok := t.(*types.Pointer); ok {
+		t = pointer.Elem()
+	}
+	named, ok := types.Unalias(t).(*types.Named)
+	return ok && named.Origin().Obj().Name() == "Model"
+}
+
+// argsOf a call to a table's function, without the receiver of a Model's
+// method, so they line up with the function's (e.g. ctx, db, input)
+func argsOf(call *ssa.Call) []ssa.Value {
+	if methodOf(call) != nil {
+		return call.Call.Args[1:]
+	}
+	return call.Call.Args
 }
 
 // funcOf returns the function or method that's called, or nil if it isn't
@@ -246,10 +269,59 @@ func elements(v ssa.Value) ([]ssa.Value, bool) {
 	return values, true
 }
 
-// returnsRows is true if the method's first result is the row or rows
+// returnsRows is true if the function's first result is the row or rows, or
+// a model's rows that embed them
 func returnsRows(fn *types.Func, row *types.Named) bool {
 	results := fn.Signature().Results()
-	return results.Len() > 0 && rowOf(results.At(0).Type()) == row
+	if results.Len() == 0 {
+		return false
+	}
+	result := rowOf(results.At(0).Type())
+	return result != nil && (result == row || embedded(result) == row)
+}
+
+// isRow is true if the type is a row of a pogo client, or a model's row that
+// embeds one
+func isRow(t *types.Named) bool {
+	return isRoot(t.Obj().Pkg()) || embedded(t) != nil
+}
+
+// embedded returns the row of a pogo client that the struct embeds, like a
+// model's row does (e.g. struct{ org.Org }), or nil if it doesn't
+func embedded(t *types.Named) *types.Named {
+	fields, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return nil
+	}
+	for field := range fields.Fields() {
+		named, ok := types.Unalias(field.Type()).(*types.Named)
+		if !field.Anonymous() || !ok {
+			continue
+		}
+		if isRoot(named.Obj().Pkg()) {
+			return named
+		}
+		if row := embedded(named); row != nil {
+			return row
+		}
+	}
+	return nil
+}
+
+// embeds is true if the field is the row that a model's row embeds, so the
+// field's rows are the model's rows
+func embeds(addr *ssa.FieldAddr) bool {
+	pointer, ok := addr.X.Type().Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	fields, ok := pointer.Elem().Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	field := fields.Field(addr.Field)
+	named, ok := types.Unalias(field.Type()).(*types.Named)
+	return field.Anonymous() && ok && isRow(named)
 }
 
 // rowOf returns the row type of *Row or []*Row
