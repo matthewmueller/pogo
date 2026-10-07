@@ -111,6 +111,7 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 		cmd.Arg("url", "database url").Env("DATABASE_URL").String(&in.Url)
 		cmd.Flag("target", "target generator").Enum(&in.Language, "go").Default("go")
 		cmd.Flag("out", "output directory").Short('o').Optional().String(&in.OutDir)
+		cmd.Flag("model", "scaffold model packages").Short('m').Bool(&in.Model).Default(false)
 		cmd.Run(func(ctx context.Context) error {
 			return c.Generate(ctx, in)
 		})
@@ -219,6 +220,7 @@ type Generate struct {
 	Language string
 	Url      string
 	OutDir   *string
+	Model    bool
 }
 
 func (c *CLI) Generate(ctx context.Context, in *Generate) error {
@@ -243,13 +245,21 @@ func (c *CLI) Generate(ctx context.Context, in *Generate) error {
 		return err
 	}
 	outDir := "internal/pogo"
+	if in.Model {
+		outDir = "internal/model"
+	}
 	if in.OutDir != nil {
 		outDir = *in.OutDir
 	}
 	if outDir, err = c.resolve(outDir); err != nil {
 		return err
 	}
-	importPath, err := importPath(outDir)
+	// models import the client, which only they can import
+	clientDir := outDir
+	if in.Model {
+		clientDir = filepath.Join(outDir, "internal", "pogo")
+	}
+	importPath, err := importPath(clientDir)
 	if err != nil {
 		return err
 	}
@@ -257,8 +267,15 @@ func (c *CLI) Generate(ctx context.Context, in *Generate) error {
 	if err != nil {
 		return err
 	}
+	// sync the models while the client still has the previous packages, whose
+	// columns match dropped tables with the new tables they were renamed to
+	if in.Model {
+		if err := generator.Scaffold(outDir, clientDir, importPath, catalog); err != nil {
+			return err
+		}
+	}
 	for _, file := range files {
-		path := filepath.Join(outDir, file.Path)
+		path := filepath.Join(clientDir, file.Path)
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
@@ -266,7 +283,7 @@ func (c *CLI) Generate(ctx context.Context, in *Generate) error {
 			return err
 		}
 	}
-	return removeStale(outDir, files)
+	return removeStale(clientDir, files)
 }
 
 // importPath of the directory, from the module path in the nearest go.mod.

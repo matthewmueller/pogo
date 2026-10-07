@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/matryer/is"
+	"github.com/matthewmueller/diff"
 	"github.com/matthewmueller/pogo/internal/cli"
 )
 
@@ -77,6 +78,46 @@ func TestGenerateRemovesStale(t *testing.T) {
 	is.NoErr(err)
 	_, err = os.Stat(filepath.Join(outdir, "team", "team.go"))
 	is.NoErr(err)
+}
+
+// -m scaffolds a model for each table in internal/model, with the client
+// inside it, and leaves the models alone once they exist
+func TestGenerateModel(t *testing.T) {
+	is := is.New(t)
+	url, err := getUrl()
+	is.NoErr(err)
+	dir := module(t)
+	is.NoErr(generate(t, dir, url, "-m"))
+	_, err = os.Stat(filepath.Join(dir, "internal", "model", "internal", "pogo", "team", "team.go"))
+	is.NoErr(err)
+	path := filepath.Join(dir, "internal", "model", "team", "team.go")
+	data, err := os.ReadFile(path)
+	is.NoErr(err)
+	diff.TestString(t, string(data), `// Package team is the model of the `+"`teams`"+` table, which adds methods to its rows and queries.
+package team
+
+import "example.com/app/internal/model/internal/pogo/team"
+
+// New model of the `+"`teams`"+` table
+func New() *Model {
+	return &Model{}
+}
+
+// Team is a row in the `+"`teams`"+` table
+type Team struct {
+	team.Team
+}
+
+// Model of the `+"`teams`"+` table
+type Model struct {
+	team.Model[Team]
+}
+`)
+	is.NoErr(os.WriteFile(path, []byte("package team\n"), 0644))
+	is.NoErr(generate(t, dir, url, "-m"))
+	data, err = os.ReadFile(path)
+	is.NoErr(err)
+	is.Equal(string(data), "package team\n")
 }
 
 // lint reports mistakes, like association fields read from rows that didn't
