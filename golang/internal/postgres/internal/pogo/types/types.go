@@ -337,7 +337,8 @@ func valuesOf(inputs []*Input) []*pogo.Values[Type] {
 }
 
 // Filter filters rows in the `types` table. Start one with [Where] and chain
-// its filters, which are combined with AND.
+// its filters, which are combined with AND. Group filters with [Filter.Or] and
+// [Filter.Not].
 type Filter pogo.Filters[Type]
 
 // ID filters rows where `id` equals value
@@ -469,6 +470,23 @@ func (f *Filter) TableIn(values ...string) *Filter {
 // TableNotIn filters rows where `table` is not in values
 func (f *Filter) TableNotIn(values ...string) *Filter {
 	f.filters().Add(`"table" != ALL(%s)`, append([]string{}, values...))
+	return f
+}
+
+// Or filters rows that match any of the filters. Each filter's own filters are
+// combined with AND.
+func (f *Filter) Or(filters ...*Filter) *Filter {
+	groups := make([]*pogo.Filters[Type], len(filters))
+	for i, filter := range filters {
+		groups[i] = filter.filters()
+	}
+	f.filters().Or(groups...)
+	return f
+}
+
+// Not filters rows that don't match the filter
+func (f *Filter) Not(filter *Filter) *Filter {
+	f.filters().Not(filter.filters())
 	return f
 }
 

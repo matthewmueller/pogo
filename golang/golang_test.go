@@ -215,6 +215,27 @@ func TestGenerateIncludeKeyTypes(t *testing.T) {
 	is.True(!strings.Contains(file(t, files, "row.go"), `db:"-"`))
 }
 
+// includes named Or or Not collide with the where builder's methods
+func TestGenerateIncludeReserved(t *testing.T) {
+	is := is.New(t)
+	id := &pogo.Column{Name: "id", Type: &types.Int32{}}
+	ors := &pogo.Table{Name: "ors", Columns: []*pogo.Column{id}, PrimaryKey: &pogo.PrimaryKey{Columns: []*pogo.Column{id}}}
+	orID := &pogo.Column{Name: "or_id", Type: &types.Int32{}}
+	items := &pogo.Table{
+		Name:    "items",
+		Columns: []*pogo.Column{orID},
+		ForeignKeys: []*pogo.ForeignKey{{
+			Name:      "items_or_id_fkey",
+			Columns:   []*pogo.Column{orID},
+			Reference: &pogo.ForeignReference{Table: ors, Columns: []*pogo.Column{id}},
+		}},
+	}
+	log := new(bytes.Buffer)
+	_, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect), importPath, &pogo.Catalog{Tables: []*pogo.Table{items, ors}})
+	is.NoErr(err)
+	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose name collides with a column, a filter or another include" table=items include=Or foreign_key=items_or_id_fkey`))
+}
+
 // database comments document the rows and their fields
 func TestGenerateComments(t *testing.T) {
 	is := is.New(t)

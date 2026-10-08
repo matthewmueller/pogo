@@ -567,9 +567,9 @@ func TestV1Arrays(t *testing.T) {
 	ctx := t.Context()
 	db := connect(t)
 	db.reset(t, "wd_topics", fourTopics)
-	find := func(where *wdtopic.Filter) string {
+	find := func(filter *wdtopic.Filter) string {
 		t.Helper()
-		topics, err := wdtopic.FindMany(ctx, db, where, wdtopic.OrderBy().IDAsc())
+		topics, err := wdtopic.FindMany(ctx, db, filter, wdtopic.OrderBy().IDAsc())
 		is.NoErr(err)
 		ids := make([]string, len(topics))
 		for i, topic := range topics {
@@ -577,19 +577,18 @@ func TestV1Arrays(t *testing.T) {
 		}
 		return strings.Join(ids, ",")
 	}
-	where := wdtopic.Where
-	is.Equal(find(where().Aliases([]string{"Mars"})), "Q1")
-	is.Equal(find(where().AliasesNot([]string{"Mars"})), "Q2,Q3,Q4")
-	is.Equal(find(where().AliasesAll([]string{"Mars"})), "Q1,Q3")
-	is.Equal(find(where().AliasesAll([]string{"Mars", "Earth"})), "Q3")
-	is.Equal(find(where().AliasesAll([]string{})), "Q1,Q2,Q3,Q4")
-	is.Equal(find(where().AliasesAll([]string{"Venus"})), "")
-	is.Equal(find(where().AliasesNotAny([]string{"Mars"})), "Q2,Q4")
-	is.Equal(find(where().AliasesNotAny([]string{"Mars", "Earth"})), "Q4")
-	is.Equal(find(where().AliasesNotAny([]string{})), "Q1,Q2,Q3,Q4")
-	is.Equal(find(where().AliasesNotAny([]string{"Venus"})), "Q1,Q2,Q3,Q4")
+	is.Equal(find(wdtopic.Where().Aliases([]string{"Mars"})), "Q1")
+	is.Equal(find(wdtopic.Where().AliasesNot([]string{"Mars"})), "Q2,Q3,Q4")
+	is.Equal(find(wdtopic.Where().AliasesAll([]string{"Mars"})), "Q1,Q3")
+	is.Equal(find(wdtopic.Where().AliasesAll([]string{"Mars", "Earth"})), "Q3")
+	is.Equal(find(wdtopic.Where().AliasesAll([]string{})), "Q1,Q2,Q3,Q4")
+	is.Equal(find(wdtopic.Where().AliasesAll([]string{"Venus"})), "")
+	is.Equal(find(wdtopic.Where().AliasesNotAny([]string{"Mars"})), "Q2,Q4")
+	is.Equal(find(wdtopic.Where().AliasesNotAny([]string{"Mars", "Earth"})), "Q4")
+	is.Equal(find(wdtopic.Where().AliasesNotAny([]string{})), "Q1,Q2,Q3,Q4")
+	is.Equal(find(wdtopic.Where().AliasesNotAny([]string{"Venus"})), "Q1,Q2,Q3,Q4")
 
-	topics, err := wdtopic.FindMany(ctx, db, where().AliasesNot([]string{"Mars"}), wdtopic.OrderBy().IDAsc())
+	topics, err := wdtopic.FindMany(ctx, db, wdtopic.Where().AliasesNot([]string{"Mars"}), wdtopic.OrderBy().IDAsc())
 	is.NoErr(err)
 	equalJSON(t, topics, `[{"aliases":["Earth","Moon"],"id":"Q2"},{"aliases":["Earth","Mars"],"id":"Q3"},{"aliases":[],"id":"Q4"}]`)
 }

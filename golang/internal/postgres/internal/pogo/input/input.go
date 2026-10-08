@@ -317,7 +317,8 @@ func valuesOf(inputs []*Input) []*pogo.Values[pogo.Input] {
 }
 
 // Filter filters rows in the `inputs` table. Start one with [Where] and chain
-// its filters, which are combined with AND.
+// its filters, which are combined with AND. Group filters with [Filter.Or] and
+// [Filter.Not].
 type Filter pogo.Filters[pogo.Input]
 
 // ID filters rows where `id` equals value
@@ -989,6 +990,23 @@ func (f *Filter) NullableValueNot(value *string) *Filter {
 		return f
 	}
 	f.filters().Add(`"value" != %s`, value)
+	return f
+}
+
+// Or filters rows that match any of the filters. Each filter's own filters are
+// combined with AND.
+func (f *Filter) Or(filters ...*Filter) *Filter {
+	groups := make([]*pogo.Filters[pogo.Input], len(filters))
+	for i, filter := range filters {
+		groups[i] = filter.filters()
+	}
+	f.filters().Or(groups...)
+	return f
+}
+
+// Not filters rows that don't match the filter
+func (f *Filter) Not(filter *Filter) *Filter {
+	f.filters().Not(filter.filters())
 	return f
 }
 

@@ -261,7 +261,8 @@ func valuesOf(inputs []*Input) []*pogo.Values[LogNote] {
 }
 
 // Filter filters rows in the `log_notes` table. Start one with [Where] and chain
-// its filters, which are combined with AND.
+// its filters, which are combined with AND. Group filters with [Filter.Or] and
+// [Filter.Not].
 type Filter pogo.Filters[LogNote]
 
 // ID filters rows where `id` equals value
@@ -405,6 +406,23 @@ func (f *Filter) LoggedOnIn(values ...time.Time) *Filter {
 // LoggedOnNotIn filters rows where `logged_on` is not in values
 func (f *Filter) LoggedOnNotIn(values ...time.Time) *Filter {
 	f.filters().Add(`"logged_on" != ALL(%s)`, append([]time.Time{}, values...))
+	return f
+}
+
+// Or filters rows that match any of the filters. Each filter's own filters are
+// combined with AND.
+func (f *Filter) Or(filters ...*Filter) *Filter {
+	groups := make([]*pogo.Filters[LogNote], len(filters))
+	for i, filter := range filters {
+		groups[i] = filter.filters()
+	}
+	f.filters().Or(groups...)
+	return f
+}
+
+// Not filters rows that don't match the filter
+func (f *Filter) Not(filter *Filter) *Filter {
+	f.filters().Not(filter.filters())
 	return f
 }
 

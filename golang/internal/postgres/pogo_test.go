@@ -400,42 +400,69 @@ func TestWhere(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
 	createTeams(t, db)
-	find := func(where *team.Filter) []string {
+	find := func(filter *team.Filter) []string {
 		t.Helper()
-		teams, err := team.FindMany(t.Context(), db, where, team.OrderBy().TokenAsc())
+		teams, err := team.FindMany(t.Context(), db, filter, team.OrderBy().TokenAsc())
 		is.NoErr(err)
 		return names(teams)
 	}
-	where := team.Where
 	// strings
-	is.Equal(find(where().TeamNameNot("jack")), []string{"jill", "john"})
-	is.Equal(find(where().TeamNameContains("i")), []string{"jill"})
-	is.Equal(find(where().TeamNameNotContains("i")), []string{"jack", "john"})
-	is.Equal(find(where().TeamNameEndsWith("hn")), []string{"john"})
-	is.Equal(find(where().TeamNameNotStartsWith("jo")), []string{"jack", "jill"})
-	is.Equal(find(where().TeamNameIn("jack", "john")), []string{"jack", "john"})
-	is.Equal(find(where().TeamNameNotIn("jack", "john")), []string{"jill"})
-	is.Equal(find(where().TeamNameIn()), nil)
-	is.Equal(find(where().TeamNameNotIn()), []string{"jack", "jill", "john"})
+	is.Equal(find(team.Where().TeamNameNot("jack")), []string{"jill", "john"})
+	is.Equal(find(team.Where().TeamNameContains("i")), []string{"jill"})
+	is.Equal(find(team.Where().TeamNameNotContains("i")), []string{"jack", "john"})
+	is.Equal(find(team.Where().TeamNameEndsWith("hn")), []string{"john"})
+	is.Equal(find(team.Where().TeamNameNotStartsWith("jo")), []string{"jack", "jill"})
+	is.Equal(find(team.Where().TeamNameIn("jack", "john")), []string{"jack", "john"})
+	is.Equal(find(team.Where().TeamNameNotIn("jack", "john")), []string{"jill"})
+	is.Equal(find(team.Where().TeamNameIn()), nil)
+	is.Equal(find(team.Where().TeamNameNotIn()), []string{"jack", "jill", "john"})
 	// numbers
-	is.Equal(find(where().TokenLt(2)), []string{"jack"})
-	is.Equal(find(where().TokenLte(2)), []string{"jack", "jill"})
-	is.Equal(find(where().TokenGte(2)), []string{"jill", "john"})
-	is.Equal(find(where().TokenIn(1, 3)), []string{"jack", "john"})
+	is.Equal(find(team.Where().TokenLt(2)), []string{"jack"})
+	is.Equal(find(team.Where().TokenLte(2)), []string{"jack", "jill"})
+	is.Equal(find(team.Where().TokenGte(2)), []string{"jill", "john"})
+	is.Equal(find(team.Where().TokenIn(1, 3)), []string{"jack", "john"})
 	// booleans
-	is.Equal(find(where().Active(false)), []string{"jill"})
-	is.Equal(find(where().ActiveNot(false)), []string{"jack", "john"})
+	is.Equal(find(team.Where().Active(false)), []string{"jill"})
+	is.Equal(find(team.Where().ActiveNot(false)), []string{"jack", "john"})
 	// nullable
 	email := "jill@example.com"
-	is.Equal(find(where().NullableEmail(nil)), []string{"jack", "john"})
-	is.Equal(find(where().NullableEmailNot(nil)), []string{"jill"})
-	is.Equal(find(where().NullableEmail(&email)), []string{"jill"})
-	is.Equal(find(where().Email(email)), []string{"jill"})
+	is.Equal(find(team.Where().NullableEmail(nil)), []string{"jack", "john"})
+	is.Equal(find(team.Where().NullableEmailNot(nil)), []string{"jill"})
+	is.Equal(find(team.Where().NullableEmail(&email)), []string{"jill"})
+	is.Equal(find(team.Where().Email(email)), []string{"jill"})
 	// arrays
-	is.Equal(find(where().ScopeAll([]string{"chat", "bot"})), []string{"jill"})
-	is.Equal(find(where().ScopeAny([]string{"bot", "voice"})), []string{"jill"})
-	is.Equal(find(where().ScopeNotAny([]string{"bot"})), []string{"jack", "john"})
-	is.Equal(find(where().Scope([]string{"chat"})), []string{"jack"})
+	is.Equal(find(team.Where().ScopeAll([]string{"chat", "bot"})), []string{"jill"})
+	is.Equal(find(team.Where().ScopeAny([]string{"bot", "voice"})), []string{"jill"})
+	is.Equal(find(team.Where().ScopeNotAny([]string{"bot"})), []string{"jack", "john"})
+	is.Equal(find(team.Where().Scope([]string{"chat"})), []string{"jack"})
+}
+
+func TestWhereOr(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "teams")
+	createTeams(t, db)
+	find := func(filter *team.Filter) []string {
+		t.Helper()
+		teams, err := team.FindMany(t.Context(), db, filter, team.OrderBy().TokenAsc())
+		is.NoErr(err)
+		return names(teams)
+	}
+	// each filter's chain is combined with AND, and the Or with the rest of the chain
+	is.Equal(find(team.Where().TokenLt(3).Or(team.Where().TeamName("jack"), team.Where().Active(false).TokenIn(2, 3))), []string{"jack", "jill"})
+	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "token" < $1 AND (("team_name" = $2) OR ("active" = $3 AND "token" = ANY($4))) ORDER BY "token" ASC`})
+	is.Equal(find(team.Where().Not(team.Where().TeamName("jack").Active(true))), []string{"jill", "john"})
+	is.Equal(find(team.Where().Not(team.Where().Or(team.Where().Token(1), team.Where().Token(3)))), []string{"jill"})
+	// an empty filter matches every row, and an empty Or none
+	is.Equal(find(team.Where().Or(team.Where(), team.Where().Token(1))), []string{"jack", "jill", "john"})
+	is.Equal(find(team.Where().Or()), nil)
+	is.Equal(find(team.Where().Not(team.Where())), nil)
+	// an Or of empty filters isn't a condition
+	_, err := team.UpdateMany(t.Context(), db, team.New().CostPerUser(5), team.Where().Or(team.Where()))
+	is.True(err != nil)
+	// update and delete take them too
+	teams, err := team.DeleteMany(t.Context(), db, team.Where().Or(team.Where().Token(1), team.Where().Token(3)))
+	is.NoErr(err)
+	is.Equal(names(teams), []string{"jack", "john"})
 }
 
 func TestWhereTypes(t *testing.T) {
@@ -1390,6 +1417,12 @@ func TestWhereNested(t *testing.T) {
 	orgs, err = org.FindMany(t.Context(), db, org.Where().Projects(project.Where().Lanes(lane.Where().Manager(member.Where().Name("bob")))))
 	is.NoErr(err)
 	is.Equal(len(orgs), 0)
+	// an Or in a subquery
+	db.queries = nil
+	orgs, err = org.FindMany(t.Context(), db, org.Where().Projects(project.Where().Or(project.Where().Slug("none"), project.Where().Slug("web"))))
+	is.NoErr(err)
+	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "orgs" WHERE "id" IN (SELECT "org_id" FROM "projects" WHERE (("slug" = $1) OR ("slug" = $2)))`})
+	is.Equal(pluck(orgs, func(o *pogo.Org) string { return o.Name }), []string{"acme"})
 }
 
 // filtering by an association is separate from including it

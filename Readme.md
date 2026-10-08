@@ -52,6 +52,19 @@ if pogo.IsNotFound(err) {
 
 Name variables after what they hold (e.g. `acme`), not the package, so they don't shadow it.
 
+Filters in a chain are combined with AND. Group them with `Or` and `Not`:
+
+```go
+// name = 'acme' AND (id < 10 OR name LIKE 'ac%')
+orgs, err := org.FindMany(ctx, db, org.Where().Name("acme").Or(
+	org.Where().IDLt(10),
+	org.Where().NameStartsWith("ac"),
+))
+
+// NOT (name = 'acme' AND id = 1)
+orgs, err = org.FindMany(ctx, db, org.Where().Not(org.Where().Name("acme").ID(1)))
+```
+
 ### Includes
 
 Include related rows with the rows you find. Each include runs one query, no matter how many rows were found, and fills a field on each row:

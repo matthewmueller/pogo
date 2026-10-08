@@ -231,8 +231,9 @@ func includes(log *slog.Logger, parent *table, tables []*table) []*include {
 		return true
 	})
 	// skip ambiguous names, rather than failing on schemas that worked before.
-	// Includes are fields on the row and filters on the where builder.
-	names := map[string]int{}
+	// Includes are fields on the row and filters on the where builder, which
+	// also has Or and Not.
+	names := map[string]int{"Or": 1, "Not": 1}
 	for _, column := range parentTable.Columns {
 		column := parent.column(column)
 		names[column.Pascal()]++

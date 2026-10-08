@@ -410,7 +410,8 @@ func valuesOf(inputs []*Input) []*pogo.Values[Ranking] {
 }
 
 // Filter filters rows in the `rankings` table. Start one with [Where] and chain
-// its filters, which are combined with AND.
+// its filters, which are combined with AND. Group filters with [Filter.Or] and
+// [Filter.Not].
 type Filter pogo.Filters[Ranking]
 
 // ID filters rows where `id` equals value
@@ -670,6 +671,23 @@ func (f *Filter) CrawledAtIn(values ...time.Time) *Filter {
 // CrawledAtNotIn filters rows where `crawled_at` is not in values
 func (f *Filter) CrawledAtNotIn(values ...time.Time) *Filter {
 	f.filters().Add(`"crawled_at" NOT IN (%s)`, table.Times(values, false))
+	return f
+}
+
+// Or filters rows that match any of the filters. Each filter's own filters are
+// combined with AND.
+func (f *Filter) Or(filters ...*Filter) *Filter {
+	groups := make([]*pogo.Filters[Ranking], len(filters))
+	for i, filter := range filters {
+		groups[i] = filter.filters()
+	}
+	f.filters().Or(groups...)
+	return f
+}
+
+// Not filters rows that don't match the filter
+func (f *Filter) Not(filter *Filter) *Filter {
+	f.filters().Not(filter.filters())
 	return f
 }
 

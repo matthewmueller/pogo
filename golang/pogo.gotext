@@ -17,7 +17,8 @@
 //
 // Find and FindMany take conditions made by the Where, OrderBy, Limit, Offset{{ if $t.Includes }}
 // and Include{{ end }} functions of the table's package. Where filters rows by their
-// columns{{ if $t.Includes }} or related rows{{ end }}, and its filters are combined with AND. OrderBy sorts
+// columns{{ if $t.Includes }} or related rows{{ end }}, and its filters are combined with AND, unless
+// they're grouped by Or or Not. OrderBy sorts
 // rows, and Limit and Offset page through them. Conditions are typed for their
 // table, so another table's conditions don't compile. UpdateMany and
 // DeleteMany take a filter made by Where, which needs a condition. UpdateAll
@@ -402,6 +403,36 @@ type Filters[Row any] struct {
 func (f *Filters[Row]) Add(format string, params ...any) {
 	f.formats = append(f.formats, format)
 	f.params = append(f.params, params...)
+}
+
+// Or adds a filter that matches the rows that match any of the filters. A
+// filter without conditions matches every row, so the Or doesn't add one. An
+// Or without filters matches no rows.
+func (f *Filters[Row]) Or(filters ...*Filters[Row]) {
+	if len(filters) == 0 {
+		f.Add("FALSE")
+		return
+	}
+	groups := make([]string, len(filters))
+	var params []any
+	for i, filter := range filters {
+		if filter == nil || len(filter.formats) == 0 {
+			return
+		}
+		groups[i] = "(" + strings.Join(filter.formats, " AND ") + ")"
+		params = append(params, filter.params...)
+	}
+	f.Add("("+strings.Join(groups, " OR ")+")", params...)
+}
+
+// Not adds a filter that matches the rows that don't match the filter. A filter
+// without conditions matches every row, so Not matches none.
+func (f *Filters[Row]) Not(filter *Filters[Row]) {
+	if filter == nil || len(filter.formats) == 0 {
+		f.Add("FALSE")
+		return
+	}
+	f.Add("NOT ("+strings.Join(filter.formats, " AND ")+")", filter.params...)
 }
 
 type filter[Row any] struct {
