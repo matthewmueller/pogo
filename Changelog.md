@@ -1,6 +1,7 @@
-# Unreleased
+# 0.4.0 / 2026-10-08
 
-- generate a `pogo` package next to the models with `-m`, which has the client's `Tx`, `IsNotFound` and enums, so code outside the models, which can't import the client, can use them
+- add a `pogo` package next to the models with `-m`, which has the client's `Tx`, `IsNotFound` and enums for code outside the models, which can't import the client (e.g. `if pogo.IsNotFound(err)`)
+- add a `model.go` to the models with `-m`, whose `Model` has a field for each model to pass to controllers (e.g. `m.Tasks.FindByID(ctx, db, id)`). Later runs add, rename and remove the fields of models along with their values in `New`, and leave your own fields and dependencies alone
 
 # 0.3.0 / 2026-10-07
 
