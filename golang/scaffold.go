@@ -40,7 +40,12 @@ func (g *Generator) scaffold(dir, clientDir, importPath string, catalog *pogo.Ca
 	if err != nil {
 		return err
 	}
-	return sync(g.log, dir, importPath, clientDir, scaffolds)
+	renamed, err := sync(g.log, dir, importPath, clientDir, scaffolds)
+	if err != nil {
+		return err
+	}
+	// the client is in the models' internal/pogo
+	return group(g.log, dir, path.Dir(path.Dir(importPath)), scaffolds, renamed)
 }
 
 // scaffolds a model package for each table, which embeds the table's package
@@ -71,7 +76,7 @@ func (g *Generator) scaffolds(importPath string, catalog *pogo.Catalog) ([]*scaf
 		for i, column := range table.table.Columns {
 			columns[i] = column.Name
 		}
-		models = append(models, &scaffold{Table: table.table.Name, Columns: columns, Package: table.Package(), Row: table.Pascal()})
+		models = append(models, &scaffold{Table: table.table.Name, Columns: columns, Package: table.Package(), Row: table.Pascal(), Field: table.Plural()})
 	}
 	files, err := templates.Generate()
 	if err != nil {
@@ -89,14 +94,15 @@ type scaffold struct {
 	Columns []string   // names of the table's columns, which renamed tables are matched by
 	Package string     // name of the package, which is also its directory
 	Row     string     // name of the row type that embeds the generated row (e.g. Task)
+	Field   string     // name of the model's field in model.go (e.g. Tasks)
 	File    *pogo.File // the scaffold, relative to the model directory (e.g. task/task.go)
 }
 
 // sync the model packages in dir with the scaffolds of the client at the
-// import path. It runs before the client in clientDir is generated again,
-// since the previous packages of dropped tables have the columns that renamed
-// tables are matched by.
-func sync(log *slog.Logger, dir, client, clientDir string, models []*scaffold) error {
+// import path, and return the models it renamed. It runs before the client in
+// clientDir is generated again, since the previous packages of dropped tables
+// have the columns that renamed tables are matched by.
+func sync(log *slog.Logger, dir, client, clientDir string, models []*scaffold) (map[*previousTable]*scaffold, error) {
 	current := map[string]bool{}
 	var added []*scaffold
 	for _, model := range models {
@@ -104,12 +110,12 @@ func sync(log *slog.Logger, dir, client, clientDir string, models []*scaffold) e
 		if _, err := os.Stat(filepath.Join(dir, model.Package)); errors.Is(err, fs.ErrNotExist) {
 			added = append(added, model)
 		} else if err != nil {
-			return err
+			return nil, err
 		}
 	}
 	orphans, err := orphans(dir, client, clientDir, current)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	renamed, taken := map[*previousTable]*scaffold{}, map[*scaffold]bool{}
 	for _, orphan := range orphans {
@@ -120,13 +126,13 @@ func sync(log *slog.Logger, dir, client, clientDir string, models []*scaffold) e
 	for _, orphan := range orphans {
 		if model, ok := renamed[orphan]; ok {
 			if err := rename(log, dir, client, orphan, model); err != nil {
-				return err
+				return nil, err
 			}
 			continue
 		}
 		files, err := parse(filepath.Join(dir, orphan.Package))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !untouched(files) {
 			log.Warn("golang: keeping the model of a dropped table, because it has your code", "package", orphan.Package)
@@ -134,7 +140,7 @@ func sync(log *slog.Logger, dir, client, clientDir string, models []*scaffold) e
 		}
 		log.Info("golang: deleting the model of a dropped table", "package", orphan.Package)
 		if err := os.RemoveAll(filepath.Join(dir, orphan.Package)); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, model := range added {
@@ -143,13 +149,13 @@ func sync(log *slog.Logger, dir, client, clientDir string, models []*scaffold) e
 		}
 		path := filepath.Join(dir, filepath.FromSlash(model.File.Path))
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
+			return nil, err
 		}
 		if err := os.WriteFile(path, model.File.Data, 0644); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return renamed, nil
 }
 
 // previousTable of a model, as the client generated it before

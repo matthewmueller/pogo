@@ -365,3 +365,369 @@ const (
 	diff.TestString(t, read(t, dir, "pogo/pogo.go"), alias)
 	is.True(exists(t, dir, "task/task.go"))
 }
+
+// model.go groups the models, with a field for each one
+func TestGroup(t *testing.T) {
+	dir := t.TempDir()
+	// models can't declare Model twice, so it isn't grouped
+	scaffold(t, dir, table("teams", "id"), table("inputs", "id"), table("models", "id"))
+	diff.TestString(t, read(t, dir, "model.go"), `// Package model groups the models, so they can be passed around together (e.g. to controllers).
+package model
+
+import (
+	"example.com/app/internal/model/input"
+	"example.com/app/internal/model/team"
+)
+
+// Model has a field for each model, so they can be passed around together.
+// Pogo adds the fields of new models and removes the fields of deleted ones,
+// and leaves your own fields alone.
+type Model struct {
+	Teams  *team.Model
+	Inputs *input.Model
+}
+
+// New creates each model, in the order of Model's fields. Add the dependencies
+// your models need as params and pass them on (e.g. task.New(db)), since pogo
+// only adds and removes the models.
+func New() *Model {
+	return &Model{
+		team.New(),
+		input.New(),
+	}
+}
+`)
+}
+
+// model.go with dependencies, which only the models' fields are changed in
+const group = `// Package model groups the models
+package model
+
+import (
+	"log/slog"
+
+	"example.com/app/internal/model/task"
+)
+
+// Model of the app
+type Model struct {
+	Log *slog.Logger
+	// Tasks of the app
+	Tasks *task.Model // the tasks
+}
+
+// New Model
+func New(log *slog.Logger) *Model {
+	log.Info("loading models")
+	return &Model{
+		log,
+		task.New(log),
+	}
+}
+`
+
+// model.go is yours, so only the fields of models are added and removed
+func TestGroupSync(t *testing.T) {
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id"))
+	write(t, dir, "model.go", group)
+	scaffold(t, dir, table("tasks", "id"), table("lanes", "id", "name"))
+	diff.TestString(t, read(t, dir, "model.go"), `// Package model groups the models
+package model
+
+import (
+	"log/slog"
+
+	"example.com/app/internal/model/lane"
+	"example.com/app/internal/model/task"
+)
+
+// Model of the app
+type Model struct {
+	Log *slog.Logger
+	// Tasks of the app
+	Tasks *task.Model // the tasks
+	Lanes *lane.Model
+}
+
+// New Model
+func New(log *slog.Logger) *Model {
+	log.Info("loading models")
+	return &Model{
+		log,
+		task.New(log),
+		lane.New(),
+	}
+}
+`)
+	// the untouched task model is deleted with its table
+	scaffold(t, dir, table("lanes", "id", "name"))
+	diff.TestString(t, read(t, dir, "model.go"), `// Package model groups the models
+package model
+
+import (
+	"log/slog"
+
+	"example.com/app/internal/model/lane"
+)
+
+// Model of the app
+type Model struct {
+	Log   *slog.Logger
+	Lanes *lane.Model
+}
+
+// New Model
+func New(log *slog.Logger) *Model {
+	log.Info("loading models")
+	return &Model{
+		log,
+		lane.New(),
+	}
+}
+`)
+}
+
+// a renamed model's field follows it, keeping what's passed to its New
+func TestGroupRename(t *testing.T) {
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id", "slug", "lane_id", "done"))
+	write(t, dir, "model.go", group)
+	scaffold(t, dir, table("todos", "id", "slug", "lane_id", "done", "due"))
+	diff.TestString(t, read(t, dir, "model.go"), `// Package model groups the models
+package model
+
+import (
+	"log/slog"
+
+	"example.com/app/internal/model/todo"
+)
+
+// Model of the app
+type Model struct {
+	Log *slog.Logger
+	// Tasks of the app
+	Todos *todo.Model // the tasks
+}
+
+// New Model
+func New(log *slog.Logger) *Model {
+	log.Info("loading models")
+	return &Model{
+		log,
+		todo.New(log),
+	}
+}
+`)
+}
+
+// model.go with dependencies like group, whose values are keyed by field
+const groupKeyed = `// Package model groups the models
+package model
+
+import (
+	"log/slog"
+
+	"example.com/app/internal/model/task"
+)
+
+// Model of the app
+type Model struct {
+	Log *slog.Logger
+	// Tasks of the app
+	Tasks *task.Model // the tasks
+}
+
+// New Model
+func New(log *slog.Logger) *Model {
+	log.Info("loading models")
+	return &Model{
+		Log:   log,
+		Tasks: task.New(log),
+	}
+}
+`
+
+// the models' keyed values are added and removed too
+func TestGroupSyncKeyed(t *testing.T) {
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id"))
+	write(t, dir, "model.go", groupKeyed)
+	scaffold(t, dir, table("tasks", "id"), table("lanes", "id", "name"))
+	diff.TestString(t, read(t, dir, "model.go"), `// Package model groups the models
+package model
+
+import (
+	"log/slog"
+
+	"example.com/app/internal/model/lane"
+	"example.com/app/internal/model/task"
+)
+
+// Model of the app
+type Model struct {
+	Log *slog.Logger
+	// Tasks of the app
+	Tasks *task.Model // the tasks
+	Lanes *lane.Model
+}
+
+// New Model
+func New(log *slog.Logger) *Model {
+	log.Info("loading models")
+	return &Model{
+		Log:   log,
+		Tasks: task.New(log),
+		Lanes: lane.New(),
+	}
+}
+`)
+	// the untouched task model is deleted with its table
+	scaffold(t, dir, table("lanes", "id", "name"))
+	diff.TestString(t, read(t, dir, "model.go"), `// Package model groups the models
+package model
+
+import (
+	"log/slog"
+
+	"example.com/app/internal/model/lane"
+)
+
+// Model of the app
+type Model struct {
+	Log   *slog.Logger
+	Lanes *lane.Model
+}
+
+// New Model
+func New(log *slog.Logger) *Model {
+	log.Info("loading models")
+	return &Model{
+		Log:   log,
+		Lanes: lane.New(),
+	}
+}
+`)
+}
+
+// a renamed model's key follows it too
+func TestGroupRenameKeyed(t *testing.T) {
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id", "slug", "lane_id", "done"))
+	write(t, dir, "model.go", groupKeyed)
+	scaffold(t, dir, table("todos", "id", "slug", "lane_id", "done", "due"))
+	diff.TestString(t, read(t, dir, "model.go"), `// Package model groups the models
+package model
+
+import (
+	"log/slog"
+
+	"example.com/app/internal/model/todo"
+)
+
+// Model of the app
+type Model struct {
+	Log *slog.Logger
+	// Tasks of the app
+	Todos *todo.Model // the tasks
+}
+
+// New Model
+func New(log *slog.Logger) *Model {
+	log.Info("loading models")
+	return &Model{
+		Log:   log,
+		Todos: todo.New(log),
+	}
+}
+`)
+}
+
+// the model of a dropped table that has your code is kept, along with its field
+func TestGroupKeep(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	scaffold(t, dir, table("tasks", "id"))
+	write(t, dir, "task/task.go", tasks)
+	scaffold(t, dir, table("lanes", "id", "name"))
+	is.True(exists(t, dir, "task/task.go"))
+	diff.TestString(t, read(t, dir, "model.go"), `// Package model groups the models, so they can be passed around together (e.g. to controllers).
+package model
+
+import (
+	"example.com/app/internal/model/lane"
+	"example.com/app/internal/model/task"
+)
+
+// Model has a field for each model, so they can be passed around together.
+// Pogo adds the fields of new models and removes the fields of deleted ones,
+// and leaves your own fields alone.
+type Model struct {
+	Tasks *task.Model
+	Lanes *lane.Model
+}
+
+// New creates each model, in the order of Model's fields. Add the dependencies
+// your models need as params and pass them on (e.g. task.New(db)), since pogo
+// only adds and removes the models.
+func New() *Model {
+	return &Model{
+		task.New(),
+		lane.New(),
+	}
+}
+`)
+}
+
+// models are added to a compact model.go, and to its struct when New doesn't
+// have a Model{...} to add them to
+func TestGroupCompact(t *testing.T) {
+	is := is.New(t)
+	dir := t.TempDir()
+	write(t, dir, "model.go", `package model
+
+import "log/slog"
+
+type Model struct{ Log *slog.Logger }
+
+func New(log *slog.Logger) *Model { return &Model{Log: log} }
+`)
+	scaffold(t, dir, table("tasks", "id"))
+	diff.TestString(t, read(t, dir, "model.go"), `package model
+
+import (
+	"example.com/app/internal/model/task"
+	"log/slog"
+)
+
+type Model struct {
+	Log   *slog.Logger
+	Tasks *task.Model
+}
+
+func New(log *slog.Logger) *Model {
+	return &Model{Log: log,
+		Tasks: task.New(),
+	}
+}
+`)
+	write(t, dir, "model.go", "package model\n\ntype Model struct{}\n\nfunc New() *Model {\n\treturn new(Model)\n}\n")
+	log := new(bytes.Buffer)
+	models(t, dir)
+	generator := golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect)
+	generator.Models = true
+	is.NoErr(generator.Generate(dir, &pogo.Catalog{Tables: []*pogo.Table{table("tasks", "id")}}))
+	diff.TestString(t, read(t, dir, "model.go"), `package model
+
+import "example.com/app/internal/model/task"
+
+type Model struct {
+	Tasks *task.Model
+}
+
+func New() *Model {
+	return new(Model)
+}
+`)
+	is.True(strings.Contains(log.String(), `msg="golang: added models to the Model struct in model.go, but New doesn't have a Model{...} to add them to"`))
+}

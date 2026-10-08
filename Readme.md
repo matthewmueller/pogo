@@ -142,13 +142,32 @@ pogo2 generate $DATABASE_URL -m
 internal/model/internal/pogo/...   the client, regenerated every time
 internal/model/pogo/pogo.go        pogo.Tx, pogo.IsNotFound and enums for code outside the models
 internal/model/task/task.go        the task model, scaffolded once and then yours
+internal/model/model.go            every model in one struct, scaffolded once and then yours
 ```
 
-Code outside the models, like a controller, can't import the client, so it queries through a model and uses the models' `pogo` package for the rest:
+`model.go` groups the models, so you can pass them around together (e.g. to controllers):
+
+```go
+type Model struct {
+	Lanes *lane.Model
+	Tasks *task.Model
+}
+
+func New() *Model {
+	return &Model{
+		lane.New(),
+		task.New(),
+	}
+}
+```
+
+Add your own fields and pass your dependencies to `New` (e.g. `task.New(log)`). Later runs only add the fields of new models, rename the fields of renamed models and remove the fields of deleted ones, along with their values in `New`, leaving the rest alone.
+
+Code outside the models, like a controller, can't import the client, so it queries through the models and uses the models' `pogo` package for the rest:
 
 ```go
 func (c *Controller) Show(ctx context.Context, db pogo.Tx, id int) (*task.Task, error) {
-	t, err := c.tasks.FindByID(ctx, db, id)
+	t, err := c.Tasks.FindByID(ctx, db, id)
 	if pogo.IsNotFound(err) {
 		// no task with that id
 	}

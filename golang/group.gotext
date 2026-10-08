@@ -1,0 +1,31 @@
+// Package {{ $.Package }} groups the models, so they can be passed around together (e.g. to controllers).
+package {{ $.Package }}
+
+{{- if $.Models }}
+
+import (
+	{{- range $model := $.Models }}
+	"{{ $.Import }}/{{ $model.Package }}"
+	{{- end }}
+)
+{{- end }}
+
+// Model has a field for each model, so they can be passed around together.
+// Pogo adds the fields of new models and removes the fields of deleted ones,
+// and leaves your own fields alone.
+type Model struct {
+	{{- range $model := $.Models }}
+	{{ $model.Field }} *{{ $model.Package }}.Model
+	{{- end }}
+}
+
+// New creates each model, in the order of Model's fields. Add the dependencies
+// your models need as params and pass them on (e.g. task.New(db)), since pogo
+// only adds and removes the models.
+func New() *Model {
+	return &Model{
+		{{- range $model := $.Models }}
+		{{ $model.Package }}.New(),
+		{{- end }}
+	}
+}
