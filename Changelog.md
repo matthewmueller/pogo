@@ -1,3 +1,7 @@
+# 0.3.0 / 2026-10-07
+
+- add `Or` and `Not` to group filters, which are otherwise combined with AND (e.g. `org.Where().Name("acme").Or(org.Where().IDLt(10), org.Where().NameStartsWith("ac"))`)
+
 # 0.2.1 / 2026-10-07
 
 - add `pogo2 version`, which prints the version pogo was built from
