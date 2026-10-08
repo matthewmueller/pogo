@@ -32,7 +32,9 @@ type Generator struct {
 	dialect *pogo.Dialect
 
 	// Models scaffolds a model package in the directory for each table, with
-	// the client in its internal/pogo, so only the models can import it
+	// the client in its internal/pogo, so only the models can import it. Its
+	// pogo package has the client's Tx, IsNotFound and enums for code outside
+	// of the models.
 	Models bool
 }
 
@@ -40,8 +42,9 @@ var _ pogo.Generator = (*Generator)(nil)
 
 // Generate the client in dir from the catalog, removing the files it generated
 // before that it doesn't anymore. The client's import path comes from the
-// nearest go.mod. With Models, the client is generated in dir/internal/pogo
-// and a model is scaffolded in dir for each table.
+// nearest go.mod. With Models, the client is generated in dir/internal/pogo,
+// a model is scaffolded in dir for each table and the aliases of the client
+// that code outside of the models uses are generated in dir/pogo.
 func (g *Generator) Generate(dir string, catalog *pogo.Catalog) error {
 	clientDir := dir
 	if g.Models {
@@ -59,6 +62,17 @@ func (g *Generator) Generate(dir string, catalog *pogo.Catalog) error {
 	// match dropped tables with the new tables they were renamed to
 	if g.Models {
 		if err := g.scaffold(dir, clientDir, importPath, catalog); err != nil {
+			return err
+		}
+		alias, err := g.alias(importPath, catalog)
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, filepath.FromSlash(alias.Path))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, alias.Data, 0644); err != nil {
 			return err
 		}
 	}
@@ -131,6 +145,32 @@ func (g *Generator) generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 		})
 	}
 	return templates.Generate()
+}
+
+// alias generates the package of the models that has what code outside of
+// them needs from the client at the import path, which only they can import.
+// It's named like the client's root package (e.g. pogo/pogo.go), whose Tx,
+// IsNotFound and enums it aliases.
+func (g *Generator) alias(importPath string, catalog *pogo.Catalog) (*pogo.File, error) {
+	templates, err := gotext.Parse(fsys)
+	if err != nil {
+		return nil, err
+	}
+	enums := make([]*enum, len(catalog.Enums))
+	for i, e := range catalog.Enums {
+		enums[i] = &enum{e}
+	}
+	root := path.Base(importPath)
+	templates.Add(&gotext.File{
+		Path:     path.Join(root, root+".go"),
+		Template: "alias.gotext",
+		Data:     &file{Package: root, Import: importPath, Enums: enums},
+	})
+	files, err := templates.Generate()
+	if err != nil {
+		return nil, err
+	}
+	return files[0], nil
 }
 
 // file is the template data for a generated Go file

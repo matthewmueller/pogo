@@ -140,7 +140,20 @@ pogo2 generate $DATABASE_URL -m
 
 ```
 internal/model/internal/pogo/...   the client, regenerated every time
+internal/model/pogo/pogo.go        pogo.Tx, pogo.IsNotFound and enums for code outside the models
 internal/model/task/task.go        the task model, scaffolded once and then yours
+```
+
+Code outside the models, like a controller, can't import the client, so it queries through a model and uses the models' `pogo` package for the rest:
+
+```go
+func (c *Controller) Show(ctx context.Context, db pogo.Tx, id int) (*task.Task, error) {
+	t, err := c.tasks.FindByID(ctx, db, id)
+	if pogo.IsNotFound(err) {
+		// no task with that id
+	}
+	return t, err
+}
 ```
 
 A model stays connected to its table while its `Model` struct only embeds the table's `Model` (e.g. `task.Model[Task]`). Connected models follow their table:

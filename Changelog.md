@@ -1,3 +1,7 @@
+# Unreleased
+
+- generate a `pogo` package next to the models with `-m`, which has the client's `Tx`, `IsNotFound` and enums, so code outside the models, which can't import the client, can use them
+
 # 0.3.0 / 2026-10-07
 
 - add `Or` and `Not` to group filters, which are otherwise combined with AND (e.g. `org.Where().Name("acme").Or(org.Where().IDLt(10), org.Where().NameStartsWith("ac"))`)
