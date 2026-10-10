@@ -1,3 +1,7 @@
+# Unreleased
+
+- **BREAKING:** move the aliases of `-m` from the `pogo` package into the models' package as `pogo.go`, so controllers import one package and don't clash with `github.com/matthewmueller/pogo` (e.g. `model.IsNotFound(err)`, `db model.Tx`). The old package is deleted when you regenerate
+
 # 0.4.0 / 2026-10-08
 
 - add a `pogo` package next to the models with `-m`, which has the client's `Tx`, `IsNotFound` and enums for code outside the models, which can't import the client (e.g. `if pogo.IsNotFound(err)`)

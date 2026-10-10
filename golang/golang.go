@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"go/token"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -32,9 +33,9 @@ type Generator struct {
 	dialect *pogo.Dialect
 
 	// Models scaffolds a model package in the directory for each table, with
-	// the client in its internal/pogo, so only the models can import it. Its
-	// pogo package has the client's Tx, IsNotFound and enums for code outside
-	// of the models.
+	// the client in its internal/pogo, so only the models can import it. The
+	// models' package has the client's Tx, IsNotFound and enums in pogo.go, for
+	// code outside of the models.
 	Models bool
 }
 
@@ -44,7 +45,7 @@ var _ pogo.Generator = (*Generator)(nil)
 // before that it doesn't anymore. The client's import path comes from the
 // nearest go.mod. With Models, the client is generated in dir/internal/pogo,
 // a model is scaffolded in dir for each table and the aliases of the client
-// that code outside of the models uses are generated in dir/pogo.
+// that code outside of the models uses are generated in dir/pogo.go.
 func (g *Generator) Generate(dir string, catalog *pogo.Catalog) error {
 	clientDir := dir
 	if g.Models {
@@ -64,15 +65,7 @@ func (g *Generator) Generate(dir string, catalog *pogo.Catalog) error {
 		if err := g.scaffold(dir, clientDir, importPath, catalog); err != nil {
 			return err
 		}
-		alias, err := g.alias(importPath, catalog)
-		if err != nil {
-			return err
-		}
-		path := filepath.Join(dir, filepath.FromSlash(alias.Path))
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path, alias.Data, 0644); err != nil {
+		if err := g.alias(dir, importPath, catalog); err != nil {
 			return err
 		}
 	}
@@ -147,30 +140,56 @@ func (g *Generator) generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 	return templates.Generate()
 }
 
-// alias generates the package of the models that has what code outside of
-// them needs from the client at the import path, which only they can import.
-// It's named like the client's root package (e.g. pogo/pogo.go), whose Tx,
-// IsNotFound and enums it aliases.
-func (g *Generator) alias(importPath string, catalog *pogo.Catalog) (*pogo.File, error) {
+// alias generates pogo.go in the models' package in dir, with what code
+// outside of the models needs from the client at the import path, which only
+// they can import: its Tx, IsNotFound and enums. Enums named like the Model
+// and New of model.go are skipped.
+func (g *Generator) alias(dir, importPath string, catalog *pogo.Catalog) error {
+	// the client is in the models' internal/pogo
+	pkg := path.Base(path.Dir(path.Dir(importPath)))
+	if !token.IsIdentifier(pkg) {
+		g.log.Warn("golang: skipping pogo.go, because the models' import path doesn't end in a package name", "package", pkg)
+		return nil
+	}
 	templates, err := gotext.Parse(fsys)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	enums := make([]*enum, len(catalog.Enums))
-	for i, e := range catalog.Enums {
-		enums[i] = &enum{e}
+	var enums []*enum
+	for _, e := range catalog.Enums {
+		enum := &enum{e}
+		if pascal := enum.Pascal(); pascal == "Model" || pascal == "New" {
+			g.log.Warn("golang: skipping the alias of an enum whose name collides", "enum", e.Name)
+			continue
+		}
+		enums = append(enums, enum)
 	}
-	root := path.Base(importPath)
 	templates.Add(&gotext.File{
-		Path:     path.Join(root, root+".go"),
+		Path:     "pogo.go",
 		Template: "alias.gotext",
-		Data:     &file{Package: root, Import: importPath, Enums: enums},
+		Data:     &file{Package: pkg, Import: importPath, Enums: enums},
 	})
 	files, err := templates.Generate()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return files[0], nil
+	if err := os.WriteFile(filepath.Join(dir, "pogo.go"), files[0].Data, 0644); err != nil {
+		return err
+	}
+	// the aliases had their own package before
+	old := filepath.Join(dir, "pogo")
+	if _, err := os.Stat(old); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := removeStale(old, nil); err != nil {
+		return err
+	}
+	if entries, err := os.ReadDir(old); err != nil || len(entries) > 0 {
+		return err
+	}
+	return os.Remove(old)
 }
 
 // file is the template data for a generated Go file

@@ -19,9 +19,7 @@ type Model struct {
 	{{- end }}
 }
 
-// New creates each model, in the order of Model's fields. Add the dependencies
-// your models need as params and pass them on (e.g. task.New(db)), since pogo
-// only adds and removes the models.
+// New model list. Pass dependencies to the models here.
 func New() *Model {
 	return &Model{
 		{{- range $model := $.Models }}

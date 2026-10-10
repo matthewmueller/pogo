@@ -168,7 +168,7 @@ type previousTable struct {
 
 // orphans are the connected models in dir whose tables aren't current, with
 // their tables from the client's previous packages. A table without a previous
-// package only has its package. The client and its aliases aren't models.
+// package only has its package. The client isn't a model.
 func orphans(dir, client, clientDir string, current map[string]bool) ([]*previousTable, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -176,7 +176,7 @@ func orphans(dir, client, clientDir string, current map[string]bool) ([]*previou
 	}
 	var orphans []*previousTable
 	for _, entry := range entries {
-		if !entry.IsDir() || entry.Name() == "internal" || entry.Name() == path.Base(client) || current[entry.Name()] {
+		if !entry.IsDir() || entry.Name() == "internal" || current[entry.Name()] {
 			continue
 		}
 		ok, err := connected(filepath.Join(dir, entry.Name()), client, entry.Name())
