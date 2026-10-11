@@ -1,3 +1,7 @@
+# 0.6.0 / 2026-10-11
+
+- add `pogo2 generate -v`, which logs the includes that were skipped (e.g. names that collide or foreign keys with more than one column). Without it they're no longer logged, since most schemas have a few. Warnings about models and fields are unchanged
+
 # 0.5.0 / 2026-10-11
 
 - add row locks to Postgres clients: `ForUpdate`, `ForNoKeyUpdate`, `ForShare` and `ForKeyShare`, with `NoWait` and `SkipLocked` (e.g. `job.Find(ctx, tx, job.Where().Status("queued"), job.ForUpdate().SkipLocked())`). Locks need a transaction, and lock included rows too, except with the include's `Limit`, `Offset` or `SkipLocked`
