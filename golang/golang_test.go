@@ -236,6 +236,20 @@ func TestGenerateIncludeReserved(t *testing.T) {
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose name collides with a column, a filter or another include" table=items include=Or foreign_key=items_or_id_fkey`))
 }
 
+// tables named like the lock functions and type don't collide with them
+func TestGenerateLockNames(t *testing.T) {
+	is := is.New(t)
+	tables := make([]*pogo.Table, 0, 5)
+	for _, name := range []string{"locks", "for_updates", "for_no_key_updates", "for_shares", "for_key_shares"} {
+		tables = append(tables, &pogo.Table{Name: name, Columns: []*pogo.Column{{Name: "id", Type: &types.Int32{}}}})
+	}
+	files, err := generate(t, golang.New(logs.Default(), postgres.Dialect), importPath, &pogo.Catalog{Tables: tables})
+	is.NoErr(err)
+	code := file(t, files, "lock/lock.go")
+	is.True(!strings.Contains(code, "type Lock = pogo.Lock"))
+	is.True(strings.Contains(code, "type Lock pogo.Locks[pogo.Lock]"))
+}
+
 // database comments document the rows and their fields
 func TestGenerateComments(t *testing.T) {
 	is := is.New(t)

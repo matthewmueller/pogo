@@ -22,6 +22,7 @@ type Dialect struct {
 	NullsFirst      bool   // NULLs sort first with ASC (SQLite) instead of last (Postgres)
 	UpsertGenerated bool   // keys the database generates can be upserted by (SQLite's rowids)
 	JSONEquality    bool   // jsonb compares by contents, so it has = and != filters (Postgres)
+	Locks           bool   // rows can be locked with FOR UPDATE and the other locking clauses (Postgres)
 }
 
 // Generator generates a client in a directory from the catalog

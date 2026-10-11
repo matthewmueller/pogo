@@ -20,7 +20,8 @@ type {{ $t.Pascal }} = {{ $t.Qualified }}
 {{- end }}
 
 // Condition is a condition for the {{ $t.Backticked }} table, made by [Where], [OrderBy],
-// [Limit]{{ if $t.Includes }}, [Offset] and [Include]{{ else }} and [Offset]{{ end }}. Another table's conditions don't compile.
+// [Limit]{{ if $t.Includes }}, [Offset] and [Include]{{ else }} and [Offset]{{ end }}.{{ if $t.Locks }} [ForUpdate] and the
+// other locks are conditions too.{{ end }} Another table's conditions don't compile.
 type Condition = {{ $.Root }}.Condition[{{ $row }}]
 
 // table describes the {{ $t.Backticked }} table
@@ -77,6 +78,36 @@ func Limit(n int) Condition {
 func Offset(n int) Condition {
 	return table.Offset(n)
 }
+{{- if $t.Locks }}
+
+// ForUpdate locks the rows that [Find] and [FindMany] find until the
+// transaction ends, so other transactions can't update, delete or lock them.
+// db must be a transaction. In an include, it locks the included rows, unless
+// the include has a [Limit] or [Offset].
+func ForUpdate() *Lock {
+	return (*Lock)(table.Lock("FOR UPDATE"))
+}
+
+// ForNoKeyUpdate locks the rows like [ForUpdate], but lets other transactions
+// lock them with [ForKeyShare] (e.g. to create rows that reference them). Use
+// it to update the rows without changing their keys.
+func ForNoKeyUpdate() *Lock {
+	return (*Lock)(table.Lock("FOR NO KEY UPDATE"))
+}
+
+// ForShare locks the rows that [Find] and [FindMany] find until the
+// transaction ends, so other transactions can't update or delete them, but
+// can lock them with ForShare or [ForKeyShare] too. db must be a transaction.
+func ForShare() *Lock {
+	return (*Lock)(table.Lock("FOR SHARE"))
+}
+
+// ForKeyShare locks the rows like [ForShare], but only keeps other
+// transactions from deleting them or changing their keys
+func ForKeyShare() *Lock {
+	return (*Lock)(table.Lock("FOR KEY SHARE"))
+}
+{{- end }}
 {{- if $t.Includes }}
 
 // Include starts an include for [FindMany] and the functions that find rows,
@@ -233,6 +264,28 @@ func (Model[Row]) Limit(n int) Condition {
 func (Model[Row]) Offset(n int) Condition {
 	return Offset(n)
 }
+{{- if $t.Locks }}
+
+// ForUpdate is [ForUpdate]
+func (Model[Row]) ForUpdate() *Lock {
+	return ForUpdate()
+}
+
+// ForNoKeyUpdate is [ForNoKeyUpdate]
+func (Model[Row]) ForNoKeyUpdate() *Lock {
+	return ForNoKeyUpdate()
+}
+
+// ForShare is [ForShare]
+func (Model[Row]) ForShare() *Lock {
+	return ForShare()
+}
+
+// ForKeyShare is [ForKeyShare]
+func (Model[Row]) ForKeyShare() *Lock {
+	return ForKeyShare()
+}
+{{- end }}
 {{- if $t.Includes }}
 
 // Include is [Include]
@@ -434,6 +487,34 @@ func (s *Sort) {{ $column.Pascal }}{{ $sort.Method }}() *Sort {
 func (s *Sort) sorts() *{{ $.Root }}.Sorts[{{ $row }}] {
 	return (*{{ $.Root }}.Sorts[{{ $row }}])(s)
 }
+{{- if $t.Locks }}
+
+// Lock locks rows in the {{ $t.Backticked }} table until the transaction ends. Start one
+// with [ForUpdate], [ForNoKeyUpdate], [ForShare] or [ForKeyShare]. It waits for
+// rows that another transaction locked, unless it's [Lock.NoWait] or
+// [Lock.SkipLocked].
+type Lock {{ $.Root }}.Locks[{{ $row }}]
+
+// NoWait returns an error instead of waiting for rows that another
+// transaction locked
+func (l *Lock) NoWait() *Lock {
+	l.locks().NoWait()
+	return l
+}
+
+// SkipLocked skips rows that another transaction locked, instead of waiting
+// for them (e.g. to take jobs from a queue). Included rows can't be skipped,
+// since they'd look like they don't exist.
+func (l *Lock) SkipLocked() *Lock {
+	l.locks().SkipLocked()
+	return l
+}
+
+// locks is the lock as its runtime type
+func (l *Lock) locks() *{{ $.Root }}.Locks[{{ $row }}] {
+	return (*{{ $.Root }}.Locks[{{ $row }}])(l)
+}
+{{- end }}
 
 {{- with $t.Includes }}
 

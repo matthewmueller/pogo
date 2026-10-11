@@ -79,11 +79,7 @@ func snapshot(ctx context.Context, db Tx, fn func(Tx) error) error {
 	begin, ok := db.(interface {
 		BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 	})
-	// a connection can also be in a transaction begun with SQL
-	if conn, isConn := db.(interface{ PgConn() *pgconn.PgConn }); isConn && conn.PgConn().TxStatus() != 'I' {
-		ok = false
-	}
-	if !ok {
+	if !ok || inTransaction(db) {
 		return fn(db)
 	}
 	tx, err := begin.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -92,5 +88,61 @@ func snapshot(ctx context.Context, db Tx, fn func(Tx) error) error {
 	}
 	// the transaction only reads, so there's nothing to commit
 	defer tx.Rollback(ctx)
-	return fn(tx)
+	return fn(snapshotTx{tx})
+}
+
+// snapshotTx is the transaction that snapshot begins, which only reads, so it
+// can't lock rows
+type snapshotTx struct {
+	pgx.Tx
+}
+
+// inTransaction is true if db is a transaction that rows can be locked in,
+// like a pgx.Tx, but not the snapshot's. A Tx that can't begin a transaction
+// is one.
+func inTransaction(db Tx) bool {
+	switch db := db.(type) {
+	case snapshotTx:
+		return false
+	// a connection can also be in a transaction begun with SQL
+	case interface{ PgConn() *pgconn.PgConn }:
+		return db.PgConn().TxStatus() != 'I'
+	case interface {
+		BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
+	}:
+		return false
+	}
+	return true
+}
+
+// Lock locks the rows found with the locking clause (e.g. FOR UPDATE) until
+// the transaction ends. It's used by the generated table packages.
+func (t *Table[Row, Model]) Lock(strength string) *Locks[Row] {
+	return &Locks[Row]{lock[Row]{strength: strength}}
+}
+
+// Locks is the locking clause of a table package's ForUpdate, ForNoKeyUpdate,
+// ForShare or ForKeyShare. It's used by the generated table packages.
+type Locks[Row any] struct {
+	lock[Row]
+}
+
+// NoWait returns an error instead of waiting for rows that another
+// transaction locked
+func (l *Locks[Row]) NoWait() {
+	l.wait = " NOWAIT"
+}
+
+// SkipLocked skips rows that another transaction locked
+func (l *Locks[Row]) SkipLocked() {
+	l.wait = " SKIP LOCKED"
+}
+
+type lock[Row any] struct {
+	strength string // e.g. FOR UPDATE
+	wait     string // NOWAIT or SKIP LOCKED, which waits when it's empty
+}
+
+func (l *lock[Row]) clause() *clause[Row] {
+	return &clause[Row]{kind: "LOCK", format: l.strength + l.wait}
 }

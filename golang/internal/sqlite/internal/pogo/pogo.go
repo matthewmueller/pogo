@@ -74,7 +74,7 @@ type Where[Row any] interface {
 
 // clause is a SQL fragment with params
 type clause[Row any] struct {
-	kind     string // WHERE, ORDER BY, LIMIT, OFFSET, PARTITION BY or INCLUDE
+	kind     string // WHERE, ORDER BY, LIMIT, OFFSET, PARTITION BY, INCLUDE or LOCK
 	format   string
 	params   []any
 	n        int                                       // rows for LIMIT and OFFSET
@@ -234,6 +234,9 @@ func (t *Table[Row, Model]) Subquery(column string, where Where[Row]) (string, [
 // include failed instead
 func (t *Table[Row, Model]) findMany(ctx context.Context, db Tx, conds []Condition[Row]) ([]*Model, error) {
 	clauses, preloads := conditions(0, conds)
+	if err := clauses.lockable(db); err != nil {
+		return nil, err
+	}
 	return preload[Row, Model](ctx, db, clauses.find(t.Name, t.Select), clauses.params, preloads)
 }
 
@@ -577,6 +580,8 @@ type clauses struct {
 	order     string
 	limit     string // LIMIT and OFFSET, or a WHERE on the row numbers with a partition
 	partition string // column whose rows are numbered, so the limit applies to each value
+	lock      string // locking clause (e.g. FOR UPDATE SKIP LOCKED)
+	included  bool   // rows are included for each parent
 	params    []any
 }
 
@@ -585,9 +590,27 @@ type clauses struct {
 // the rows with each value (e.g. the first 3 rows for each parent).
 func (c *clauses) find(table, columns string) string {
 	if c.partition == "" {
-		return "SELECT " + columns + " FROM " + table + c.where + c.order + c.limit
+		return "SELECT " + columns + " FROM " + table + c.where + c.order + c.limit + c.lock
 	}
 	return "SELECT " + columns + " FROM (SELECT *, row_number() OVER (PARTITION BY " + c.partition + c.order + `) AS "_pogo_row" FROM ` + table + c.where + `) AS "_pogo_rows"` + c.limit + c.order
+}
+
+// lockable returns an error if the clauses lock rows that can't be locked.
+// Rows numbered for each parent can't be locked, included rows can't be
+// skipped, since they'd look like they don't exist, and locks need a
+// transaction to be held in.
+func (c *clauses) lockable(db Tx) error {
+	if c.lock == "" {
+		return nil
+	}
+	lock := strings.TrimSpace(c.lock)
+	if c.partition != "" {
+		return fmt.Errorf("%s can't lock rows with a limit or offset in an include", lock)
+	}
+	if c.included && strings.HasSuffix(lock, " SKIP LOCKED") {
+		return fmt.Errorf("%s can't skip rows in an include", lock)
+	}
+	return nil
 }
 
 // conditions turns the conditions into clauses, numbering their params after
@@ -634,8 +657,11 @@ func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(co
 			offset = part
 		case "PARTITION BY":
 			partition = part
+			c.included = true
 		case "INCLUDE":
 			preloads = append(preloads, part.preloads...)
+		case "LOCK":
+			c.lock = " " + part.format
 		}
 	}
 	if len(wheres) > 0 {
@@ -741,6 +767,10 @@ func links[P, C comparable, Row any](ctx context.Context, db Tx, target *Table[R
 	// the parents are the first params, followed by the conditions'
 	parent, params := in(joinParent, 1, parents)
 	clauses, _ := conditions(len(params), append(slices.Clip(conds), partition[Row]{`"_pogo_parent"`}))
+	// the target's own query locks its rows, so the join table's aren't locked
+	if err := clauses.lockable(db); err != nil {
+		return nil, err
+	}
 	in := ` FROM ` + join + ` WHERE ` + parent
 	// without a limit or offset, the target's own query filters and sorts its
 	// rows, so the join table's rows are enough

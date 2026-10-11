@@ -8,4 +8,5 @@ var Dialect = &pogo.Dialect{
 	Arrays:       true,
 	Defaults:     true,
 	JSONEquality: true,
+	Locks:        true,
 }

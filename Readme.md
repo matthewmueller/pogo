@@ -97,6 +97,26 @@ orgs, err := org.FindMany(ctx, db,
 )
 ```
 
+### Locks
+
+Lock the rows you find until the transaction ends, so other transactions can't change them in between. Locks need a transaction:
+
+```go
+tx, err := db.Begin(ctx)
+defer tx.Rollback(ctx)
+
+// take the oldest queued job that no other worker has taken
+next, err := job.Find(ctx, tx,
+	job.Where().Status("queued"),
+	job.OrderBy().IDAsc(),
+	job.ForUpdate().SkipLocked(),
+)
+next, err = job.UpdateByID(ctx, tx, next.ID, job.New().Status("running"))
+err = tx.Commit(ctx)
+```
+
+`ForUpdate`, `ForNoKeyUpdate`, `ForShare` and `ForKeyShare` are Postgres's lock strengths. Locks wait for rows that another transaction locked, unless they're `NoWait`, which returns an error, or `SkipLocked`, which skips them. A lock in an include locks the included rows too, but can't skip them, since they'd look like they don't exist, or lock them with the include's `Limit` or `Offset`.
+
 ### Models
 
 Each table's package has a `Model[Row]` with its functions as methods, which return the rows as `Row`. Embed the row and the model in your own types to add methods to them:
@@ -207,6 +227,7 @@ The client has the same packages and API on top of `database/sql`, so query it w
 - JSON columns take any value, which is marshaled to text, and don't have filters.
 - Tables without a primary key don't get a `rowid` field or keyed methods.
 - Includes read in a transaction, so use WAL mode to keep them from blocking writes on other connections.
+- Rows can't be locked, so there's no `ForUpdate`. Begin the transaction with `BEGIN IMMEDIATE` to keep other connections from writing until it ends.
 - A model's row has to embed the table's row, since rows are read into the embedded row's fields.
 - Times are written in SQLite's format, whatever the driver's own format is, so they compare with `CURRENT_TIMESTAMP` and work with SQLite's date functions. Timestamps are written in UTC, and dates in their own time zone.
 

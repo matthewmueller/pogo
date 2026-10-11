@@ -1520,3 +1520,203 @@ func TestIncludeLimitNegative(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(cards[0].Labels, []*pogo.Label{})
 }
+
+// begin a transaction that's rolled back when the test ends
+func begin(t testing.TB, db *testDB) pgx.Tx {
+	t.Helper()
+	tx, err := db.Begin(t.Context())
+	is.New(t).NoErr(err)
+	t.Cleanup(func() { tx.Rollback(context.Background()) })
+	return tx
+}
+
+// isLocked is true if the error is because a row was locked by another
+// transaction and the lock didn't wait
+func isLocked(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "55P03"
+}
+
+func TestLock(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	tx := begin(t, db)
+	db.queries = nil
+	found, err := project.Find(ctx, tx, project.OrderBy().IDAsc(), project.ForUpdate())
+	is.NoErr(err)
+	is.Equal(found.Slug, "api")
+	is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "projects" ORDER BY "id" ASC LIMIT $1 FOR UPDATE`})
+	// another transaction can't lock the row without waiting
+	other := begin(t, db)
+	_, err = project.FindByID(ctx, other, found.ID, project.ForUpdate().NoWait())
+	is.True(isLocked(err))
+	other.Rollback(ctx)
+	// or skips it
+	other = begin(t, db)
+	next, err := project.Find(ctx, other, project.OrderBy().IDAsc(), project.ForUpdate().SkipLocked())
+	is.NoErr(err)
+	is.Equal(next.Slug, "web")
+	// the lock is held until the transaction ends
+	is.NoErr(tx.Rollback(ctx))
+	_, err = project.FindByID(ctx, begin(t, db), found.ID, project.ForUpdate().NoWait())
+	is.NoErr(err)
+}
+
+func TestLockStrengths(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	tx := begin(t, db)
+	tests := []struct {
+		lock   *project.Lock
+		expect string
+	}{
+		{project.ForUpdate(), `FOR UPDATE`},
+		{project.ForNoKeyUpdate(), `FOR NO KEY UPDATE`},
+		{project.ForShare(), `FOR SHARE`},
+		{project.ForKeyShare(), `FOR KEY SHARE`},
+		{project.ForUpdate().NoWait(), `FOR UPDATE NOWAIT`},
+		{project.ForNoKeyUpdate().SkipLocked(), `FOR NO KEY UPDATE SKIP LOCKED`},
+		{project.ForShare().SkipLocked().NoWait(), `FOR SHARE NOWAIT`},
+		{project.ForKeyShare().NoWait(), `FOR KEY SHARE NOWAIT`},
+	}
+	for _, test := range tests {
+		db.queries = nil
+		projects, err := project.FindMany(ctx, tx, project.Where().Slug("api"), test.lock)
+		is.NoErr(err)
+		is.Equal(len(projects), 1)
+		is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "projects" WHERE "slug" = $1 ` + test.expect})
+	}
+	// the last lock is used
+	db.queries = nil
+	_, err := project.FindMany(ctx, tx, project.ForShare(), project.ForUpdate())
+	is.NoErr(err)
+	is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "projects" FOR UPDATE`})
+}
+
+// locks are released at the end of a statement outside a transaction, so
+// they need one
+func TestLockNeedsTransaction(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	_, err := project.FindByID(ctx, db, 1, project.ForUpdate())
+	is.Equal(err.Error(), `pogo: unable to find project: FOR UPDATE needs a transaction`)
+	_, err = project.FindMany(ctx, db, project.ForKeyShare().SkipLocked())
+	is.Equal(err.Error(), `pogo: unable to find project: FOR KEY SHARE SKIP LOCKED needs a transaction`)
+	url, err := getUrl()
+	is.NoErr(err)
+	conn, err := pgx.Connect(ctx, url)
+	is.NoErr(err)
+	defer conn.Close(context.Background())
+	_, err = project.FindByID(ctx, conn, 1, project.ForUpdate())
+	is.Equal(err.Error(), `pogo: unable to find project: FOR UPDATE needs a transaction`)
+	// a connection can be in a transaction begun with SQL
+	_, err = conn.Exec(ctx, `BEGIN`)
+	is.NoErr(err)
+	_, err = project.FindByID(ctx, conn, 1, project.ForUpdate())
+	is.NoErr(err)
+	_, err = conn.Exec(ctx, `ROLLBACK`)
+	is.NoErr(err)
+}
+
+// locks in includes lock the included rows
+func TestLockInclude(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	tx := begin(t, db)
+	db.queries = nil
+	acme, err := org.FindByID(ctx, tx, 1, org.ForUpdate(), org.Include().Projects(project.OrderBy().IDAsc(), project.ForUpdate()))
+	is.NoErr(err)
+	is.Equal(len(acme.Projects), 2)
+	// the includes run in the transaction, not a snapshot
+	is.Equal(db.queries, []string{
+		`SELECT "id", "name" FROM "orgs" WHERE "id" = $1 FOR UPDATE`,
+		`SELECT "id", "org_id", "slug" FROM "projects" WHERE "org_id" = ANY($1) ORDER BY "id" ASC FOR UPDATE`,
+	})
+	other := begin(t, db)
+	_, err = project.FindByID(ctx, other, 2, project.ForUpdate().NoWait())
+	is.True(isLocked(err))
+	// includes outside a transaction read a snapshot, which can't lock rows
+	_, err = org.FindMany(ctx, db, org.Include().Projects(project.ForUpdate()))
+	is.Equal(err.Error(), `pogo: unable to find org: include Org.Projects: FOR UPDATE needs a transaction`)
+}
+
+// a lock can't lock the rows of each parent, which are numbered with a limit
+// or offset
+func TestLockIncludeLimit(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	tx := begin(t, db)
+	_, err := org.FindMany(ctx, tx, org.Include().Projects(project.OrderBy().IDAsc(), project.Limit(1), project.ForUpdate()))
+	is.Equal(err.Error(), `pogo: unable to find org: include Org.Projects: FOR UPDATE can't lock rows with a limit or offset in an include`)
+	_, err = card.FindMany(ctx, tx, card.Include().Labels(label.OrderBy().IDAsc(), label.Offset(1), label.ForShare()))
+	is.Equal(err.Error(), `pogo: unable to find card: include Card.Labels: FOR SHARE can't lock rows with a limit or offset in an include`)
+	// the rows found can be limited
+	_, err = org.FindMany(ctx, tx, org.Limit(1), org.ForUpdate(), org.Include().Projects(project.ForUpdate()))
+	is.NoErr(err)
+}
+
+// skipped rows in an include would look like they don't exist
+func TestLockIncludeSkipLocked(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	tx := begin(t, db)
+	_, err := project.FindMany(ctx, tx, project.Include().Org(org.ForUpdate().SkipLocked()))
+	is.Equal(err.Error(), `pogo: unable to find project: include Project.Org: FOR UPDATE SKIP LOCKED can't skip rows in an include`)
+	_, err = card.FindMany(ctx, tx, card.Include().Labels(label.ForShare().SkipLocked()))
+	is.Equal(err.Error(), `pogo: unable to find card: include Card.Labels: FOR SHARE SKIP LOCKED can't skip rows in an include`)
+	// the rows found can be skipped, and their includes wait instead
+	_, err = project.FindMany(ctx, tx, project.ForUpdate().SkipLocked(), project.Include().Org(org.ForUpdate().NoWait()))
+	is.NoErr(err)
+}
+
+// many to many includes lock the included rows, but not the join table's
+func TestLockManyToMany(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	tx := begin(t, db)
+	db.queries = nil
+	cards, err := card.FindMany(ctx, tx, card.OrderBy().IDAsc(), card.Include().Labels(label.OrderBy().NameAsc(), label.ForUpdate()))
+	is.NoErr(err)
+	is.Equal(len(cards[0].Labels), 2)
+	is.Equal(db.queries, []string{
+		`SELECT "id", "lane_id", "parent_id", "title" FROM "cards" ORDER BY "id" ASC`,
+		`SELECT "card_id", "label_id" FROM "cards_labels" WHERE "card_id" = ANY($1)`,
+		`SELECT "id", "name" FROM "labels" WHERE "id" = ANY($1) ORDER BY "name" ASC FOR UPDATE`,
+	})
+	other := begin(t, db)
+	_, err = cardlabel.FindMany(ctx, other, cardlabel.ForUpdate().NoWait())
+	is.NoErr(err)
+	_, err = label.FindByID(ctx, other, 1, label.ForUpdate().NoWait())
+	is.True(isLocked(err))
+}
+
+func TestModelLock(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	orgs := &orgModel{}
+	tx := begin(t, db)
+	acme, err := orgs.FindByID(ctx, tx, 1, orgs.ForNoKeyUpdate())
+	is.NoErr(err)
+	is.Equal(acme.Name, "acme")
+	_, err = orgs.FindByID(ctx, begin(t, db), 1, orgs.ForUpdate().NoWait())
+	is.True(isLocked(err))
+	// rows that reference it can still be created
+	_, err = project.Create(ctx, begin(t, db), project.New().OrgID(1).Slug("cli"))
+	is.NoErr(err)
+}

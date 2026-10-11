@@ -14,7 +14,8 @@ import (
 type LogNote = pogo.LogNote
 
 // Condition is a condition for the `log_notes` table, made by [Where], [OrderBy],
-// [Limit] and [Offset]. Another table's conditions don't compile.
+// [Limit] and [Offset]. [ForUpdate] and the
+// other locks are conditions too. Another table's conditions don't compile.
 type Condition = pogo.Condition[LogNote]
 
 // table describes the `log_notes` table
@@ -55,6 +56,34 @@ func Limit(n int) Condition {
 // so the rows are in a stable order.
 func Offset(n int) Condition {
 	return table.Offset(n)
+}
+
+// ForUpdate locks the rows that [Find] and [FindMany] find until the
+// transaction ends, so other transactions can't update, delete or lock them.
+// db must be a transaction. In an include, it locks the included rows, unless
+// the include has a [Limit] or [Offset].
+func ForUpdate() *Lock {
+	return (*Lock)(table.Lock("FOR UPDATE"))
+}
+
+// ForNoKeyUpdate locks the rows like [ForUpdate], but lets other transactions
+// lock them with [ForKeyShare] (e.g. to create rows that reference them). Use
+// it to update the rows without changing their keys.
+func ForNoKeyUpdate() *Lock {
+	return (*Lock)(table.Lock("FOR NO KEY UPDATE"))
+}
+
+// ForShare locks the rows that [Find] and [FindMany] find until the
+// transaction ends, so other transactions can't update or delete them, but
+// can lock them with ForShare or [ForKeyShare] too. db must be a transaction.
+func ForShare() *Lock {
+	return (*Lock)(table.Lock("FOR SHARE"))
+}
+
+// ForKeyShare locks the rows like [ForShare], but only keeps other
+// transactions from deleting them or changing their keys
+func ForKeyShare() *Lock {
+	return (*Lock)(table.Lock("FOR KEY SHARE"))
 }
 
 // Create a row in the `log_notes` table and return it. Columns that the
@@ -166,6 +195,26 @@ func (Model[Row]) Limit(n int) Condition {
 // Offset is [Offset]
 func (Model[Row]) Offset(n int) Condition {
 	return Offset(n)
+}
+
+// ForUpdate is [ForUpdate]
+func (Model[Row]) ForUpdate() *Lock {
+	return ForUpdate()
+}
+
+// ForNoKeyUpdate is [ForNoKeyUpdate]
+func (Model[Row]) ForNoKeyUpdate() *Lock {
+	return ForNoKeyUpdate()
+}
+
+// ForShare is [ForShare]
+func (Model[Row]) ForShare() *Lock {
+	return ForShare()
+}
+
+// ForKeyShare is [ForKeyShare]
+func (Model[Row]) ForKeyShare() *Lock {
+	return ForKeyShare()
 }
 
 // Create is [Create] for Row
@@ -474,4 +523,30 @@ func (s *Sort) LoggedOnDesc() *Sort {
 // sorts that the sort adds
 func (s *Sort) sorts() *pogo.Sorts[LogNote] {
 	return (*pogo.Sorts[LogNote])(s)
+}
+
+// Lock locks rows in the `log_notes` table until the transaction ends. Start one
+// with [ForUpdate], [ForNoKeyUpdate], [ForShare] or [ForKeyShare]. It waits for
+// rows that another transaction locked, unless it's [Lock.NoWait] or
+// [Lock.SkipLocked].
+type Lock pogo.Locks[LogNote]
+
+// NoWait returns an error instead of waiting for rows that another
+// transaction locked
+func (l *Lock) NoWait() *Lock {
+	l.locks().NoWait()
+	return l
+}
+
+// SkipLocked skips rows that another transaction locked, instead of waiting
+// for them (e.g. to take jobs from a queue). Included rows can't be skipped,
+// since they'd look like they don't exist.
+func (l *Lock) SkipLocked() *Lock {
+	l.locks().SkipLocked()
+	return l
+}
+
+// locks is the lock as its runtime type
+func (l *Lock) locks() *pogo.Locks[LogNote] {
+	return (*pogo.Locks[LogNote])(l)
 }

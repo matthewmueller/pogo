@@ -39,10 +39,14 @@ func (t *table) Path() string {
 // declared are the names that every table package declares
 var declared = []string{"Condition", "Input", "Filter", "Sort", "Includes", "Model", "New", "Where", "OrderBy", "Limit", "Offset", "Include", "Create", "Find"}
 
+// declaredLocks are the names that table packages declare when rows can be
+// locked
+var declaredLocks = []string{"Lock", "ForUpdate", "ForNoKeyUpdate", "ForShare", "ForKeyShare"}
+
 // Aliased is true if the table's package aliases its row type, which it
 // doesn't when the name is already declared (e.g. inputs => Input)
 func (t *table) Aliased() bool {
-	return !slices.Contains(declared, t.Pascal())
+	return !slices.Contains(declared, t.Pascal()) && !(t.Locks() && slices.Contains(declaredLocks, t.Pascal()))
 }
 
 // Row is the row type in the table's package (e.g. Task or pogo.Input)
@@ -185,6 +189,12 @@ func (t *table) Defaults() string {
 // Batched is true if the driver sends many statements in one round trip
 func (t *table) Batched() bool {
 	return !t.target.driver.databaseSQL
+}
+
+// Locks is true if rows can be locked with FOR UPDATE and the other locking
+// clauses
+func (t *table) Locks() bool {
+	return t.target.dialect.Locks
 }
 
 // ScanFields is true if rows are scanned through their fields() method, which

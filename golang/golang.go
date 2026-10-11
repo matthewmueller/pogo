@@ -114,6 +114,7 @@ func (g *Generator) generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 		Import:  importPath,
 		Enums:   enums,
 		Tables:  tables,
+		Locks:   g.dialect.Locks,
 	}
 	templates.Add(&gotext.File{Path: "pogo.go", Template: "pogo.gotext", Data: data})
 	templates.Add(&gotext.File{Path: strings.TrimSuffix(target.driver.runtime, "text"), Template: target.driver.runtime, Data: data})
@@ -199,6 +200,7 @@ type file struct {
 	Enums   []*enum  // set for the root package
 	Tables  []*table // set for the root package
 	Table   *table   // set for table files
+	Locks   bool     // rows can be locked, which the root package's runtime checks
 }
 
 // Root is the name of the root package
