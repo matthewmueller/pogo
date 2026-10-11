@@ -1,5 +1,7 @@
-# Unreleased
+# 0.5.0 / 2026-10-11
 
+- add row locks to Postgres clients: `ForUpdate`, `ForNoKeyUpdate`, `ForShare` and `ForKeyShare`, with `NoWait` and `SkipLocked` (e.g. `job.Find(ctx, tx, job.Where().Status("queued"), job.ForUpdate().SkipLocked())`). Locks need a transaction, and lock included rows too, except with the include's `Limit`, `Offset` or `SkipLocked`
+- **BREAKING:** Postgres tables named `locks`, `for_updates`, `for_no_key_updates`, `for_shares` or `for_key_shares` no longer alias their row in their package, since the lock functions use those names (e.g. `pogo.Lock` instead of `lock.Lock`)
 - **BREAKING:** move the aliases of `-m` from the `pogo` package into the models' package as `pogo.go`, so controllers import one package and don't clash with `github.com/matthewmueller/pogo` (e.g. `model.IsNotFound(err)`, `db model.Tx`). The old package is deleted when you regenerate
 
 # 0.4.0 / 2026-10-08
