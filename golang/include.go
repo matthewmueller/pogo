@@ -160,7 +160,7 @@ func includes(log *slog.Logger, parent *table, tables []*table) []*include {
 	var includes []*include
 	for _, foreign := range parentTable.ForeignKeys {
 		if len(foreign.Columns) != 1 {
-			log.Warn("golang: skipping includes for a foreign key with more than one column", "table", parentTable.Name, "foreign_key", foreign.Name)
+			log.Debug("golang: skipping includes for a foreign key with more than one column", "table", parentTable.Name, "foreign_key", foreign.Name)
 			continue
 		}
 		includes = append(includes, &include{
@@ -227,7 +227,7 @@ func includes(log *slog.Logger, parent *table, tables []*table) []*include {
 		if include.keyable() {
 			return false
 		}
-		log.Warn("golang: skipping include whose keys can't be matched", "table", parentTable.Name, "include", include.Name, "foreign_key", include.foreign.Name)
+		log.Debug("golang: skipping include whose keys can't be matched", "table", parentTable.Name, "include", include.Name, "foreign_key", include.foreign.Name)
 		return true
 	})
 	// skip ambiguous names, rather than failing on schemas that worked before.
@@ -250,7 +250,7 @@ func includes(log *slog.Logger, parent *table, tables []*table) []*include {
 		if names[include.Name] == 1 {
 			return false
 		}
-		log.Warn("golang: skipping include whose name collides with a column, a filter or another include", "table", parentTable.Name, "include", include.Name, "foreign_key", include.foreign.Name)
+		log.Debug("golang: skipping include whose name collides with a column, a filter or another include", "table", parentTable.Name, "include", include.Name, "foreign_key", include.foreign.Name)
 		return true
 	})
 }

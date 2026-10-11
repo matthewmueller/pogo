@@ -452,7 +452,7 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 		// inspected, so their foreign keys are skipped.
 		referenceTable, ok := tableMap[referenceOid]
 		if !ok {
-			log.Warn("postgres: skipping foreign key to a table outside the search path", "table", table.Name, "foreign_key", foreign.Name)
+			log.Debug("postgres: skipping foreign key to a table outside the search path", "table", table.Name, "foreign_key", foreign.Name)
 			continue
 		}
 		foreign.Reference = &pogo.ForeignReference{

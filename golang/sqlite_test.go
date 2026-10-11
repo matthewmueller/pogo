@@ -73,7 +73,7 @@ func TestGenerateSQLiteFallback(t *testing.T) {
 func TestGenerateSQLiteIncludesSkipped(t *testing.T) {
 	is := is.New(t)
 	log := new(bytes.Buffer)
-	_, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), sqlite.Dialect), sqliteImport, inspectSQLite(t))
+	_, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, debug)), sqlite.Dialect), sqliteImport, inspectSQLite(t))
 	is.NoErr(err)
 	// rankings.host references hosts, but Host is already the column's field
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose name collides with a column, a filter or another include" table=rankings include=Host foreign_key=rankings_host_fkey`))

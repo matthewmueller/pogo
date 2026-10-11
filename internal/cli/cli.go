@@ -118,6 +118,7 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 		cmd.Flag("target", "target generator").Enum(&in.Language, "go").Default("go")
 		cmd.Flag("out", "output directory").Short('o').Optional().String(&in.OutDir)
 		cmd.Flag("model", "scaffold model packages").Short('m').Bool(&in.Model).Default(false)
+		cmd.Flag("verbose", "log the includes that were skipped").Short('v').Bool(&in.Verbose).Default(false)
 		cmd.Run(func(ctx context.Context) error {
 			return c.Generate(ctx, in)
 		})
@@ -228,9 +229,14 @@ type Generate struct {
 	Url      string
 	OutDir   *string
 	Model    bool
+	Verbose  bool
 }
 
 func (c *CLI) Generate(ctx context.Context, in *Generate) error {
+	// skipped includes are debug logs, since most schemas have a few
+	if in.Verbose {
+		c.logLevel = "debug"
+	}
 	log, err := c.log()
 	if err != nil {
 		return err

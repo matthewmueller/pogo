@@ -97,6 +97,8 @@ orgs, err := org.FindMany(ctx, db,
 )
 ```
 
+Foreign keys that can't be included are skipped, like ones whose include would have the same name as a column or another include. `pogo2 generate -v` logs them.
+
 ### Locks
 
 Lock the rows you find until the transaction ends, so other transactions can't change them in between. Locks need a transaction:

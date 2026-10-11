@@ -89,7 +89,7 @@ func TestInspectForeignKeyMissingTable(t *testing.T) {
 	is := is.New(t)
 	path := create(t, `create table posts (id integer primary key, blog_id integer references blogs (id))`)
 	log := new(bytes.Buffer)
-	catalog, err := sqlite.Inspect(t.Context(), slog.New(slog.NewTextHandler(log, nil)), path)
+	catalog, err := sqlite.Inspect(t.Context(), slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug})), path)
 	is.NoErr(err)
 	is.Equal(len(catalog.Tables[0].ForeignKeys), 0)
 	is.True(bytes.Contains(log.Bytes(), []byte(`msg="sqlite: skipping foreign key to a table that doesn't exist" db=sqlite method=inspect table=posts foreign_key=posts_blog_id_fkey`)))

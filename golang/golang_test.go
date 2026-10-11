@@ -27,6 +27,9 @@ import (
 // importPath of the generated postgres client, which its integration tests use
 const importPath = "github.com/matthewmueller/pogo/golang/internal/postgres/internal/pogo"
 
+// debug logs the includes that are skipped
+var debug = &slog.HandlerOptions{Level: slog.LevelDebug}
+
 func getUrl() (string, error) {
 	url, ok := os.LookupEnv("TEST_POSTGRES_URL")
 	if !ok {
@@ -185,7 +188,7 @@ func TestGenerateIncludesSkipped(t *testing.T) {
 	catalog, err := postgres.Inspect(t.Context(), logs.Default(), url)
 	is.NoErr(err)
 	log := new(bytes.Buffer)
-	_, err = generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect), importPath, catalog)
+	_, err = generate(t, golang.New(slog.New(slog.NewTextHandler(log, debug)), postgres.Dialect), importPath, catalog)
 	is.NoErr(err)
 	// rankings.host references hosts, but Host is already the column's field
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose name collides with a column, a filter or another include" table=rankings include=Host foreign_key=rankings_host_fkey`))
@@ -208,7 +211,7 @@ func TestGenerateIncludeKeyTypes(t *testing.T) {
 		}},
 	}
 	log := new(bytes.Buffer)
-	files, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect), importPath, &pogo.Catalog{Tables: []*pogo.Table{comments, posts}})
+	files, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, debug)), postgres.Dialect), importPath, &pogo.Catalog{Tables: []*pogo.Table{comments, posts}})
 	is.NoErr(err)
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose keys can't be matched" table=comments include=Post foreign_key=comments_post_id_fkey`))
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose keys can't be matched" table=posts include=Comments foreign_key=comments_post_id_fkey`))
@@ -231,7 +234,7 @@ func TestGenerateIncludeReserved(t *testing.T) {
 		}},
 	}
 	log := new(bytes.Buffer)
-	_, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, nil)), postgres.Dialect), importPath, &pogo.Catalog{Tables: []*pogo.Table{items, ors}})
+	_, err := generate(t, golang.New(slog.New(slog.NewTextHandler(log, debug)), postgres.Dialect), importPath, &pogo.Catalog{Tables: []*pogo.Table{items, ors}})
 	is.NoErr(err)
 	is.True(strings.Contains(log.String(), `msg="golang: skipping include whose name collides with a column, a filter or another include" table=items include=Or foreign_key=items_or_id_fkey`))
 }

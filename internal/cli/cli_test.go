@@ -155,6 +155,26 @@ func TestLintVerbose(t *testing.T) {
 `)
 }
 
+// skipped includes are only logged with -v
+func TestGenerateVerbose(t *testing.T) {
+	is := is.New(t)
+	url, err := getUrl()
+	is.NoErr(err)
+	skipped := `golang: skipping include whose name collides with a column, a filter or another include`
+	for _, verbose := range []bool{false, true} {
+		stderr := new(strings.Builder)
+		c := cli.Default()
+		c.Dir = module(t)
+		c.Stdout, c.Stderr = io.Discard, stderr
+		args := []string{"generate", url, "-o", "pogo"}
+		if verbose {
+			args = append(args, "-v")
+		}
+		is.NoErr(c.Parse(t.Context(), args...))
+		is.Equal(strings.Contains(stderr.String(), skipped), verbose)
+	}
+}
+
 // sqlite urls generate the client from the database file
 func TestGenerateSQLite(t *testing.T) {
 	is := is.New(t)

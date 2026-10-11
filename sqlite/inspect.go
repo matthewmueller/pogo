@@ -285,7 +285,7 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 		// table names are case insensitive in SQLite
 		i := slices.IndexFunc(tables, func(t *pogo.Table) bool { return strings.EqualFold(t.Name, ref.table) })
 		if i < 0 {
-			log.Warn("sqlite: skipping foreign key to a table that doesn't exist", "table", table.Name, "foreign_key", foreign.Name)
+			log.Debug("sqlite: skipping foreign key to a table that doesn't exist", "table", table.Name, "foreign_key", foreign.Name)
 			continue
 		}
 		reference := &pogo.ForeignReference{Table: tables[i]}
@@ -300,7 +300,7 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 			reference.Columns = reference.Table.PrimaryKey.Columns
 		}
 		if len(foreign.Columns) != len(ref.from) || len(reference.Columns) != len(ref.from) {
-			log.Warn("sqlite: skipping foreign key with columns that don't exist", "table", table.Name, "foreign_key", foreign.Name)
+			log.Debug("sqlite: skipping foreign key with columns that don't exist", "table", table.Name, "foreign_key", foreign.Name)
 			continue
 		}
 		foreign.Reference = reference
