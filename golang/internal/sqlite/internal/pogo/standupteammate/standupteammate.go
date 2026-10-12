@@ -96,13 +96,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*StandupTe
 
 // UpdateMany sets the input's columns in the rows of the `standups_teammates` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row.
+// [UpdateAll] to update every row. An input without columns leaves the rows
+// unchanged and returns them.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*StandupTeammate, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `standups_teammates` table and
-// returns the updated rows
+// returns the updated rows. An input without columns leaves the rows unchanged
+// and returns them.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*StandupTeammate, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -127,8 +129,9 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Sta
 }
 
 // UpdateByID sets the input's columns in the row of the `standups_teammates` table
-// with `id` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `id` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*StandupTeammate, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
 }
@@ -148,8 +151,9 @@ func FindByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, standupID int
 }
 
 // UpdateByStandupIDAndTeammateID sets the input's columns in the row of the `standups_teammates` table
-// with `standup_id` and `teammate_id` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `standup_id` and `teammate_id` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, standupID int, teammateID int, input *Input) (*StandupTeammate, error) {
 	return table.UpdateBy(ctx, db, Where().StandupID(standupID).TeammateID(teammateID).filters(), input.values())
 }

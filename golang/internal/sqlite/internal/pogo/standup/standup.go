@@ -98,13 +98,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Standup, 
 
 // UpdateMany sets the input's columns in the rows of the `standups` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row.
+// [UpdateAll] to update every row. An input without columns leaves the rows
+// unchanged and returns them.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Standup, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `standups` table and
-// returns the updated rows
+// returns the updated rows. An input without columns leaves the rows unchanged
+// and returns them.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Standup, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -129,8 +131,9 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Sta
 }
 
 // UpdateByID sets the input's columns in the row of the `standups` table
-// with `id` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `id` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Standup, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
 }
@@ -150,8 +153,9 @@ func FindByChannel(ctx context.Context, db pogo.Tx, channel string, conds ...Con
 }
 
 // UpdateByChannel sets the input's columns in the row of the `standups` table
-// with `channel` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `channel` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByChannel(ctx context.Context, db pogo.Tx, channel string, input *Input) (*Standup, error) {
 	return table.UpdateBy(ctx, db, Where().Channel(channel).filters(), input.values())
 }
@@ -171,8 +175,9 @@ func FindByTeamIDAndName(ctx context.Context, db pogo.Tx, teamID int, name strin
 }
 
 // UpdateByTeamIDAndName sets the input's columns in the row of the `standups` table
-// with `team_id` and `name` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `team_id` and `name` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByTeamIDAndName(ctx context.Context, db pogo.Tx, teamID int, name string, input *Input) (*Standup, error) {
 	return table.UpdateBy(ctx, db, Where().TeamID(teamID).Name(name).filters(), input.values())
 }

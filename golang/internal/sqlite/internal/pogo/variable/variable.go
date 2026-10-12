@@ -83,13 +83,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Variable,
 
 // UpdateMany sets the input's columns in the rows of the `variables` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row.
+// [UpdateAll] to update every row. An input without columns leaves the rows
+// unchanged and returns them.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Variable, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `variables` table and
-// returns the updated rows
+// returns the updated rows. An input without columns leaves the rows unchanged
+// and returns them.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Variable, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -114,8 +116,9 @@ func FindByNameAndKey(ctx context.Context, db pogo.Tx, name string, key string, 
 }
 
 // UpdateByNameAndKey sets the input's columns in the row of the `variables` table
-// with `name` and `key` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `name` and `key` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByNameAndKey(ctx context.Context, db pogo.Tx, name string, key string, input *Input) (*Variable, error) {
 	return table.UpdateBy(ctx, db, Where().Name(name).Key(key).filters(), input.values())
 }
@@ -135,8 +138,9 @@ func FindByValueAndEmail(ctx context.Context, db pogo.Tx, value string, email st
 }
 
 // UpdateByValueAndEmail sets the input's columns in the row of the `variables` table
-// with `value` and `email` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `value` and `email` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByValueAndEmail(ctx context.Context, db pogo.Tx, value string, email string, input *Input) (*Variable, error) {
 	return table.UpdateBy(ctx, db, Where().Value(value).Email(email).filters(), input.values())
 }

@@ -111,13 +111,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Blog, err
 
 // UpdateMany sets the input's columns in the rows of the `blogs` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row.
+// [UpdateAll] to update every row. An input without columns leaves the rows
+// unchanged and returns them.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Blog, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `blogs` table and
-// returns the updated rows
+// returns the updated rows. An input without columns leaves the rows unchanged
+// and returns them.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Blog, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }

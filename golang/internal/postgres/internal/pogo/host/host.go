@@ -124,13 +124,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Host, err
 
 // UpdateMany sets the input's columns in the rows of the `hosts` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row.
+// [UpdateAll] to update every row. An input without columns leaves the rows
+// unchanged and returns them.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Host, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `hosts` table and
-// returns the updated rows
+// returns the updated rows. An input without columns leaves the rows unchanged
+// and returns them.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Host, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -155,8 +157,9 @@ func FindByID(ctx context.Context, db pogo.Tx, id int64, conds ...Condition) (*H
 }
 
 // UpdateByID sets the input's columns in the row of the `hosts` table
-// with `id` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `id` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int64, input *Input) (*Host, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
 }
@@ -176,8 +179,9 @@ func FindByCrawlKeyAndCrawledAt(ctx context.Context, db pogo.Tx, crawlKey string
 }
 
 // UpdateByCrawlKeyAndCrawledAt sets the input's columns in the row of the `hosts` table
-// with `crawl_key` and `crawled_at` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `crawl_key` and `crawled_at` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByCrawlKeyAndCrawledAt(ctx context.Context, db pogo.Tx, crawlKey string, crawledAt time.Time, input *Input) (*Host, error) {
 	return table.UpdateBy(ctx, db, Where().CrawlKey(crawlKey).CrawledAt(crawledAt).filters(), input.values())
 }
@@ -197,8 +201,9 @@ func FindByName(ctx context.Context, db pogo.Tx, name string, conds ...Condition
 }
 
 // UpdateByName sets the input's columns in the row of the `hosts` table
-// with `name` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `name` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByName(ctx context.Context, db pogo.Tx, name string, input *Input) (*Host, error) {
 	return table.UpdateBy(ctx, db, Where().Name(name).filters(), input.values())
 }

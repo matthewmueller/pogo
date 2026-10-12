@@ -252,11 +252,17 @@ func (t *Table[Row, Model]) one(rows []*Model, err error) (*Model, error) {
 }
 
 // update sets the input's columns in the rows that match the filter, or in
-// every row if it doesn't have any conditions
+// every row if it doesn't have any conditions. Without columns to set, the
+// rows are found instead, so they're returned unchanged without firing UPDATE
+// triggers.
 func (t *Table[Row, Model]) update(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row]) ([]*Model, error) {
 	sets, params := t.assign(input, nil)
 	if len(sets) == 0 {
-		return nil, fmt.Errorf("pogo: unable to update %s: no columns to update", t.Singular)
+		rows, err := t.findMany(ctx, db, []Condition[Row]{where})
+		if err != nil {
+			return nil, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
+		}
+		return rows, nil
 	}
 	clauses, _ := conditions(len(params), []Condition[Row]{where})
 	stmt := "UPDATE " + t.Name + " SET " + strings.Join(sets, ", ") + clauses.where + ` RETURNING ` + t.Select

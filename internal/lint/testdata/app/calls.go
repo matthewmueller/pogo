@@ -44,9 +44,9 @@ func upserts() {
 
 // updates need the input to set a column
 func updates() {
-	project.UpdateByID(ctx, db, 1, project.New())                     // want `pogo: UpdateByID needs the input to set a column`
-	project.UpdateAll(ctx, db, project.New())                         // want `UpdateAll needs the input to set a column`
-	project.UpdateMany(ctx, db, project.New(), project.Where().ID(1)) // want `UpdateMany needs the input to set a column`
+	project.UpdateByID(ctx, db, 1, project.New())                     // want `pogo: UpdateByID doesn't change anything, because the input doesn't set a column`
+	project.UpdateAll(ctx, db, project.New())                         // want `UpdateAll doesn't change anything, because the input doesn't set a column`
+	project.UpdateMany(ctx, db, project.New(), project.Where().ID(1)) // want `UpdateMany doesn't change anything, because the input doesn't set a column`
 	project.UpdateByOrgIDAndSlug(ctx, db, 1, "api", project.New().Slug("web"))
 }
 

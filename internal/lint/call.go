@@ -43,15 +43,15 @@ func (c *checker) filter(call *ssa.Call, row *types.Named, name string, where ss
 	c.report(call.Pos(), "pogo: %s needs a filter with a condition, or use %s.%s to %s every row", name, c.table(row), all, verb)
 }
 
-// columns reports an update whose input doesn't set a column, which returns an
-// error
+// columns reports an update whose input doesn't set a column, which returns the
+// rows unchanged
 func (c *checker) columns(call *ssa.Call, name string, input ssa.Value) {
 	if !isNil(input) {
 		if calls, ok := built(input); !ok || len(calls) > 1 {
 			return
 		}
 	}
-	c.report(call.Pos(), "pogo: %s needs the input to set a column", name)
+	c.report(call.Pos(), "pogo: %s doesn't change anything, because the input doesn't set a column", name)
 }
 
 // upserts are the functions that need their input to set the columns of the

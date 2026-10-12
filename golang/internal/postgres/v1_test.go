@@ -325,8 +325,11 @@ func TestV1Crons(t *testing.T) {
 	equalJSON(t, crons, `[{"frequency":"* * * * 1-5","id":2,"job":"j20"},{"frequency":"* * * * 1-5","id":3,"job":"j21"}]`)
 
 	db.reset(t, tables, threeCrons)
-	_, err = cron.UpdateByID(ctx, db, 1, cron.New()) //pogo:ignore testing the error
-	is.Equal(err.Error(), "pogo: unable to update cron: no columns to update")
+	row, err = cron.UpdateByID(ctx, db, 1, cron.New()) //pogo:ignore testing an input without columns
+	is.NoErr(err)
+	equalJSON(t, row, `{"frequency":"* * * * *","id":1,"job":"j1"}`)
+	_, err = cron.UpdateByID(ctx, db, 4, cron.New()) //pogo:ignore testing an input without columns
+	is.True(pogo.IsNotFound(err))
 
 	db.reset(t, tables, threeCrons)
 	row, err = cron.UpdateByID(ctx, db, 1, cron.New().NullableFrequency(nil))

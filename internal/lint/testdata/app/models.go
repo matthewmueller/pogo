@@ -49,7 +49,7 @@ type projectModel struct {
 func modelCalls() {
 	projects := &projectModel{}
 	projects.DeleteMany(ctx, db, projects.Where())                      // want `pogo: DeleteMany needs a filter with a condition, or use project.DeleteAll to delete every row`
-	projects.UpdateByID(ctx, db, 1, projects.New())                     // want `pogo: UpdateByID needs the input to set a column`
+	projects.UpdateByID(ctx, db, 1, projects.New())                     // want `pogo: UpdateByID doesn't change anything, because the input doesn't set a column`
 	projects.UpsertByOrgIDAndSlug(ctx, db, projects.New().OrgID(1))     // want `pogo: UpsertByOrgIDAndSlug needs the input to set Slug`
 	projects.FindMany(ctx, db, projects.Limit(10), projects.Offset(10)) // want `pogo: Offset without OrderBy skips arbitrary rows`
 	projects.FindMany(ctx, db, projects.OrderBy().IDAsc(), projects.Offset(10))

@@ -124,13 +124,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Team, err
 
 // UpdateMany sets the input's columns in the rows of the `teams` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row.
+// [UpdateAll] to update every row. An input without columns leaves the rows
+// unchanged and returns them.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Team, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `teams` table and
-// returns the updated rows
+// returns the updated rows. An input without columns leaves the rows unchanged
+// and returns them.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Team, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -155,8 +157,9 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Tea
 }
 
 // UpdateByID sets the input's columns in the row of the `teams` table
-// with `id` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `id` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Team, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
 }
@@ -176,8 +179,9 @@ func FindByToken(ctx context.Context, db pogo.Tx, token int, conds ...Condition)
 }
 
 // UpdateByToken sets the input's columns in the row of the `teams` table
-// with `token` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `token` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByToken(ctx context.Context, db pogo.Tx, token int, input *Input) (*Team, error) {
 	return table.UpdateBy(ctx, db, Where().Token(token).filters(), input.values())
 }

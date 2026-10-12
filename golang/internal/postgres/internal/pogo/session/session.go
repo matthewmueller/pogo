@@ -111,13 +111,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Session, 
 
 // UpdateMany sets the input's columns in the rows of the `sessions` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row.
+// [UpdateAll] to update every row. An input without columns leaves the rows
+// unchanged and returns them.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Session, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `sessions` table and
-// returns the updated rows
+// returns the updated rows. An input without columns leaves the rows unchanged
+// and returns them.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Session, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -142,8 +144,9 @@ func FindByID(ctx context.Context, db pogo.Tx, id string, conds ...Condition) (*
 }
 
 // UpdateByID sets the input's columns in the row of the `sessions` table
-// with `id` and returns it. It returns an error for which
-// [pogo.IsNotFound] is true when there isn't one.
+// with `id` and returns it. An input without columns leaves the row
+// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id string, input *Input) (*Session, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
 }
