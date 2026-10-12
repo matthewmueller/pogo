@@ -1,3 +1,7 @@
+# 0.7.0 / 2026-10-11
+
+- updates with an input that doesn't set any columns return the rows unchanged instead of an error, so a PATCH that only changes other tables works (e.g. `task.UpdateByID(ctx, db, id, input)`). They find the rows rather than updating them, so UPDATE triggers don't fire. `pogo2 lint` still reports inputs that never set a column, since they change nothing
+
 # 0.6.0 / 2026-10-11
 
 - add `pogo2 generate -v`, which logs the includes that were skipped (e.g. names that collide or foreign keys with more than one column). Without it they're no longer logged, since most schemas have a few. Warnings about models and fields are unchanged
