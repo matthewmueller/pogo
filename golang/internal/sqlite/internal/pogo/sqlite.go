@@ -118,15 +118,16 @@ func transaction(ctx context.Context, db Tx, readOnly bool, fn func(Tx) error) e
 		if _, err := db.ExecContext(ctx, `SAVEPOINT "_pogo"`); err != nil {
 			return err
 		}
+		// the savepoint is released even when the context is canceled, since it
+		// would keep the transaction it began open on the connection
+		cleanup := context.WithoutCancel(ctx)
 		if err := fn(db); err != nil || readOnly {
-			// rolling back to a savepoint keeps it, so it's released after, even
-			// when the context is canceled
-			cleanup := context.WithoutCancel(ctx)
+			// rolling back to a savepoint keeps it, so it's released after
 			db.ExecContext(cleanup, `ROLLBACK TO "_pogo"`)
 			db.ExecContext(cleanup, `RELEASE "_pogo"`)
 			return err
 		}
-		_, err := db.ExecContext(ctx, `RELEASE "_pogo"`)
+		_, err := db.ExecContext(cleanup, `RELEASE "_pogo"`)
 		return err
 	case interface {
 		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
