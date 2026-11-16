@@ -23,6 +23,7 @@ var table = &pogo.Table[Convo, Convo]{
 	Select:   `"user", "intent", "slot", CAST("state" AS BLOB), "ttl"`,
 	Columns:  []string{`"user"`, `"intent"`, `"slot"`, `"state"`, `"ttl"`},
 	Defaults: []string{`NULL`, `NULL`, `NULL`, `('{}')`, `NULL`},
+	Touch:    `"user"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -83,15 +84,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Convo, er
 
 // UpdateMany sets the input's columns in the rows of the `convos` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Convo, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `convos` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Convo, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -116,8 +117,8 @@ func FindByUser(ctx context.Context, db pogo.Tx, user string, conds ...Condition
 }
 
 // UpdateByUser sets the input's columns in the row of the `convos` table
-// with `user` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `user` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByUser(ctx context.Context, db pogo.Tx, user string, input *Input) (*Convo, error) {
 	return table.UpdateBy(ctx, db, Where().User(user).filters(), input.values())
@@ -145,7 +146,8 @@ func UpsertManyByUser(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Con
 
 // UpsertWithByUser creates a row in the `convos` table or, if a row with
 // create's `user` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `user`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `user`.
 func UpsertWithByUser(ctx context.Context, db pogo.Tx, create, update *Input) (*Convo, error) {
 	return table.Upsert(ctx, db, []int{0}, create.values(), update.values())
 }

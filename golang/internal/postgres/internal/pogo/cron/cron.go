@@ -23,6 +23,7 @@ var table = &pogo.Table[Cron, Cron]{
 	Singular: "cron",
 	Select:   `"id", "job", "frequency"`,
 	Columns:  []string{`"id"`, `"job"`, `"frequency"`},
+	Touch:    `"id"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -111,15 +112,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Cron, err
 
 // UpdateMany sets the input's columns in the rows of the `crons` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Cron, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `crons` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Cron, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -144,8 +145,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Cro
 }
 
 // UpdateByID sets the input's columns in the row of the `crons` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Cron, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
@@ -166,8 +167,8 @@ func FindByJob(ctx context.Context, db pogo.Tx, job string, conds ...Condition) 
 }
 
 // UpdateByJob sets the input's columns in the row of the `crons` table
-// with `job` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `job` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByJob(ctx context.Context, db pogo.Tx, job string, input *Input) (*Cron, error) {
 	return table.UpdateBy(ctx, db, Where().Job(job).filters(), input.values())
@@ -195,7 +196,8 @@ func UpsertManyByJob(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Cron
 
 // UpsertWithByJob creates a row in the `crons` table or, if a row with
 // create's `job` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `job`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `job`.
 func UpsertWithByJob(ctx context.Context, db pogo.Tx, create, update *Input) (*Cron, error) {
 	return table.Upsert(ctx, db, []int{1}, create.values(), update.values())
 }

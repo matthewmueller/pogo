@@ -520,13 +520,13 @@ func TestUpdate(t *testing.T) {
 	is.Equal(teams[0].Token, 2)
 	// set params come before the where params
 	is.Equal(db.queries, []string{`UPDATE "teams" SET "team_name" = $1, "email" = $2 WHERE "team_name" = $3 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
-	// nothing to update finds the rows instead, so UPDATE triggers don't fire
+	// nothing to update sets a column to itself, so the rows are still locked
 	db.queries = nil
 	teams, err = team.UpdateMany(t.Context(), db, team.New(), team.Where().TeamName("jane")) //pogo:ignore testing an input without columns
 	is.NoErr(err)
 	is.Equal(len(teams), 1)
 	is.Equal(teams[0].TeamName, "jane")
-	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "team_name" = $1`})
+	is.Equal(db.queries, []string{`UPDATE "teams" SET "id" = "id" WHERE "team_name" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
 }
 
 func TestUpdateBy(t *testing.T) {
@@ -1566,6 +1566,21 @@ func TestLock(t *testing.T) {
 	is.NoErr(tx.Rollback(ctx))
 	_, err = project.FindByID(ctx, begin(t, db), found.ID, project.ForUpdate().NoWait())
 	is.NoErr(err)
+}
+
+// an update without columns locks the row until the transaction ends, like
+// any other update
+func TestLockUpdateWithoutColumns(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	createOrgs(t, db)
+	tx := begin(t, db)
+	found, err := project.UpdateByID(ctx, tx, 1, project.New()) //pogo:ignore testing an input without columns
+	is.NoErr(err)
+	is.Equal(found.Slug, "api")
+	_, err = project.FindByID(ctx, begin(t, db), found.ID, project.ForUpdate().NoWait())
+	is.True(isLocked(err))
 }
 
 func TestLockStrengths(t *testing.T) {

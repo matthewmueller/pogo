@@ -23,6 +23,7 @@ var table = &pogo.Table[Blog, Blog]{
 	Select:   `"id", "name", "url", "active"`,
 	Columns:  []string{`"id"`, `"name"`, `"url"`, `"active"`},
 	Defaults: []string{`NULL`, `NULL`, `NULL`, `(false)`},
+	Touch:    `"id"`,
 }
 
 // tables whose rows are included
@@ -95,15 +96,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Blog, err
 
 // UpdateMany sets the input's columns in the rows of the `blogs` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Blog, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `blogs` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Blog, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -128,8 +129,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Blo
 }
 
 // UpdateByID sets the input's columns in the row of the `blogs` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Blog, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
@@ -150,8 +151,8 @@ func FindByURL(ctx context.Context, db pogo.Tx, url string, conds ...Condition) 
 }
 
 // UpdateByURL sets the input's columns in the row of the `blogs` table
-// with `url` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `url` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByURL(ctx context.Context, db pogo.Tx, url string, input *Input) (*Blog, error) {
 	return table.UpdateBy(ctx, db, Where().URL(url).filters(), input.values())
@@ -179,7 +180,8 @@ func UpsertManyByID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Blog,
 
 // UpsertWithByID creates a row in the `blogs` table or, if a row with
 // create's `id` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `id`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `id`.
 func UpsertWithByID(ctx context.Context, db pogo.Tx, create, update *Input) (*Blog, error) {
 	return table.Upsert(ctx, db, []int{0}, create.values(), update.values())
 }
@@ -206,7 +208,8 @@ func UpsertManyByURL(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Blog
 
 // UpsertWithByURL creates a row in the `blogs` table or, if a row with
 // create's `url` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `url`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `url`.
 func UpsertWithByURL(ctx context.Context, db pogo.Tx, create, update *Input) (*Blog, error) {
 	return table.Upsert(ctx, db, []int{2}, create.values(), update.values())
 }

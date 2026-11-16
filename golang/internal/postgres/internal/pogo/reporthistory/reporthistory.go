@@ -24,6 +24,7 @@ var table = &pogo.Table[ReportHistory, ReportHistory]{
 	Select:   `"id", "statuses"::text[], "previous"::text[]`,
 	Columns:  []string{`"id"`, `"statuses"`, `"previous"`},
 	Casts:    map[int]string{1: `::text[]::"report_status"[]`, 2: `::text[]::"report_status"[]`},
+	Touch:    `"id"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -112,15 +113,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*ReportHis
 
 // UpdateMany sets the input's columns in the rows of the `report_histories` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*ReportHistory, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `report_histories` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*ReportHistory, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -145,8 +146,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Rep
 }
 
 // UpdateByID sets the input's columns in the row of the `report_histories` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*ReportHistory, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())

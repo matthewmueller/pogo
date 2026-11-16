@@ -23,6 +23,7 @@ var table = &pogo.Table[MemberProject, MemberProject]{
 	Singular: "memberProject",
 	Select:   `"member_id", "project_id", "role"`,
 	Columns:  []string{`"member_id"`, `"project_id"`, `"role"`},
+	Touch:    `"member_id"`,
 }
 
 // tables whose rows are included
@@ -124,15 +125,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*MemberPro
 
 // UpdateMany sets the input's columns in the rows of the `members_projects` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*MemberProject, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `members_projects` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*MemberProject, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -157,8 +158,8 @@ func FindByMemberIDAndProjectID(ctx context.Context, db pogo.Tx, memberID int, p
 }
 
 // UpdateByMemberIDAndProjectID sets the input's columns in the row of the `members_projects` table
-// with `member_id` and `project_id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `member_id` and `project_id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByMemberIDAndProjectID(ctx context.Context, db pogo.Tx, memberID int, projectID int, input *Input) (*MemberProject, error) {
 	return table.UpdateBy(ctx, db, Where().MemberID(memberID).ProjectID(projectID).filters(), input.values())
@@ -186,7 +187,8 @@ func UpsertManyByMemberIDAndProjectID(ctx context.Context, db pogo.Tx, inputs ..
 
 // UpsertWithByMemberIDAndProjectID creates a row in the `members_projects` table or, if a row with
 // create's `member_id` and `project_id` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `member_id` and `project_id`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `member_id` and `project_id`.
 func UpsertWithByMemberIDAndProjectID(ctx context.Context, db pogo.Tx, create, update *Input) (*MemberProject, error) {
 	return table.Upsert(ctx, db, []int{0, 1}, create.values(), update.values())
 }

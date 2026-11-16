@@ -23,6 +23,7 @@ var table = &pogo.Table[Document, Document]{
 	Select:   `"id", "title", "slug"`,
 	Columns:  []string{`"id"`, `"title"`, `"slug"`},
 	Defaults: []string{`NULL`, `NULL`, `NULL`},
+	Touch:    `"id"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -83,15 +84,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Document,
 
 // UpdateMany sets the input's columns in the rows of the `documents` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Document, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `documents` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Document, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -116,8 +117,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Doc
 }
 
 // UpdateByID sets the input's columns in the row of the `documents` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Document, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
@@ -138,8 +139,8 @@ func FindByTitle(ctx context.Context, db pogo.Tx, title string, conds ...Conditi
 }
 
 // UpdateByTitle sets the input's columns in the row of the `documents` table
-// with `title` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `title` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByTitle(ctx context.Context, db pogo.Tx, title string, input *Input) (*Document, error) {
 	return table.UpdateBy(ctx, db, Where().Title(title).filters(), input.values())
@@ -167,7 +168,8 @@ func UpsertManyByID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Docum
 
 // UpsertWithByID creates a row in the `documents` table or, if a row with
 // create's `id` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `id`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `id`.
 func UpsertWithByID(ctx context.Context, db pogo.Tx, create, update *Input) (*Document, error) {
 	return table.Upsert(ctx, db, []int{0}, create.values(), update.values())
 }
@@ -194,7 +196,8 @@ func UpsertManyByTitle(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Do
 
 // UpsertWithByTitle creates a row in the `documents` table or, if a row with
 // create's `title` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `title`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `title`.
 func UpsertWithByTitle(ctx context.Context, db pogo.Tx, create, update *Input) (*Document, error) {
 	return table.Upsert(ctx, db, []int{1}, create.values(), update.values())
 }

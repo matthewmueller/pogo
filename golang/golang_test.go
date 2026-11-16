@@ -253,6 +253,27 @@ func TestGenerateLockNames(t *testing.T) {
 	is.True(strings.Contains(code, "type Lock pogo.Locks[pogo.Lock]"))
 }
 
+// updates without columns set the first column that can be set to itself,
+// skipping identity columns that are always generated and computed columns
+func TestGenerateTouch(t *testing.T) {
+	is := is.New(t)
+	tables := []*pogo.Table{
+		{Name: "events", Columns: []*pogo.Column{
+			{Name: "id", Type: &types.Int64{}, Identity: 'a'},
+			{Name: "total", Type: &types.Int64{}, Generated: 's'},
+			{Name: "name", Type: &types.String{}},
+		}},
+		{Name: "counters", Columns: []*pogo.Column{
+			{Name: "id", Type: &types.Int64{}, Identity: 'a'},
+		}},
+	}
+	files, err := generate(t, golang.New(logs.Default(), postgres.Dialect), importPath, &pogo.Catalog{Tables: tables})
+	is.NoErr(err)
+	is.True(strings.Contains(file(t, files, "event/event.go"), "Touch:    `\"name\"`,"))
+	// without a column to set, the rows are found instead
+	is.True(!strings.Contains(file(t, files, "counter/counter.go"), "Touch:"))
+}
+
 // database comments document the rows and their fields
 func TestGenerateComments(t *testing.T) {
 	is := is.New(t)

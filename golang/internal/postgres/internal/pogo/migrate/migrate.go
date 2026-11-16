@@ -23,6 +23,7 @@ var table = &pogo.Table[Migrate, Migrate]{
 	Singular: "migrate",
 	Select:   `"version"`,
 	Columns:  []string{`"version"`},
+	Touch:    `"version"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -111,15 +112,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Migrate, 
 
 // UpdateMany sets the input's columns in the rows of the `migrate` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Migrate, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `migrate` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Migrate, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -144,8 +145,8 @@ func FindByVersion(ctx context.Context, db pogo.Tx, version int64, conds ...Cond
 }
 
 // UpdateByVersion sets the input's columns in the row of the `migrate` table
-// with `version` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `version` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByVersion(ctx context.Context, db pogo.Tx, version int64, input *Input) (*Migrate, error) {
 	return table.UpdateBy(ctx, db, Where().Version(version).filters(), input.values())
@@ -173,7 +174,8 @@ func UpsertManyByVersion(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*
 
 // UpsertWithByVersion creates a row in the `migrate` table or, if a row with
 // create's `version` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `version`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `version`.
 func UpsertWithByVersion(ctx context.Context, db pogo.Tx, create, update *Input) (*Migrate, error) {
 	return table.Upsert(ctx, db, []int{0}, create.values(), update.values())
 }

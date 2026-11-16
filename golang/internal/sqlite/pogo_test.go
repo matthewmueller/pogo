@@ -602,13 +602,16 @@ func TestUpdate(t *testing.T) {
 	is.Equal(teams[0].Token, 2)
 	// set params come before the where params
 	is.Equal(db.queries, []string{`UPDATE "teams" SET "team_name" = ?1, "email" = ?2 WHERE "team_name" = ?3 RETURNING ` + teamColumns})
-	// nothing to update finds the rows instead, so UPDATE triggers don't fire
+	// nothing to update sets a column to itself, so the rows are still locked
 	db.queries = nil
 	teams, err = team.UpdateMany(t.Context(), db, team.New(), team.Where().TeamName("jane")) //pogo:ignore testing an input without columns
 	is.NoErr(err)
 	is.Equal(len(teams), 1)
 	is.Equal(teams[0].TeamName, "jane")
-	is.Equal(db.queries, []string{`SELECT ` + teamColumns + ` FROM "teams" WHERE "team_name" = ?1`})
+	is.Equal(db.queries, []string{`UPDATE "teams" SET "id" = "id" WHERE "team_name" = ?1 RETURNING ` + teamColumns})
+	// and a row that doesn't exist isn't found
+	_, err = team.UpdateByID(t.Context(), db, 404, team.New()) //pogo:ignore testing an input without columns
+	is.True(pogo.IsNotFound(err))
 }
 
 func TestUpdateBy(t *testing.T) {

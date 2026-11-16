@@ -24,6 +24,7 @@ var table = &pogo.Table[Log, Log]{
 	Singular: "log",
 	Select:   `"id", "logged_on"`,
 	Columns:  []string{`"id"`, `"logged_on"`},
+	Touch:    `"id"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -112,15 +113,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Log, erro
 
 // UpdateMany sets the input's columns in the rows of the `logs` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Log, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `logs` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Log, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -145,8 +146,8 @@ func FindByIDAndLoggedOn(ctx context.Context, db pogo.Tx, id int, loggedOn time.
 }
 
 // UpdateByIDAndLoggedOn sets the input's columns in the row of the `logs` table
-// with `id` and `logged_on` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and `logged_on` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByIDAndLoggedOn(ctx context.Context, db pogo.Tx, id int, loggedOn time.Time, input *Input) (*Log, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).LoggedOn(loggedOn).filters(), input.values())
@@ -174,7 +175,8 @@ func UpsertManyByIDAndLoggedOn(ctx context.Context, db pogo.Tx, inputs ...*Input
 
 // UpsertWithByIDAndLoggedOn creates a row in the `logs` table or, if a row with
 // create's `id` and `logged_on` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `id` and `logged_on`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `id` and `logged_on`.
 func UpsertWithByIDAndLoggedOn(ctx context.Context, db pogo.Tx, create, update *Input) (*Log, error) {
 	return table.Upsert(ctx, db, []int{0, 1}, create.values(), update.values())
 }

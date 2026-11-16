@@ -23,6 +23,7 @@ var table = &pogo.Table[Question, Question]{
 	Singular: "question",
 	Select:   `"id", "standup_id", "order", "question"`,
 	Columns:  []string{`"id"`, `"standup_id"`, `"order"`, `"question"`},
+	Touch:    `"id"`,
 }
 
 // tables whose rows are included
@@ -123,15 +124,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Question,
 
 // UpdateMany sets the input's columns in the rows of the `questions` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Question, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `questions` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Question, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -156,8 +157,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Que
 }
 
 // UpdateByID sets the input's columns in the row of the `questions` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Question, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
@@ -178,8 +179,8 @@ func FindByStandupIDAndOrder(ctx context.Context, db pogo.Tx, standupID int, ord
 }
 
 // UpdateByStandupIDAndOrder sets the input's columns in the row of the `questions` table
-// with `standup_id` and `order` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `standup_id` and `order` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByStandupIDAndOrder(ctx context.Context, db pogo.Tx, standupID int, order int, input *Input) (*Question, error) {
 	return table.UpdateBy(ctx, db, Where().StandupID(standupID).Order(order).filters(), input.values())
@@ -207,7 +208,8 @@ func UpsertManyByStandupIDAndOrder(ctx context.Context, db pogo.Tx, inputs ...*I
 
 // UpsertWithByStandupIDAndOrder creates a row in the `questions` table or, if a row with
 // create's `standup_id` and `order` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `standup_id` and `order`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `standup_id` and `order`.
 func UpsertWithByStandupIDAndOrder(ctx context.Context, db pogo.Tx, create, update *Input) (*Question, error) {
 	return table.Upsert(ctx, db, []int{1, 2}, create.values(), update.values())
 }

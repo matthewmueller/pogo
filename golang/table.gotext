@@ -36,6 +36,9 @@ var table = &{{ $.Root }}.Table[{{ $row }}, {{ $row }}]{
 	{{- with $t.Defaults }}
 	Defaults: {{ . }},
 	{{- end }}
+	{{- with $t.Touch }}
+	Touch:    `{{ . }}`,
+	{{- end }}
 }
 {{- with $t.Targets }}
 
@@ -144,15 +147,15 @@ func FindMany(ctx context.Context, db {{ $.Root }}.Tx, conds ...Condition) ([]*{
 
 // UpdateMany sets the input's columns in the rows of the {{ $t.Backticked }} table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db {{ $.Root }}.Tx, input *Input, where *Filter) ([]*{{ $row }}, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the {{ $t.Backticked }} table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db {{ $.Root }}.Tx, input *Input) ([]*{{ $row }}, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -178,8 +181,8 @@ func FindBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, {{ $key.Pa
 }
 
 // UpdateBy{{ $key.Method }} sets the input's columns in the row of the {{ $t.Backticked }} table
-// with {{ $key.Backticked }} and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [{{ $.Root }}.IsNotFound]
+// with {{ $key.Backticked }} and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [{{ $.Root }}.IsNotFound]
 // is true when there isn't one.
 func UpdateBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, {{ $key.Params }}, input *Input) (*{{ $row }}, error) {
 	return table.UpdateBy(ctx, db, Where(){{ $key.Where }}.filters(), input.values())
@@ -214,7 +217,8 @@ func UpsertManyBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, inpu
 
 // UpsertWithBy{{ $key.Method }} creates a row in the {{ $t.Backticked }} table or, if a row with
 // create's {{ $key.Backticked }} exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set {{ $key.Backticked }}.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set {{ $key.Backticked }}.
 func UpsertWithBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, create, update *Input) (*{{ $row }}, error) {
 	return table.Upsert(ctx, db, {{ $key.Positions }}, create.values(), update.values())
 }

@@ -92,6 +92,7 @@ type Table[Row, Model any] struct {
 	Columns  []string       // quoted columns that inputs set, in order of the row's fields
 	Casts    map[int]string // casts the params of columns need, like ::text[]::"status"[] for enum arrays
 	Defaults []string       // SQL for each column's value in a row that doesn't set it, without DEFAULT in VALUES
+	Touch    string         // quoted column that an update without columns sets to itself, if any can be set
 }
 
 // Limit the number of rows found
@@ -253,16 +254,20 @@ func (t *Table[Row, Model]) one(rows []*Model, err error) (*Model, error) {
 
 // update sets the input's columns in the rows that match the filter, or in
 // every row if it doesn't have any conditions. Without columns to set, the
-// rows are found instead, so they're returned unchanged without firing UPDATE
-// triggers.
+// Touch column is set to itself, like upsert does, so the rows are still locked
+// and returned as the UPDATE leaves them. Tables without one, whose columns are
+// all generated, find the rows instead.
 func (t *Table[Row, Model]) update(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row]) ([]*Model, error) {
 	sets, params := t.assign(input, nil)
-	if len(sets) == 0 {
+	if len(sets) == 0 && t.Touch == "" {
 		rows, err := t.findMany(ctx, db, []Condition[Row]{where})
 		if err != nil {
 			return nil, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
 		}
 		return rows, nil
+	}
+	if len(sets) == 0 {
+		sets = []string{t.Touch + " = " + t.Touch}
 	}
 	clauses, _ := conditions(len(params), []Condition[Row]{where})
 	stmt := "UPDATE " + t.Name + " SET " + strings.Join(sets, ", ") + clauses.where + ` RETURNING ` + t.Select

@@ -23,6 +23,7 @@ var table = &pogo.Table[VariableNote, VariableNote]{
 	Select:   `"id", "variable_name", "variable_key", "note"`,
 	Columns:  []string{`"id"`, `"variable_name"`, `"variable_key"`, `"note"`},
 	Defaults: []string{`NULL`, `NULL`, `NULL`, `NULL`},
+	Touch:    `"id"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -83,15 +84,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*VariableN
 
 // UpdateMany sets the input's columns in the rows of the `variable_notes` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*VariableNote, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `variable_notes` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*VariableNote, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -116,8 +117,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Var
 }
 
 // UpdateByID sets the input's columns in the row of the `variable_notes` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*VariableNote, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
@@ -145,7 +146,8 @@ func UpsertManyByID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Varia
 
 // UpsertWithByID creates a row in the `variable_notes` table or, if a row with
 // create's `id` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `id`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `id`.
 func UpsertWithByID(ctx context.Context, db pogo.Tx, create, update *Input) (*VariableNote, error) {
 	return table.Upsert(ctx, db, []int{0}, create.values(), update.values())
 }

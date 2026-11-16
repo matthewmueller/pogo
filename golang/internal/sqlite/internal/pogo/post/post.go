@@ -24,6 +24,7 @@ var table = &pogo.Table[Post, Post]{
 	Select:   `"id", "blog_id", "title", "slug", "created_at"`,
 	Columns:  []string{`"id"`, `"blog_id"`, `"title"`, `"slug"`, `"created_at"`},
 	Defaults: []string{`NULL`, `NULL`, `NULL`, `NULL`, `(current_timestamp)`},
+	Touch:    `"id"`,
 }
 
 // tables whose rows are included
@@ -97,15 +98,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Post, err
 
 // UpdateMany sets the input's columns in the rows of the `posts` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Post, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `posts` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Post, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -130,8 +131,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Pos
 }
 
 // UpdateByID sets the input's columns in the row of the `posts` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Post, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
@@ -152,8 +153,8 @@ func FindByBlogIDAndSlug(ctx context.Context, db pogo.Tx, blogID int, slug strin
 }
 
 // UpdateByBlogIDAndSlug sets the input's columns in the row of the `posts` table
-// with `blog_id` and `slug` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `blog_id` and `slug` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByBlogIDAndSlug(ctx context.Context, db pogo.Tx, blogID int, slug string, input *Input) (*Post, error) {
 	return table.UpdateBy(ctx, db, Where().BlogID(blogID).Slug(slug).filters(), input.values())
@@ -181,7 +182,8 @@ func UpsertManyByID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Post,
 
 // UpsertWithByID creates a row in the `posts` table or, if a row with
 // create's `id` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `id`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `id`.
 func UpsertWithByID(ctx context.Context, db pogo.Tx, create, update *Input) (*Post, error) {
 	return table.Upsert(ctx, db, []int{0}, create.values(), update.values())
 }
@@ -208,7 +210,8 @@ func UpsertManyByBlogIDAndSlug(ctx context.Context, db pogo.Tx, inputs ...*Input
 
 // UpsertWithByBlogIDAndSlug creates a row in the `posts` table or, if a row with
 // create's `blog_id` and `slug` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `blog_id` and `slug`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `blog_id` and `slug`.
 func UpsertWithByBlogIDAndSlug(ctx context.Context, db pogo.Tx, create, update *Input) (*Post, error) {
 	return table.Upsert(ctx, db, []int{1, 3}, create.values(), update.values())
 }

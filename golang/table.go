@@ -151,6 +151,18 @@ func (t *table) Select() string {
 	return strings.Join(selects, ", ")
 }
 
+// Touch is the first column that an update without columns can set to itself,
+// so it still locks the rows. Identity columns that are always generated and
+// computed columns can't be set, so it's "" when every column is one.
+func (t *table) Touch() string {
+	for _, column := range t.table.Columns {
+		if column.Identity != 'a' && column.Generated == 0 {
+			return t.column(column).SQLName()
+		}
+	}
+	return ""
+}
+
 // column of the table
 func (t *table) column(c *pogo.Column) *column {
 	return &column{t.table, c, t.target}

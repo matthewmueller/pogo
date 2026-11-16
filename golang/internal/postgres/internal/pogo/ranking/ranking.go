@@ -24,6 +24,7 @@ var table = &pogo.Table[Ranking, Ranking]{
 	Singular: "ranking",
 	Select:   `"id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`,
 	Columns:  []string{`"id"`, `"host"`, `"harmonic_rank"`, `"harmonic_value"`, `"pagerank_rank"`, `"pagerank_value"`, `"crawled_at"`, `"created_at"`, `"updated_at"`, `"crawl_key"`},
+	Touch:    `"id"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -112,15 +113,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Ranking, 
 
 // UpdateMany sets the input's columns in the rows of the `rankings` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Ranking, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `rankings` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Ranking, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -145,8 +146,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int64, conds ...Condition) (*R
 }
 
 // UpdateByID sets the input's columns in the row of the `rankings` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int64, input *Input) (*Ranking, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
@@ -167,8 +168,8 @@ func FindByCrawlKeyAndCrawledAt(ctx context.Context, db pogo.Tx, crawlKey string
 }
 
 // UpdateByCrawlKeyAndCrawledAt sets the input's columns in the row of the `rankings` table
-// with `crawl_key` and `crawled_at` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `crawl_key` and `crawled_at` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByCrawlKeyAndCrawledAt(ctx context.Context, db pogo.Tx, crawlKey string, crawledAt time.Time, input *Input) (*Ranking, error) {
 	return table.UpdateBy(ctx, db, Where().CrawlKey(crawlKey).CrawledAt(crawledAt).filters(), input.values())
@@ -189,8 +190,8 @@ func FindByCrawledAtAndHost(ctx context.Context, db pogo.Tx, crawledAt time.Time
 }
 
 // UpdateByCrawledAtAndHost sets the input's columns in the row of the `rankings` table
-// with `crawled_at` and `host` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `crawled_at` and `host` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByCrawledAtAndHost(ctx context.Context, db pogo.Tx, crawledAt time.Time, host int64, input *Input) (*Ranking, error) {
 	return table.UpdateBy(ctx, db, Where().CrawledAt(crawledAt).Host(host).filters(), input.values())
@@ -218,7 +219,8 @@ func UpsertManyByCrawlKeyAndCrawledAt(ctx context.Context, db pogo.Tx, inputs ..
 
 // UpsertWithByCrawlKeyAndCrawledAt creates a row in the `rankings` table or, if a row with
 // create's `crawl_key` and `crawled_at` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `crawl_key` and `crawled_at`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `crawl_key` and `crawled_at`.
 func UpsertWithByCrawlKeyAndCrawledAt(ctx context.Context, db pogo.Tx, create, update *Input) (*Ranking, error) {
 	return table.Upsert(ctx, db, []int{9, 6}, create.values(), update.values())
 }
@@ -245,7 +247,8 @@ func UpsertManyByCrawledAtAndHost(ctx context.Context, db pogo.Tx, inputs ...*In
 
 // UpsertWithByCrawledAtAndHost creates a row in the `rankings` table or, if a row with
 // create's `crawled_at` and `host` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `crawled_at` and `host`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `crawled_at` and `host`.
 func UpsertWithByCrawledAtAndHost(ctx context.Context, db pogo.Tx, create, update *Input) (*Ranking, error) {
 	return table.Upsert(ctx, db, []int{6, 1}, create.values(), update.values())
 }

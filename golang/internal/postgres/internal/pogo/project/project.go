@@ -23,6 +23,7 @@ var table = &pogo.Table[Project, Project]{
 	Singular: "project",
 	Select:   `"id", "org_id", "slug"`,
 	Columns:  []string{`"id"`, `"org_id"`, `"slug"`},
+	Touch:    `"id"`,
 }
 
 // tables whose rows are included
@@ -126,15 +127,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Project, 
 
 // UpdateMany sets the input's columns in the rows of the `projects` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Project, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `projects` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Project, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -159,8 +160,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Pro
 }
 
 // UpdateByID sets the input's columns in the row of the `projects` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Project, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())

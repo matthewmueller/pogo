@@ -24,6 +24,7 @@ var table = &pogo.Table[Account, Account]{
 	Select:   `"id", "email", "handle", "deleted_at", "uuid", "balance", "avatar", "nickname", "born_on"`,
 	Columns:  []string{`"id"`, `"email"`, `"handle"`, `"deleted_at"`, `"uuid"`, `"balance"`, `"avatar"`, `"nickname"`, `"born_on"`},
 	Defaults: []string{`NULL`, `NULL`, `NULL`, `NULL`, `NULL`, `NULL`, `NULL`, `NULL`, `NULL`},
+	Touch:    `"id"`,
 }
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -84,15 +85,15 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Account, 
 
 // UpdateMany sets the input's columns in the rows of the `accounts` table that match
 // the filter and returns the updated rows. The filter needs a condition, so use
-// [UpdateAll] to update every row. An input without columns leaves the rows
-// unchanged and returns them.
+// [UpdateAll] to update every row. An input without columns sets no values, but
+// the rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Account, error) {
 	return table.UpdateMany(ctx, db, input.values(), where.filters())
 }
 
 // UpdateAll sets the input's columns in every row of the `accounts` table and
-// returns the updated rows. An input without columns leaves the rows unchanged
-// and returns them.
+// returns the updated rows. An input without columns sets no values, but the
+// rows are still updated, so they're locked and UPDATE triggers fire.
 func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Account, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
@@ -117,8 +118,8 @@ func FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Acc
 }
 
 // UpdateByID sets the input's columns in the row of the `accounts` table
-// with `id` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `id` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Account, error) {
 	return table.UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
@@ -139,8 +140,8 @@ func FindByEmail(ctx context.Context, db pogo.Tx, email string, conds ...Conditi
 }
 
 // UpdateByEmail sets the input's columns in the row of the `accounts` table
-// with `email` and returns it. An input without columns leaves the row
-// unchanged and returns it. It returns an error for which [pogo.IsNotFound]
+// with `email` and returns it. An input without columns sets no values, but
+// the row is still updated, so it's locked and UPDATE triggers fire. It returns an error for which [pogo.IsNotFound]
 // is true when there isn't one.
 func UpdateByEmail(ctx context.Context, db pogo.Tx, email string, input *Input) (*Account, error) {
 	return table.UpdateBy(ctx, db, Where().Email(email).filters(), input.values())
@@ -168,7 +169,8 @@ func UpsertManyByID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Accou
 
 // UpsertWithByID creates a row in the `accounts` table or, if a row with
 // create's `id` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `id`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `id`.
 func UpsertWithByID(ctx context.Context, db pogo.Tx, create, update *Input) (*Account, error) {
 	return table.Upsert(ctx, db, []int{0}, create.values(), update.values())
 }
@@ -195,7 +197,8 @@ func UpsertManyByEmail(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Ac
 
 // UpsertWithByEmail creates a row in the `accounts` table or, if a row with
 // create's `email` exists, updates it with update's columns. An update
-// without any columns leaves the existing row unchanged. Create must set `email`.
+// without any columns sets no values, but the existing row is still updated, so
+// UPDATE triggers fire. Create must set `email`.
 func UpsertWithByEmail(ctx context.Context, db pogo.Tx, create, update *Input) (*Account, error) {
 	return table.Upsert(ctx, db, []int{1}, create.values(), update.values())
 }
