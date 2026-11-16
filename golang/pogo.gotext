@@ -60,7 +60,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 )
@@ -99,10 +98,8 @@ type clause[Row any] struct {
 }
 
 // Table describes a table to the functions of its package, and to the
-// packages that include its rows. Its rows are read into Model, which is the
-// Row itself or a struct that embeds it to add methods. It's used by the
-// generated table packages.
-type Table[Row, Model any] struct {
+// packages that include its rows. It's used by the generated table packages.
+type Table[Row any] struct {
 	Name     string         // quoted name of the table (e.g. "tasks")
 	Singular string         // name of a row in errors (e.g. task)
 	Select   string         // columns read into the row's fields in order
@@ -113,27 +110,27 @@ type Table[Row, Model any] struct {
 }
 
 // Limit the number of rows found
-func (t *Table[Row, Model]) Limit(n int) Condition[Row] {
+func (t *Table[Row]) Limit(n int) Condition[Row] {
 	return limit[Row]{"LIMIT", n}
 }
 
 // Offset skips the first n rows found
-func (t *Table[Row, Model]) Offset(n int) Condition[Row] {
+func (t *Table[Row]) Offset(n int) Condition[Row] {
 	return limit[Row]{"OFFSET", n}
 }
 
 // Create a row and return it. A trigger can skip the row, so it isn't found.
-func (t *Table[Row, Model]) Create(ctx context.Context, db Tx, input *Values[Row]) (*Model, error) {
+func (t *Table[Row]) Create(ctx context.Context, db Tx, input *Values[Row]) (*Row, error) {
 	return t.one(t.CreateMany(ctx, db, input))
 }
 
 // CreateMany rows with a single INSERT and return them
-func (t *Table[Row, Model]) CreateMany(ctx context.Context, db Tx, inputs ...*Values[Row]) ([]*Model, error) {
+func (t *Table[Row]) CreateMany(ctx context.Context, db Tx, inputs ...*Values[Row]) ([]*Row, error) {
 	if len(inputs) == 0 {
-		return []*Model{}, nil
+		return []*Row{}, nil
 	}
 	stmt, params := t.insert(inputs)
-	rows, err := query[Model](ctx, db, stmt+` RETURNING `+t.Select, params...)
+	rows, err := query[Row](ctx, db, stmt+` RETURNING `+t.Select, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to create %s: %w", t.Singular, err)
 	}
@@ -141,12 +138,12 @@ func (t *Table[Row, Model]) CreateMany(ctx context.Context, db Tx, inputs ...*Va
 }
 
 // Find the first row that matches the conditions
-func (t *Table[Row, Model]) Find(ctx context.Context, db Tx, conds ...Condition[Row]) (*Model, error) {
+func (t *Table[Row]) Find(ctx context.Context, db Tx, conds ...Condition[Row]) (*Row, error) {
 	return t.one(t.FindMany(ctx, db, append(slices.Clip(conds), t.Limit(1))...))
 }
 
 // FindMany rows that match the conditions
-func (t *Table[Row, Model]) FindMany(ctx context.Context, db Tx, conds ...Condition[Row]) ([]*Model, error) {
+func (t *Table[Row]) FindMany(ctx context.Context, db Tx, conds ...Condition[Row]) ([]*Row, error) {
 	rows, err := t.findMany(ctx, db, conds)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to find %s: %w", t.Singular, err)
@@ -155,13 +152,13 @@ func (t *Table[Row, Model]) FindMany(ctx context.Context, db Tx, conds ...Condit
 }
 
 // FindBy finds the row that the filter's key matches
-func (t *Table[Row, Model]) FindBy(ctx context.Context, db Tx, where *Filters[Row], conds ...Condition[Row]) (*Model, error) {
+func (t *Table[Row]) FindBy(ctx context.Context, db Tx, where *Filters[Row], conds ...Condition[Row]) (*Row, error) {
 	return t.one(t.FindMany(ctx, db, append([]Condition[Row]{where}, conds...)...))
 }
 
 // UpdateMany sets the input's columns in the rows that match the filter, which
 // needs a condition
-func (t *Table[Row, Model]) UpdateMany(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row]) ([]*Model, error) {
+func (t *Table[Row]) UpdateMany(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row]) ([]*Row, error) {
 	if where == nil || len(where.formats) == 0 {
 		return nil, fmt.Errorf("pogo: unable to update %s: no filter, use UpdateAll to update every row", t.Singular)
 	}
@@ -169,17 +166,17 @@ func (t *Table[Row, Model]) UpdateMany(ctx context.Context, db Tx, input *Values
 }
 
 // UpdateAll sets the input's columns in every row
-func (t *Table[Row, Model]) UpdateAll(ctx context.Context, db Tx, input *Values[Row]) ([]*Model, error) {
+func (t *Table[Row]) UpdateAll(ctx context.Context, db Tx, input *Values[Row]) ([]*Row, error) {
 	return t.update(ctx, db, input, new(Filters[Row]))
 }
 
 // UpdateBy sets the input's columns in the row that the filter's key matches
-func (t *Table[Row, Model]) UpdateBy(ctx context.Context, db Tx, where *Filters[Row], input *Values[Row]) (*Model, error) {
+func (t *Table[Row]) UpdateBy(ctx context.Context, db Tx, where *Filters[Row], input *Values[Row]) (*Row, error) {
 	return t.one(t.UpdateMany(ctx, db, input, where))
 }
 
 // DeleteMany rows that match the filter, which needs a condition
-func (t *Table[Row, Model]) DeleteMany(ctx context.Context, db Tx, where *Filters[Row]) ([]*Model, error) {
+func (t *Table[Row]) DeleteMany(ctx context.Context, db Tx, where *Filters[Row]) ([]*Row, error) {
 	if where == nil || len(where.formats) == 0 {
 		return nil, fmt.Errorf("pogo: unable to delete %s: no filter, use DeleteAll to delete every row", t.Singular)
 	}
@@ -187,23 +184,23 @@ func (t *Table[Row, Model]) DeleteMany(ctx context.Context, db Tx, where *Filter
 }
 
 // DeleteAll rows
-func (t *Table[Row, Model]) DeleteAll(ctx context.Context, db Tx) ([]*Model, error) {
+func (t *Table[Row]) DeleteAll(ctx context.Context, db Tx) ([]*Row, error) {
 	return t.delete(ctx, db, new(Filters[Row]))
 }
 
 // DeleteBy deletes the row that the filter's key matches
-func (t *Table[Row, Model]) DeleteBy(ctx context.Context, db Tx, where *Filters[Row]) (*Model, error) {
+func (t *Table[Row]) DeleteBy(ctx context.Context, db Tx, where *Filters[Row]) (*Row, error) {
 	return t.one(t.DeleteMany(ctx, db, where))
 }
 
 // Upsert creates a row or updates the row that conflicts on the key, which is
 // the positions of the key's columns. A nil update updates the created columns.
-func (t *Table[Row, Model]) Upsert(ctx context.Context, db Tx, key []int, create, update *Values[Row]) (*Model, error) {
+func (t *Table[Row]) Upsert(ctx context.Context, db Tx, key []int, create, update *Values[Row]) (*Row, error) {
 	stmt, params, err := t.upsert(create, key, update)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert %s: %w", t.Singular, err)
 	}
-	rows, err := query[Model](ctx, db, stmt+` RETURNING `+t.Select, params...)
+	rows, err := query[Row](ctx, db, stmt+` RETURNING `+t.Select, params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert %s: %w", t.Singular, err)
 	}
@@ -213,9 +210,9 @@ func (t *Table[Row, Model]) Upsert(ctx context.Context, db Tx, key []int, create
 
 // UpsertMany upserts each row with its own statement, which the driver runs in
 // one transaction or in the caller's transaction if there is one
-func (t *Table[Row, Model]) UpsertMany(ctx context.Context, db Tx, key []int, inputs ...*Values[Row]) ([]*Model, error) {
+func (t *Table[Row]) UpsertMany(ctx context.Context, db Tx, key []int, inputs ...*Values[Row]) ([]*Row, error) {
 	if len(inputs) == 0 {
-		return []*Model{}, nil
+		return []*Row{}, nil
 	}
 	// build the statements first, so invalid inputs don't run any of them
 	stmts := make([]string, len(inputs))
@@ -227,7 +224,7 @@ func (t *Table[Row, Model]) UpsertMany(ctx context.Context, db Tx, key []int, in
 		}
 		stmts[i] += ` RETURNING ` + t.Select
 	}
-	upserted, err := batch[Model](ctx, db, stmts, params)
+	upserted, err := batch[Row](ctx, db, stmts, params)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to upsert %s: %w", t.Singular, err)
 	}
@@ -238,7 +235,7 @@ func (t *Table[Row, Model]) UpsertMany(ctx context.Context, db Tx, key []int, in
 // SELECT "id" FROM "projects" WHERE ...), so another table can filter its
 // rows by them. A nullable column leaves out NULLs, because x IN (..., NULL)
 // is NULL instead of false when nothing matches, so NOT would match nothing.
-func (t *Table[Row, Model]) Subquery(column string, nullable bool, where Where[Row]) (string, []any) {
+func (t *Table[Row]) Subquery(column string, nullable bool, where Where[Row]) (string, []any) {
 	var conds []string
 	if nullable {
 		conds = append(conds, column+" IS NOT NULL")
@@ -255,16 +252,16 @@ func (t *Table[Row, Model]) Subquery(column string, nullable bool, where Where[R
 
 // findMany is FindMany without wrapping its errors, so includes can add which
 // include failed instead
-func (t *Table[Row, Model]) findMany(ctx context.Context, db Tx, conds []Condition[Row]) ([]*Model, error) {
+func (t *Table[Row]) findMany(ctx context.Context, db Tx, conds []Condition[Row]) ([]*Row, error) {
 	clauses, preloads := conditions(0, conds)
 	if err := clauses.lockable(db); err != nil {
 		return nil, err
 	}
-	return preload[Row, Model](ctx, db, clauses.find(t.Name, t.Select), clauses.params, preloads)
+	return preload[Row](ctx, db, clauses.find(t.Name, t.Select), clauses.params, preloads)
 }
 
 // one returns the first row or a not found error if there aren't any
-func (t *Table[Row, Model]) one(rows []*Model, err error) (*Model, error) {
+func (t *Table[Row]) one(rows []*Row, err error) (*Row, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +276,7 @@ func (t *Table[Row, Model]) one(rows []*Model, err error) (*Model, error) {
 // Touch column is set to itself, like upsert does, so the rows are still locked
 // and returned as the UPDATE leaves them. Tables without one, whose columns are
 // all generated, find the rows instead.
-func (t *Table[Row, Model]) update(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row]) ([]*Model, error) {
+func (t *Table[Row]) update(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row]) ([]*Row, error) {
 	sets, params := t.assign(input, nil)
 	if len(sets) == 0 && t.Touch == "" {
 		rows, err := t.findMany(ctx, db, []Condition[Row]{where})
@@ -293,7 +290,7 @@ func (t *Table[Row, Model]) update(ctx context.Context, db Tx, input *Values[Row
 	}
 	clauses, _ := conditions(len(params), []Condition[Row]{where})
 	stmt := "UPDATE " + t.Name + " SET " + strings.Join(sets, ", ") + clauses.where + ` RETURNING ` + t.Select
-	rows, err := query[Model](ctx, db, stmt, append(params, clauses.params...)...)
+	rows, err := query[Row](ctx, db, stmt, append(params, clauses.params...)...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
 	}
@@ -302,9 +299,9 @@ func (t *Table[Row, Model]) update(ctx context.Context, db Tx, input *Values[Row
 
 // delete the rows that match the filter, or every row if it doesn't have any
 // conditions
-func (t *Table[Row, Model]) delete(ctx context.Context, db Tx, where *Filters[Row]) ([]*Model, error) {
+func (t *Table[Row]) delete(ctx context.Context, db Tx, where *Filters[Row]) ([]*Row, error) {
 	clauses, _ := conditions(0, []Condition[Row]{where})
-	rows, err := query[Model](ctx, db, "DELETE FROM "+t.Name+clauses.where+` RETURNING `+t.Select, clauses.params...)
+	rows, err := query[Row](ctx, db, "DELETE FROM "+t.Name+clauses.where+` RETURNING `+t.Select, clauses.params...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete %s: %w", t.Singular, err)
 	}
@@ -315,7 +312,7 @@ func (t *Table[Row, Model]) delete(ctx context.Context, db Tx, where *Filters[Ro
 // are left out, and rows that don't set an included column use its DEFAULT, or
 // the column's default without DEFAULT in VALUES. The caller adds the
 // RETURNING.
-func (t *Table[Row, Model]) insert(inputs []*Values[Row]) (stmt string, params []any) {
+func (t *Table[Row]) insert(inputs []*Values[Row]) (stmt string, params []any) {
 	var included []int
 	for i := range t.Columns {
 		if slices.ContainsFunc(inputs, func(input *Values[Row]) bool { return input.isSet(i) }) {
@@ -354,7 +351,7 @@ func (t *Table[Row, Model]) insert(inputs []*Values[Row]) (stmt string, params [
 // row must set. Without an update, the created columns are updated. With one,
 // its set columns are updated to its values. When nothing would be updated, the
 // key's columns are set to themselves, so the existing row is returned unchanged.
-func (t *Table[Row, Model]) upsert(create *Values[Row], key []int, update *Values[Row]) (string, []any, error) {
+func (t *Table[Row]) upsert(create *Values[Row], key []int, update *Values[Row]) (string, []any, error) {
 	conflict := make([]string, len(key))
 	for i, position := range key {
 		if !create.isSet(position) {
@@ -383,7 +380,7 @@ func (t *Table[Row, Model]) upsert(create *Values[Row], key []int, update *Value
 
 // assign sets the set columns of an input to params that follow the params
 // (e.g. "name" = $3)
-func (t *Table[Row, Model]) assign(input *Values[Row], params []any) (sets []string, _ []any) {
+func (t *Table[Row]) assign(input *Values[Row], params []any) (sets []string, _ []any) {
 	for i, column := range t.Columns {
 		if input.isSet(i) {
 			params = append(params, input.set[i])
@@ -396,7 +393,7 @@ func (t *Table[Row, Model]) assign(input *Values[Row], params []any) (sets []str
 // children finds the rows whose column is one of the keys, using the column's
 // In filter. They're partitioned by the column, so a limit and offset apply to
 // the rows of each key.
-func (t *Table[Row, Model]) children(ctx context.Context, db Tx, column, in string, keys any, conds []Condition[Row]) ([]*Model, error) {
+func (t *Table[Row]) children(ctx context.Context, db Tx, column, in string, keys any, conds []Condition[Row]) ([]*Row, error) {
 	return t.findMany(ctx, db, append([]Condition[Row]{&filter[Row]{[]string{in}, []any{keys}}, partition[Row]{column}}, conds...))
 }
 
@@ -537,7 +534,7 @@ func (p partition[Row]) clause() *clause[Row] {
 // IncludeOne includes the target's row for each parent, whose column matches
 // the parent's key, for belongs to and has one includes. It's used by the
 // generated table packages.
-func IncludeOne[Parent, Child any, K comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child, Child], column, in string, conds []Condition[Child], parentKey func(*Parent) *K, childKey func(*Child) *K, set func(*Parent, *Child)) error {
+func IncludeOne[Parent, Child any, K comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child], column, in string, conds []Condition[Child], parentKey func(*Parent) *K, childKey func(*Child) *K, set func(*Parent, *Child)) error {
 	children, err := target.children(ctx, db, column, in, paramsOf(keys(parents, parentKey)), conds)
 	if err != nil {
 		return fmt.Errorf("include %s: %w", name, err)
@@ -553,7 +550,7 @@ func IncludeOne[Parent, Child any, K comparable](ctx context.Context, db Tx, nam
 // matches the parent's key, for has many includes. Parents without any get an
 // empty slice, which renders as [] in JSON. It's used by the generated table
 // packages.
-func IncludeMany[Parent, Child any, K comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child, Child], column, in string, conds []Condition[Child], parentKey func(*Parent) *K, childKey func(*Child) *K, set func(*Parent, []*Child)) error {
+func IncludeMany[Parent, Child any, K comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child], column, in string, conds []Condition[Child], parentKey func(*Parent) *K, childKey func(*Child) *K, set func(*Parent, []*Child)) error {
 	children, err := target.children(ctx, db, column, in, paramsOf(keys(parents, parentKey)), conds)
 	if err != nil {
 		return fmt.Errorf("include %s: %w", name, err)
@@ -575,7 +572,7 @@ func IncludeMany[Parent, Child any, K comparable](ctx context.Context, db Tx, na
 // the parent's key, and its child column references the target's column.
 // Parents without any get an empty slice. It's used by the generated table
 // packages.
-func IncludeThrough[Parent, Child any, P, C comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child, Child], column, in, join, joinParent, joinChild string, conds []Condition[Child], parentKey func(*Parent) *P, childKey func(*Child) *C, set func(*Parent, []*Child)) error {
+func IncludeThrough[Parent, Child any, P, C comparable](ctx context.Context, db Tx, name string, parents []*Parent, target *Table[Child], column, in, join, joinParent, joinChild string, conds []Condition[Child], parentKey func(*Parent) *P, childKey func(*Child) *C, set func(*Parent, []*Child)) error {
 	// find the links first, so the conditions can filter, sort and limit each parent's rows
 	linked, err := links[P, C](ctx, db, target, column, join, joinParent, joinChild, keys(parents, parentKey), conds)
 	if err != nil {
@@ -738,16 +735,12 @@ func conditions[Row any](start int, conds []Condition[Row]) (*clauses, []func(co
 // preload finds rows with the statement, then runs the preloads that include
 // their related rows. The queries read a snapshot, so included rows can't
 // change in between.
-func preload[Row, Model any](ctx context.Context, db Tx, stmt string, params []any, preloads []func(context.Context, Tx, []*Row) error) (models []*Model, err error) {
+func preload[Row any](ctx context.Context, db Tx, stmt string, params []any, preloads []func(context.Context, Tx, []*Row) error) (rows []*Row, err error) {
 	if len(preloads) == 0 {
-		return query[Model](ctx, db, stmt, params...)
+		return query[Row](ctx, db, stmt, params...)
 	}
 	err = snapshot(ctx, db, func(db Tx) error {
-		if models, err = query[Model](ctx, db, stmt, params...); err != nil || len(models) == 0 {
-			return err
-		}
-		rows, err := embedded[Row](models)
-		if err != nil {
+		if rows, err = query[Row](ctx, db, stmt, params...); err != nil || len(rows) == 0 {
 			return err
 		}
 		for _, preload := range preloads {
@@ -760,34 +753,12 @@ func preload[Row, Model any](ctx context.Context, db Tx, stmt string, params []a
 	if err != nil {
 		return nil, err
 	}
-	return models, nil
+	return rows, nil
 }
 
 // list is a param with many values, like the values of an IN filter. It
 // expands to a param for each value, so an empty list is IN ().
 type list []any
-
-// embedded returns the rows that the models embed, so includes can fill their
-// fields. Models that are the rows are returned as is.
-func embedded[Row, Model any](models []*Model) ([]*Row, error) {
-	if rows, ok := any(models).([]*Row); ok {
-		return rows, nil
-	}
-	row, model := reflect.TypeFor[Row](), reflect.TypeFor[Model]()
-	fields := reflect.VisibleFields(model)
-	i := slices.IndexFunc(fields, func(field reflect.StructField) bool {
-		return field.Anonymous && field.Type == row
-	})
-	if i < 0 {
-		return nil, fmt.Errorf("%s doesn't embed %s, so it can't include rows", model, row)
-	}
-	index := fields[i].Index
-	rows := make([]*Row, len(models))
-	for j, m := range models {
-		rows[j] = reflect.ValueOf(m).Elem().FieldByIndex(index).Addr().Interface().(*Row)
-	}
-	return rows, nil
-}
 
 // pair is a parent's key and the key of a target row that a join table links
 // to the parent
@@ -801,7 +772,7 @@ type pair[P, C any] struct {
 // the conditions and numbers them for each parent, so the limit applies to
 // each parent's rows. The join table is in a subquery with only _pogo_ columns,
 // so the target's columns aren't ambiguous in the conditions.
-func links[P, C comparable, Row any](ctx context.Context, db Tx, target *Table[Row, Row], column, join, joinParent, joinChild string, parents []P, conds []Condition[Row]) ([]*pair[P, C], error) {
+func links[P, C comparable, Row any](ctx context.Context, db Tx, target *Table[Row], column, join, joinParent, joinChild string, parents []P, conds []Condition[Row]) ([]*pair[P, C], error) {
 	// the parents are the first params, followed by the conditions'
 	parent, params := in(joinParent, 1, parents)
 	clauses, _ := conditions(len(params), append(slices.Clip(conds), partition[Row]{`"_pogo_parent"`}))

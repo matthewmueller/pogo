@@ -47,8 +47,7 @@ func in[K any](column string, start int, values []K) (string, []any) {
 	return column + " IN (" + strings.Join(refs, ", ") + ")", params
 }
 
-// scanner is a row whose fields are scanned from the columns in order. A
-// model's row has its embedded row's fields.
+// scanner is a row whose fields are scanned from the columns in order
 type scanner interface {
 	fields() []any
 }
@@ -80,25 +79,25 @@ func query[Row any](ctx context.Context, db Tx, stmt string, params ...any) ([]*
 
 // batch runs each statement, which returns one row unless a trigger skips it,
 // in one transaction or in the caller's transaction if there is one
-func batch[Model any](ctx context.Context, db Tx, stmts []string, params [][]any) ([]*Model, error) {
-	models := make([]*Model, len(stmts))
+func batch[Row any](ctx context.Context, db Tx, stmts []string, params [][]any) ([]*Row, error) {
+	batched := make([]*Row, len(stmts))
 	err := transaction(ctx, db, false, func(db Tx) error {
 		for i, stmt := range stmts {
-			rows, err := query[Model](ctx, db, stmt, params[i]...)
+			rows, err := query[Row](ctx, db, stmt, params[i]...)
 			if err != nil {
 				return err
 			}
 			if len(rows) == 0 {
 				return sql.ErrNoRows
 			}
-			models[i] = rows[0]
+			batched[i] = rows[0]
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return models, nil
+	return batched, nil
 }
 
 // snapshot runs fn in a transaction that only reads, so its queries read the
@@ -153,19 +152,19 @@ func (p *pair[P, C]) fields() []any {
 
 // JSON writes the value to a JSON column as JSON text. A nil value is NULL.
 // It's used by the generated table packages.
-func (t *Table[Row, Model]) JSON(value any) any {
+func (t *Table[Row]) JSON(value any) any {
 	return jsonValue{value}
 }
 
 // Time writes the time.Time or *time.Time in SQLite's format, as a date or a
 // timestamp. It's used by the generated table packages.
-func (t *Table[Row, Model]) Time(value any, date bool) any {
+func (t *Table[Row]) Time(value any, date bool) any {
 	return timeValue{value, date}
 }
 
 // Times writes the times in SQLite's format, as a list param. It's used by
 // the generated table packages.
-func (t *Table[Row, Model]) Times(values []time.Time, date bool) any {
+func (t *Table[Row]) Times(values []time.Time, date bool) any {
 	list := make(list, len(values))
 	for i, value := range values {
 		list[i] = timeValue{value, date}
@@ -176,7 +175,7 @@ func (t *Table[Row, Model]) Times(values []time.Time, date bool) any {
 // List copies the values of a slice into a list param, which expands to a
 // param for each value (e.g. IN (?1, ?2)). It's used by the generated table
 // packages.
-func (t *Table[Row, Model]) List(values any) any {
+func (t *Table[Row]) List(values any) any {
 	slice := reflect.ValueOf(values)
 	list := make(list, slice.Len())
 	for i := range list {

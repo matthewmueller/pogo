@@ -16,7 +16,7 @@ func (c *checker) call(call *ssa.Call) {
 		return
 	}
 	// ctx and db are the first arguments
-	name, args := fn.Name(), argsOf(call)
+	name, args := fn.Name(), call.Call.Args
 	switch {
 	case name == "UpdateMany":
 		c.filter(call, row, name, args[3], "UpdateAll", "update")

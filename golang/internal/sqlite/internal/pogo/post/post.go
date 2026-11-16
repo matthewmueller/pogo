@@ -18,7 +18,7 @@ type Post = pogo.Post
 type Condition = pogo.Condition[Post]
 
 // table describes the `posts` table
-var table = &pogo.Table[Post, Post]{
+var table = &pogo.Table[Post]{
 	Name:     `"posts"`,
 	Singular: "post",
 	Select:   `"id", "blog_id", "title", "slug", "created_at"`,
@@ -29,8 +29,8 @@ var table = &pogo.Table[Post, Post]{
 
 // tables whose rows are included
 var (
-	blogsTable   = &pogo.Table[pogo.Blog, pogo.Blog]{Name: `"blogs"`, Select: `"id", "name", "url", "active"`}
-	reportsTable = &pogo.Table[pogo.Report, pogo.Report]{Name: `"reports"`, Select: `"id", "teammate_id", "standup_id", "post_id", "status"`}
+	blogsTable   = &pogo.Table[pogo.Blog]{Name: `"blogs"`, Select: `"id", "name", "url", "active"`}
+	reportsTable = &pogo.Table[pogo.Report]{Name: `"reports"`, Select: `"id", "teammate_id", "standup_id", "post_id", "status"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -221,162 +221,6 @@ func UpsertWithByBlogIDAndSlug(ctx context.Context, db pogo.Tx, create, update *
 // own values, which fires UPDATE triggers. Create must set `blog_id` and `slug`.
 func FindOrCreateByBlogIDAndSlug(ctx context.Context, db pogo.Tx, create *Input) (*Post, error) {
 	return table.Upsert(ctx, db, []int{1, 3}, create.values(), New().values())
-}
-
-// Model has the functions of the package as methods, which return the rows as
-// Row. Row is [Post] or a struct that embeds it, so embed Model in your own
-// type to add methods to the table and its rows:
-//
-//	type Post struct{ post.Post }
-//	type Model struct{ post.Model[Post] }
-//
-// The rows are read into Row's fields by position, so fields that Row adds
-// need a db:"-" tag.
-type Model[Row any] struct{}
-
-// model is the table, whose rows are read into Row
-func model[Row any]() *pogo.Table[Post, Row] {
-	return (*pogo.Table[Post, Row])(table)
-}
-
-// New is [New]
-func (Model[Row]) New() *Input {
-	return New()
-}
-
-// Where is [Where]
-func (Model[Row]) Where() *Filter {
-	return Where()
-}
-
-// OrderBy is [OrderBy]
-func (Model[Row]) OrderBy() *Sort {
-	return OrderBy()
-}
-
-// Limit is [Limit]
-func (Model[Row]) Limit(n int) Condition {
-	return Limit(n)
-}
-
-// Offset is [Offset]
-func (Model[Row]) Offset(n int) Condition {
-	return Offset(n)
-}
-
-// Include is [Include]
-func (Model[Row]) Include() *Includes {
-	return Include()
-}
-
-// Create is [Create] for Row
-func (Model[Row]) Create(ctx context.Context, db pogo.Tx, input *Input) (*Row, error) {
-	return model[Row]().Create(ctx, db, input.values())
-}
-
-// CreateMany is [CreateMany] for Row
-func (Model[Row]) CreateMany(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().CreateMany(ctx, db, valuesOf(inputs)...)
-}
-
-// Find is [Find] for Row
-func (Model[Row]) Find(ctx context.Context, db pogo.Tx, conds ...Condition) (*Row, error) {
-	return model[Row]().Find(ctx, db, conds...)
-}
-
-// FindMany is [FindMany] for Row
-func (Model[Row]) FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Row, error) {
-	return model[Row]().FindMany(ctx, db, conds...)
-}
-
-// UpdateMany is [UpdateMany] for Row
-func (Model[Row]) UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Row, error) {
-	return model[Row]().UpdateMany(ctx, db, input.values(), where.filters())
-}
-
-// UpdateAll is [UpdateAll] for Row
-func (Model[Row]) UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Row, error) {
-	return model[Row]().UpdateAll(ctx, db, input.values())
-}
-
-// DeleteMany is [DeleteMany] for Row
-func (Model[Row]) DeleteMany(ctx context.Context, db pogo.Tx, where *Filter) ([]*Row, error) {
-	return model[Row]().DeleteMany(ctx, db, where.filters())
-}
-
-// DeleteAll is [DeleteAll] for Row
-func (Model[Row]) DeleteAll(ctx context.Context, db pogo.Tx) ([]*Row, error) {
-	return model[Row]().DeleteAll(ctx, db)
-}
-
-// FindByID is [FindByID] for Row
-func (Model[Row]) FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Row, error) {
-	return model[Row]().FindBy(ctx, db, Where().ID(id).filters(), conds...)
-}
-
-// UpdateByID is [UpdateByID] for Row
-func (Model[Row]) UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Row, error) {
-	return model[Row]().UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
-}
-
-// DeleteByID is [DeleteByID] for Row
-func (Model[Row]) DeleteByID(ctx context.Context, db pogo.Tx, id int) (*Row, error) {
-	return model[Row]().DeleteBy(ctx, db, Where().ID(id).filters())
-}
-
-// FindByBlogIDAndSlug is [FindByBlogIDAndSlug] for Row
-func (Model[Row]) FindByBlogIDAndSlug(ctx context.Context, db pogo.Tx, blogID int, slug string, conds ...Condition) (*Row, error) {
-	return model[Row]().FindBy(ctx, db, Where().BlogID(blogID).Slug(slug).filters(), conds...)
-}
-
-// UpdateByBlogIDAndSlug is [UpdateByBlogIDAndSlug] for Row
-func (Model[Row]) UpdateByBlogIDAndSlug(ctx context.Context, db pogo.Tx, blogID int, slug string, input *Input) (*Row, error) {
-	return model[Row]().UpdateBy(ctx, db, Where().BlogID(blogID).Slug(slug).filters(), input.values())
-}
-
-// DeleteByBlogIDAndSlug is [DeleteByBlogIDAndSlug] for Row
-func (Model[Row]) DeleteByBlogIDAndSlug(ctx context.Context, db pogo.Tx, blogID int, slug string) (*Row, error) {
-	return model[Row]().DeleteBy(ctx, db, Where().BlogID(blogID).Slug(slug).filters())
-}
-
-// UpsertByID is [UpsertByID] for Row
-func (Model[Row]) UpsertByID(ctx context.Context, db pogo.Tx, input *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{0}, input.values(), nil)
-}
-
-// UpsertManyByID is [UpsertManyByID] for Row
-func (Model[Row]) UpsertManyByID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().UpsertMany(ctx, db, []int{0}, valuesOf(inputs)...)
-}
-
-// UpsertWithByID is [UpsertWithByID] for Row
-func (Model[Row]) UpsertWithByID(ctx context.Context, db pogo.Tx, create, update *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{0}, create.values(), update.values())
-}
-
-// FindOrCreateByID is [FindOrCreateByID] for Row
-func (Model[Row]) FindOrCreateByID(ctx context.Context, db pogo.Tx, create *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{0}, create.values(), New().values())
-}
-
-// UpsertByBlogIDAndSlug is [UpsertByBlogIDAndSlug] for Row
-func (Model[Row]) UpsertByBlogIDAndSlug(ctx context.Context, db pogo.Tx, input *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{1, 3}, input.values(), nil)
-}
-
-// UpsertManyByBlogIDAndSlug is [UpsertManyByBlogIDAndSlug] for Row
-func (Model[Row]) UpsertManyByBlogIDAndSlug(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().UpsertMany(ctx, db, []int{1, 3}, valuesOf(inputs)...)
-}
-
-// UpsertWithByBlogIDAndSlug is [UpsertWithByBlogIDAndSlug] for Row
-func (Model[Row]) UpsertWithByBlogIDAndSlug(ctx context.Context, db pogo.Tx, create, update *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{1, 3}, create.values(), update.values())
-}
-
-// FindOrCreateByBlogIDAndSlug is [FindOrCreateByBlogIDAndSlug] for Row
-func (Model[Row]) FindOrCreateByBlogIDAndSlug(ctx context.Context, db pogo.Tx, create *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{1, 3}, create.values(), New().values())
 }
 
 // Input sets the columns of a row in the `posts` table. Start one with

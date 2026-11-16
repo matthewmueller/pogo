@@ -119,39 +119,6 @@ err = tx.Commit(ctx)
 
 `ForUpdate`, `ForNoKeyUpdate`, `ForShare` and `ForKeyShare` are Postgres's lock strengths. Locks wait for rows that another transaction locked, unless they're `NoWait`, which returns an error, or `SkipLocked`, which skips them. A lock in an include locks the included rows too, but can't skip them, since they'd look like they don't exist, or lock them with the include's `Limit` or `Offset`.
 
-### Models
-
-Each table's package has a `Model[Row]` with its functions as methods, which return the rows as `Row`. Embed the row and the model in your own types to add methods to them:
-
-```go
-package task
-
-import (
-	"context"
-
-	"example.com/app/internal/pogo"
-	"example.com/app/internal/pogo/task"
-)
-
-type Task struct {
-	task.Task
-}
-
-func (t *Task) URL() string {
-	return "/tasks/" + t.Slug
-}
-
-type Model struct {
-	task.Model[Task]
-}
-
-func (m *Model) Move(ctx context.Context, db pogo.Tx, id int, lane int) (*Task, error) {
-	return m.UpdateByID(ctx, db, id, m.New().LaneID(lane))
-}
-```
-
-Includes fill the fields of the embedded row. Fields that you add to the row need a `db:"-"` tag, since rows are read into its fields by position.
-
 ### Lint
 
 `pogo2 lint` reports association fields read from rows that didn't include them, updates and deletes without a filter, and other mistakes:
@@ -178,7 +145,6 @@ The client has the same packages and API on top of `database/sql`, so query it w
 - Tables without a primary key don't get a `rowid` field or keyed methods.
 - Includes read in a transaction, so use WAL mode to keep them from blocking writes on other connections.
 - Rows can't be locked, so there's no `ForUpdate`. Begin the transaction with `BEGIN IMMEDIATE` to keep other connections from writing until it ends.
-- A model's row has to embed the table's row, since rows are read into the embedded row's fields.
 - Times are written in SQLite's format, whatever the driver's own format is, so they compare with `CURRENT_TIMESTAMP` and work with SQLite's date functions. Timestamps are written in UTC, and dates in their own time zone.
 
 For example, with `modernc.org/sqlite` in WAL mode:

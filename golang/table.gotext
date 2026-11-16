@@ -25,7 +25,7 @@ type {{ $t.Pascal }} = {{ $t.Qualified }}
 type Condition = {{ $.Root }}.Condition[{{ $row }}]
 
 // table describes the {{ $t.Backticked }} table
-var table = &{{ $.Root }}.Table[{{ $row }}, {{ $row }}]{
+var table = &{{ $.Root }}.Table[{{ $row }}]{
 	Name:     `{{ $t.SQLName }}`,
 	Singular: "{{ $t.Camel }}",
 	Select:   `{{ $t.Select }}`,
@@ -45,7 +45,7 @@ var table = &{{ $.Root }}.Table[{{ $row }}, {{ $row }}]{
 // tables whose rows are included
 var (
 	{{- range $target := . }}
-	{{ $target.Var }} = &{{ $.Root }}.Table[{{ $target.Qualified }}, {{ $target.Qualified }}]{Name: `{{ $target.SQLName }}`, Select: `{{ $target.Select }}`}
+	{{ $target.Var }} = &{{ $.Root }}.Table[{{ $target.Qualified }}]{Name: `{{ $target.SQLName }}`, Select: `{{ $target.Select }}`}
 	{{- end }}
 )
 {{- end }}
@@ -228,155 +228,6 @@ func UpsertWithBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, crea
 // own values, which fires UPDATE triggers. Create must set {{ $key.Backticked }}.
 func FindOrCreateBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, create *Input) (*{{ $row }}, error) {
 	return table.Upsert(ctx, db, {{ $key.Positions }}, create.values(), New().values())
-}
-{{- end }}
-
-// Model has the functions of the package as methods, which return the rows as
-// Row. Row is [{{ $t.Pascal }}] or a struct that embeds it, so embed Model in your own
-// type to add methods to the table and its rows:
-//
-//	type {{ $t.Pascal }} struct{ {{ $.Package }}.{{ $t.Pascal }} }
-//	type Model struct{ {{ $.Package }}.Model[{{ $t.Pascal }}] }
-//
-// The rows are read into Row's fields by position, so fields that Row adds
-// need a db:"-" tag.
-type Model[Row any] struct{}
-
-// model is the table, whose rows are read into Row
-func model[Row any]() *{{ $.Root }}.Table[{{ $row }}, Row] {
-	return (*{{ $.Root }}.Table[{{ $row }}, Row])(table)
-}
-
-// New is [New]
-func (Model[Row]) New() *Input {
-	return New()
-}
-
-// Where is [Where]
-func (Model[Row]) Where() *Filter {
-	return Where()
-}
-
-// OrderBy is [OrderBy]
-func (Model[Row]) OrderBy() *Sort {
-	return OrderBy()
-}
-
-// Limit is [Limit]
-func (Model[Row]) Limit(n int) Condition {
-	return Limit(n)
-}
-
-// Offset is [Offset]
-func (Model[Row]) Offset(n int) Condition {
-	return Offset(n)
-}
-{{- if $t.Locks }}
-
-// ForUpdate is [ForUpdate]
-func (Model[Row]) ForUpdate() *Lock {
-	return ForUpdate()
-}
-
-// ForNoKeyUpdate is [ForNoKeyUpdate]
-func (Model[Row]) ForNoKeyUpdate() *Lock {
-	return ForNoKeyUpdate()
-}
-
-// ForShare is [ForShare]
-func (Model[Row]) ForShare() *Lock {
-	return ForShare()
-}
-
-// ForKeyShare is [ForKeyShare]
-func (Model[Row]) ForKeyShare() *Lock {
-	return ForKeyShare()
-}
-{{- end }}
-{{- if $t.Includes }}
-
-// Include is [Include]
-func (Model[Row]) Include() *Includes {
-	return Include()
-}
-{{- end }}
-
-// Create is [Create] for Row
-func (Model[Row]) Create(ctx context.Context, db {{ $.Root }}.Tx, input *Input) (*Row, error) {
-	return model[Row]().Create(ctx, db, input.values())
-}
-
-// CreateMany is [CreateMany] for Row
-func (Model[Row]) CreateMany(ctx context.Context, db {{ $.Root }}.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().CreateMany(ctx, db, valuesOf(inputs)...)
-}
-
-// Find is [Find] for Row
-func (Model[Row]) Find(ctx context.Context, db {{ $.Root }}.Tx, conds ...Condition) (*Row, error) {
-	return model[Row]().Find(ctx, db, conds...)
-}
-
-// FindMany is [FindMany] for Row
-func (Model[Row]) FindMany(ctx context.Context, db {{ $.Root }}.Tx, conds ...Condition) ([]*Row, error) {
-	return model[Row]().FindMany(ctx, db, conds...)
-}
-
-// UpdateMany is [UpdateMany] for Row
-func (Model[Row]) UpdateMany(ctx context.Context, db {{ $.Root }}.Tx, input *Input, where *Filter) ([]*Row, error) {
-	return model[Row]().UpdateMany(ctx, db, input.values(), where.filters())
-}
-
-// UpdateAll is [UpdateAll] for Row
-func (Model[Row]) UpdateAll(ctx context.Context, db {{ $.Root }}.Tx, input *Input) ([]*Row, error) {
-	return model[Row]().UpdateAll(ctx, db, input.values())
-}
-
-// DeleteMany is [DeleteMany] for Row
-func (Model[Row]) DeleteMany(ctx context.Context, db {{ $.Root }}.Tx, where *Filter) ([]*Row, error) {
-	return model[Row]().DeleteMany(ctx, db, where.filters())
-}
-
-// DeleteAll is [DeleteAll] for Row
-func (Model[Row]) DeleteAll(ctx context.Context, db {{ $.Root }}.Tx) ([]*Row, error) {
-	return model[Row]().DeleteAll(ctx, db)
-}
-{{- range $key := $t.Keys }}
-
-// FindBy{{ $key.Method }} is [FindBy{{ $key.Method }}] for Row
-func (Model[Row]) FindBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, {{ $key.Params }}, conds ...Condition) (*Row, error) {
-	return model[Row]().FindBy(ctx, db, Where(){{ $key.Where }}.filters(), conds...)
-}
-
-// UpdateBy{{ $key.Method }} is [UpdateBy{{ $key.Method }}] for Row
-func (Model[Row]) UpdateBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, {{ $key.Params }}, input *Input) (*Row, error) {
-	return model[Row]().UpdateBy(ctx, db, Where(){{ $key.Where }}.filters(), input.values())
-}
-
-// DeleteBy{{ $key.Method }} is [DeleteBy{{ $key.Method }}] for Row
-func (Model[Row]) DeleteBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, {{ $key.Params }}) (*Row, error) {
-	return model[Row]().DeleteBy(ctx, db, Where(){{ $key.Where }}.filters())
-}
-{{- end }}
-{{- range $key := $t.UpsertKeys }}
-
-// UpsertBy{{ $key.Method }} is [UpsertBy{{ $key.Method }}] for Row
-func (Model[Row]) UpsertBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, input *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, {{ $key.Positions }}, input.values(), nil)
-}
-
-// UpsertManyBy{{ $key.Method }} is [UpsertManyBy{{ $key.Method }}] for Row
-func (Model[Row]) UpsertManyBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().UpsertMany(ctx, db, {{ $key.Positions }}, valuesOf(inputs)...)
-}
-
-// UpsertWithBy{{ $key.Method }} is [UpsertWithBy{{ $key.Method }}] for Row
-func (Model[Row]) UpsertWithBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, create, update *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, {{ $key.Positions }}, create.values(), update.values())
-}
-
-// FindOrCreateBy{{ $key.Method }} is [FindOrCreateBy{{ $key.Method }}] for Row
-func (Model[Row]) FindOrCreateBy{{ $key.Method }}(ctx context.Context, db {{ $.Root }}.Tx, create *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, {{ $key.Positions }}, create.values(), New().values())
 }
 {{- end }}
 

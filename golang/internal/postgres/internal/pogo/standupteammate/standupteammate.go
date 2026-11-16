@@ -18,7 +18,7 @@ type StandupTeammate = pogo.StandupTeammate
 type Condition = pogo.Condition[StandupTeammate]
 
 // table describes the `standups_teammates` table
-var table = &pogo.Table[StandupTeammate, StandupTeammate]{
+var table = &pogo.Table[StandupTeammate]{
 	Name:     `"standups_teammates"`,
 	Singular: "standupTeammate",
 	Select:   `"id", "standup_id", "teammate_id", "status", "time", "owner"`,
@@ -28,8 +28,8 @@ var table = &pogo.Table[StandupTeammate, StandupTeammate]{
 
 // tables whose rows are included
 var (
-	standupsTable  = &pogo.Table[pogo.Standup, pogo.Standup]{Name: `"standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
-	teammatesTable = &pogo.Table[pogo.Teammate, pogo.Teammate]{Name: `"teammates"`, Select: `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`}
+	standupsTable  = &pogo.Table[pogo.Standup]{Name: `"standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
+	teammatesTable = &pogo.Table[pogo.Teammate]{Name: `"teammates"`, Select: `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -220,162 +220,6 @@ func UpsertWithByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, create,
 // own values, which fires UPDATE triggers. Create must set `standup_id` and `teammate_id`.
 func FindOrCreateByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, create *Input) (*StandupTeammate, error) {
 	return table.Upsert(ctx, db, []int{1, 2}, create.values(), New().values())
-}
-
-// Model has the functions of the package as methods, which return the rows as
-// Row. Row is [StandupTeammate] or a struct that embeds it, so embed Model in your own
-// type to add methods to the table and its rows:
-//
-//	type StandupTeammate struct{ standupteammate.StandupTeammate }
-//	type Model struct{ standupteammate.Model[StandupTeammate] }
-//
-// The rows are read into Row's fields by position, so fields that Row adds
-// need a db:"-" tag.
-type Model[Row any] struct{}
-
-// model is the table, whose rows are read into Row
-func model[Row any]() *pogo.Table[StandupTeammate, Row] {
-	return (*pogo.Table[StandupTeammate, Row])(table)
-}
-
-// New is [New]
-func (Model[Row]) New() *Input {
-	return New()
-}
-
-// Where is [Where]
-func (Model[Row]) Where() *Filter {
-	return Where()
-}
-
-// OrderBy is [OrderBy]
-func (Model[Row]) OrderBy() *Sort {
-	return OrderBy()
-}
-
-// Limit is [Limit]
-func (Model[Row]) Limit(n int) Condition {
-	return Limit(n)
-}
-
-// Offset is [Offset]
-func (Model[Row]) Offset(n int) Condition {
-	return Offset(n)
-}
-
-// ForUpdate is [ForUpdate]
-func (Model[Row]) ForUpdate() *Lock {
-	return ForUpdate()
-}
-
-// ForNoKeyUpdate is [ForNoKeyUpdate]
-func (Model[Row]) ForNoKeyUpdate() *Lock {
-	return ForNoKeyUpdate()
-}
-
-// ForShare is [ForShare]
-func (Model[Row]) ForShare() *Lock {
-	return ForShare()
-}
-
-// ForKeyShare is [ForKeyShare]
-func (Model[Row]) ForKeyShare() *Lock {
-	return ForKeyShare()
-}
-
-// Include is [Include]
-func (Model[Row]) Include() *Includes {
-	return Include()
-}
-
-// Create is [Create] for Row
-func (Model[Row]) Create(ctx context.Context, db pogo.Tx, input *Input) (*Row, error) {
-	return model[Row]().Create(ctx, db, input.values())
-}
-
-// CreateMany is [CreateMany] for Row
-func (Model[Row]) CreateMany(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().CreateMany(ctx, db, valuesOf(inputs)...)
-}
-
-// Find is [Find] for Row
-func (Model[Row]) Find(ctx context.Context, db pogo.Tx, conds ...Condition) (*Row, error) {
-	return model[Row]().Find(ctx, db, conds...)
-}
-
-// FindMany is [FindMany] for Row
-func (Model[Row]) FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Row, error) {
-	return model[Row]().FindMany(ctx, db, conds...)
-}
-
-// UpdateMany is [UpdateMany] for Row
-func (Model[Row]) UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Row, error) {
-	return model[Row]().UpdateMany(ctx, db, input.values(), where.filters())
-}
-
-// UpdateAll is [UpdateAll] for Row
-func (Model[Row]) UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Row, error) {
-	return model[Row]().UpdateAll(ctx, db, input.values())
-}
-
-// DeleteMany is [DeleteMany] for Row
-func (Model[Row]) DeleteMany(ctx context.Context, db pogo.Tx, where *Filter) ([]*Row, error) {
-	return model[Row]().DeleteMany(ctx, db, where.filters())
-}
-
-// DeleteAll is [DeleteAll] for Row
-func (Model[Row]) DeleteAll(ctx context.Context, db pogo.Tx) ([]*Row, error) {
-	return model[Row]().DeleteAll(ctx, db)
-}
-
-// FindByID is [FindByID] for Row
-func (Model[Row]) FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Row, error) {
-	return model[Row]().FindBy(ctx, db, Where().ID(id).filters(), conds...)
-}
-
-// UpdateByID is [UpdateByID] for Row
-func (Model[Row]) UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Row, error) {
-	return model[Row]().UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
-}
-
-// DeleteByID is [DeleteByID] for Row
-func (Model[Row]) DeleteByID(ctx context.Context, db pogo.Tx, id int) (*Row, error) {
-	return model[Row]().DeleteBy(ctx, db, Where().ID(id).filters())
-}
-
-// FindByStandupIDAndTeammateID is [FindByStandupIDAndTeammateID] for Row
-func (Model[Row]) FindByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, standupID int, teammateID int, conds ...Condition) (*Row, error) {
-	return model[Row]().FindBy(ctx, db, Where().StandupID(standupID).TeammateID(teammateID).filters(), conds...)
-}
-
-// UpdateByStandupIDAndTeammateID is [UpdateByStandupIDAndTeammateID] for Row
-func (Model[Row]) UpdateByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, standupID int, teammateID int, input *Input) (*Row, error) {
-	return model[Row]().UpdateBy(ctx, db, Where().StandupID(standupID).TeammateID(teammateID).filters(), input.values())
-}
-
-// DeleteByStandupIDAndTeammateID is [DeleteByStandupIDAndTeammateID] for Row
-func (Model[Row]) DeleteByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, standupID int, teammateID int) (*Row, error) {
-	return model[Row]().DeleteBy(ctx, db, Where().StandupID(standupID).TeammateID(teammateID).filters())
-}
-
-// UpsertByStandupIDAndTeammateID is [UpsertByStandupIDAndTeammateID] for Row
-func (Model[Row]) UpsertByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, input *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{1, 2}, input.values(), nil)
-}
-
-// UpsertManyByStandupIDAndTeammateID is [UpsertManyByStandupIDAndTeammateID] for Row
-func (Model[Row]) UpsertManyByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().UpsertMany(ctx, db, []int{1, 2}, valuesOf(inputs)...)
-}
-
-// UpsertWithByStandupIDAndTeammateID is [UpsertWithByStandupIDAndTeammateID] for Row
-func (Model[Row]) UpsertWithByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, create, update *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{1, 2}, create.values(), update.values())
-}
-
-// FindOrCreateByStandupIDAndTeammateID is [FindOrCreateByStandupIDAndTeammateID] for Row
-func (Model[Row]) FindOrCreateByStandupIDAndTeammateID(ctx context.Context, db pogo.Tx, create *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{1, 2}, create.values(), New().values())
 }
 
 // Input sets the columns of a row in the `standups_teammates` table. Start one with

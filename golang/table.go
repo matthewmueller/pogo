@@ -37,7 +37,7 @@ func (t *table) Path() string {
 }
 
 // declared are the names that every table package declares
-var declared = []string{"Condition", "Input", "Filter", "Sort", "Includes", "Model", "New", "Where", "OrderBy", "Limit", "Offset", "Include", "Create", "Find"}
+var declared = []string{"Condition", "Input", "Filter", "Sort", "Includes", "New", "Where", "OrderBy", "Limit", "Offset", "Include", "Create", "Find"}
 
 // declaredLocks are the names that table packages declare when rows can be
 // locked
@@ -622,7 +622,7 @@ func (k *key) Generated() bool {
 func param(column *pogo.Column) string {
 	name := gotext.Camel(column.Name)
 	switch name {
-	case "ctx", "db", "input", "conds", "table", "model":
+	case "ctx", "db", "input", "conds", "table":
 		return name + "Value"
 	}
 	return name

@@ -17,7 +17,7 @@ type Teammate = pogo.Teammate
 type Condition = pogo.Condition[Teammate]
 
 // table describes the `teammates` table
-var table = &pogo.Table[Teammate, Teammate]{
+var table = &pogo.Table[Teammate]{
 	Name:     `"teammates"`,
 	Singular: "teammate",
 	Select:   `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`,
@@ -28,9 +28,9 @@ var table = &pogo.Table[Teammate, Teammate]{
 
 // tables whose rows are included
 var (
-	teamsTable            = &pogo.Table[pogo.Team, pogo.Team]{Name: `"teams"`, Select: `"id", "token", "team_name", CAST("scope" AS BLOB), "email", "stripe_id", "active", "free_teammates", "cost_per_user"`}
-	reportsTable          = &pogo.Table[pogo.Report, pogo.Report]{Name: `"reports"`, Select: `"id", "teammate_id", "standup_id", "post_id", "status"`}
-	standupTeammatesTable = &pogo.Table[pogo.StandupTeammate, pogo.StandupTeammate]{Name: `"standups_teammates"`, Select: `"id", "standup_id", "teammate_id", "status", "time", "owner"`}
+	teamsTable            = &pogo.Table[pogo.Team]{Name: `"teams"`, Select: `"id", "token", "team_name", CAST("scope" AS BLOB), "email", "stripe_id", "active", "free_teammates", "cost_per_user"`}
+	reportsTable          = &pogo.Table[pogo.Report]{Name: `"reports"`, Select: `"id", "teammate_id", "standup_id", "post_id", "status"`}
+	standupTeammatesTable = &pogo.Table[pogo.StandupTeammate]{Name: `"standups_teammates"`, Select: `"id", "standup_id", "teammate_id", "status", "time", "owner"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -221,162 +221,6 @@ func UpsertWithBySlackID(ctx context.Context, db pogo.Tx, create, update *Input)
 // own values, which fires UPDATE triggers. Create must set `slack_id`.
 func FindOrCreateBySlackID(ctx context.Context, db pogo.Tx, create *Input) (*Teammate, error) {
 	return table.Upsert(ctx, db, []int{2}, create.values(), New().values())
-}
-
-// Model has the functions of the package as methods, which return the rows as
-// Row. Row is [Teammate] or a struct that embeds it, so embed Model in your own
-// type to add methods to the table and its rows:
-//
-//	type Teammate struct{ teammate.Teammate }
-//	type Model struct{ teammate.Model[Teammate] }
-//
-// The rows are read into Row's fields by position, so fields that Row adds
-// need a db:"-" tag.
-type Model[Row any] struct{}
-
-// model is the table, whose rows are read into Row
-func model[Row any]() *pogo.Table[Teammate, Row] {
-	return (*pogo.Table[Teammate, Row])(table)
-}
-
-// New is [New]
-func (Model[Row]) New() *Input {
-	return New()
-}
-
-// Where is [Where]
-func (Model[Row]) Where() *Filter {
-	return Where()
-}
-
-// OrderBy is [OrderBy]
-func (Model[Row]) OrderBy() *Sort {
-	return OrderBy()
-}
-
-// Limit is [Limit]
-func (Model[Row]) Limit(n int) Condition {
-	return Limit(n)
-}
-
-// Offset is [Offset]
-func (Model[Row]) Offset(n int) Condition {
-	return Offset(n)
-}
-
-// Include is [Include]
-func (Model[Row]) Include() *Includes {
-	return Include()
-}
-
-// Create is [Create] for Row
-func (Model[Row]) Create(ctx context.Context, db pogo.Tx, input *Input) (*Row, error) {
-	return model[Row]().Create(ctx, db, input.values())
-}
-
-// CreateMany is [CreateMany] for Row
-func (Model[Row]) CreateMany(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().CreateMany(ctx, db, valuesOf(inputs)...)
-}
-
-// Find is [Find] for Row
-func (Model[Row]) Find(ctx context.Context, db pogo.Tx, conds ...Condition) (*Row, error) {
-	return model[Row]().Find(ctx, db, conds...)
-}
-
-// FindMany is [FindMany] for Row
-func (Model[Row]) FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Row, error) {
-	return model[Row]().FindMany(ctx, db, conds...)
-}
-
-// UpdateMany is [UpdateMany] for Row
-func (Model[Row]) UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Row, error) {
-	return model[Row]().UpdateMany(ctx, db, input.values(), where.filters())
-}
-
-// UpdateAll is [UpdateAll] for Row
-func (Model[Row]) UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Row, error) {
-	return model[Row]().UpdateAll(ctx, db, input.values())
-}
-
-// DeleteMany is [DeleteMany] for Row
-func (Model[Row]) DeleteMany(ctx context.Context, db pogo.Tx, where *Filter) ([]*Row, error) {
-	return model[Row]().DeleteMany(ctx, db, where.filters())
-}
-
-// DeleteAll is [DeleteAll] for Row
-func (Model[Row]) DeleteAll(ctx context.Context, db pogo.Tx) ([]*Row, error) {
-	return model[Row]().DeleteAll(ctx, db)
-}
-
-// FindByID is [FindByID] for Row
-func (Model[Row]) FindByID(ctx context.Context, db pogo.Tx, id int, conds ...Condition) (*Row, error) {
-	return model[Row]().FindBy(ctx, db, Where().ID(id).filters(), conds...)
-}
-
-// UpdateByID is [UpdateByID] for Row
-func (Model[Row]) UpdateByID(ctx context.Context, db pogo.Tx, id int, input *Input) (*Row, error) {
-	return model[Row]().UpdateBy(ctx, db, Where().ID(id).filters(), input.values())
-}
-
-// DeleteByID is [DeleteByID] for Row
-func (Model[Row]) DeleteByID(ctx context.Context, db pogo.Tx, id int) (*Row, error) {
-	return model[Row]().DeleteBy(ctx, db, Where().ID(id).filters())
-}
-
-// FindBySlackID is [FindBySlackID] for Row
-func (Model[Row]) FindBySlackID(ctx context.Context, db pogo.Tx, slackID string, conds ...Condition) (*Row, error) {
-	return model[Row]().FindBy(ctx, db, Where().SlackID(slackID).filters(), conds...)
-}
-
-// UpdateBySlackID is [UpdateBySlackID] for Row
-func (Model[Row]) UpdateBySlackID(ctx context.Context, db pogo.Tx, slackID string, input *Input) (*Row, error) {
-	return model[Row]().UpdateBy(ctx, db, Where().SlackID(slackID).filters(), input.values())
-}
-
-// DeleteBySlackID is [DeleteBySlackID] for Row
-func (Model[Row]) DeleteBySlackID(ctx context.Context, db pogo.Tx, slackID string) (*Row, error) {
-	return model[Row]().DeleteBy(ctx, db, Where().SlackID(slackID).filters())
-}
-
-// UpsertByID is [UpsertByID] for Row
-func (Model[Row]) UpsertByID(ctx context.Context, db pogo.Tx, input *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{0}, input.values(), nil)
-}
-
-// UpsertManyByID is [UpsertManyByID] for Row
-func (Model[Row]) UpsertManyByID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().UpsertMany(ctx, db, []int{0}, valuesOf(inputs)...)
-}
-
-// UpsertWithByID is [UpsertWithByID] for Row
-func (Model[Row]) UpsertWithByID(ctx context.Context, db pogo.Tx, create, update *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{0}, create.values(), update.values())
-}
-
-// FindOrCreateByID is [FindOrCreateByID] for Row
-func (Model[Row]) FindOrCreateByID(ctx context.Context, db pogo.Tx, create *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{0}, create.values(), New().values())
-}
-
-// UpsertBySlackID is [UpsertBySlackID] for Row
-func (Model[Row]) UpsertBySlackID(ctx context.Context, db pogo.Tx, input *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{2}, input.values(), nil)
-}
-
-// UpsertManyBySlackID is [UpsertManyBySlackID] for Row
-func (Model[Row]) UpsertManyBySlackID(ctx context.Context, db pogo.Tx, inputs ...*Input) ([]*Row, error) {
-	return model[Row]().UpsertMany(ctx, db, []int{2}, valuesOf(inputs)...)
-}
-
-// UpsertWithBySlackID is [UpsertWithBySlackID] for Row
-func (Model[Row]) UpsertWithBySlackID(ctx context.Context, db pogo.Tx, create, update *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{2}, create.values(), update.values())
-}
-
-// FindOrCreateBySlackID is [FindOrCreateBySlackID] for Row
-func (Model[Row]) FindOrCreateBySlackID(ctx context.Context, db pogo.Tx, create *Input) (*Row, error) {
-	return model[Row]().Upsert(ctx, db, []int{2}, create.values(), New().values())
 }
 
 // Input sets the columns of a row in the `teammates` table. Start one with

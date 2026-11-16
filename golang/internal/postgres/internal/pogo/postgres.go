@@ -52,24 +52,24 @@ func query[Row any](ctx context.Context, db Tx, stmt string, params ...any) ([]*
 // batch sends the statements, which each return one row, together in one
 // batch. The batch is one round trip and runs in one transaction, or in the
 // caller's transaction if there is one.
-func batch[Model any](ctx context.Context, db Tx, stmts []string, params [][]any) ([]*Model, error) {
+func batch[Row any](ctx context.Context, db Tx, stmts []string, params [][]any) ([]*Row, error) {
 	queued := new(pgx.Batch)
 	for i, stmt := range stmts {
 		queued.Queue(stmt, params[i]...)
 	}
 	results := db.SendBatch(ctx, queued)
 	defer results.Close()
-	models := make([]*Model, len(stmts))
-	for i := range models {
+	batched := make([]*Row, len(stmts))
+	for i := range batched {
 		rows, err := results.Query()
 		if err != nil {
 			return nil, err
 		}
-		if models[i], err = pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByPos[Model]); err != nil {
+		if batched[i], err = pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByPos[Row]); err != nil {
 			return nil, err
 		}
 	}
-	return models, results.Close()
+	return batched, results.Close()
 }
 
 // snapshot runs fn in a read-only REPEATABLE READ transaction, so its queries
@@ -120,7 +120,7 @@ func inTransaction(db Tx) bool {
 
 // Lock locks the rows found with the locking clause (e.g. FOR UPDATE) until
 // the transaction ends. It's used by the generated table packages.
-func (t *Table[Row, Model]) Lock(strength string) *Locks[Row] {
+func (t *Table[Row]) Lock(strength string) *Locks[Row] {
 	return &Locks[Row]{lock[Row]{strength: strength}}
 }
 
