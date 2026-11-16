@@ -115,7 +115,6 @@ func (c *CLI) Parse(ctx context.Context, args ...string) error {
 		cmd.Arg("url", "database url").Env("DATABASE_URL").String(&in.Url)
 		cmd.Flag("target", "target generator").Enum(&in.Language, "go").Default("go")
 		cmd.Flag("out", "output directory").Short('o').Optional().String(&in.OutDir)
-		cmd.Flag("model", "scaffold model packages").Short('m').Bool(&in.Model).Default(false)
 		cmd.Flag("verbose", "log the includes that were skipped").Short('v').Bool(&in.Verbose).Default(false)
 		cmd.Run(func(ctx context.Context) error {
 			return c.Generate(ctx, in)
@@ -209,14 +208,11 @@ func (c *CLI) resolve(paths ...string) (string, error) {
 	return abs, nil
 }
 
-// generator of the language's client for the database, which also scaffolds
-// models with model
-func generator(log *slog.Logger, scheme, language string, model bool) (pogo.Generator, error) {
+// generator of the language's client for the database
+func generator(log *slog.Logger, scheme, language string) (pogo.Generator, error) {
 	switch language {
 	case "go":
-		generator := golang.New(log, dialect(scheme))
-		generator.Models = model
-		return generator, nil
+		return golang.New(log, dialect(scheme)), nil
 	default:
 		return nil, fmt.Errorf("unsupported language for %s: %s", scheme, language)
 	}
@@ -226,7 +222,6 @@ type Generate struct {
 	Language string
 	Url      string
 	OutDir   *string
-	Model    bool
 	Verbose  bool
 }
 
@@ -251,14 +246,11 @@ func (c *CLI) Generate(ctx context.Context, in *Generate) error {
 	if err != nil {
 		return err
 	}
-	generator, err := generator(log, scheme, in.Language, in.Model)
+	generator, err := generator(log, scheme, in.Language)
 	if err != nil {
 		return err
 	}
 	outDir := "internal/pogo"
-	if in.Model {
-		outDir = "internal/model"
-	}
 	if in.OutDir != nil {
 		outDir = *in.OutDir
 	}

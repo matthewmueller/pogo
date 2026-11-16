@@ -84,46 +84,6 @@ func TestGenerateRemovesStale(t *testing.T) {
 	is.NoErr(err)
 }
 
-// -m scaffolds a model for each table in internal/model, with the client
-// inside it, and leaves the models alone once they exist
-func TestGenerateModel(t *testing.T) {
-	is := is.New(t)
-	url, err := getUrl()
-	is.NoErr(err)
-	dir := module(t)
-	is.NoErr(generate(t, dir, url, "-m"))
-	_, err = os.Stat(filepath.Join(dir, "internal", "model", "internal", "pogo", "team", "team.go"))
-	is.NoErr(err)
-	path := filepath.Join(dir, "internal", "model", "team", "team.go")
-	data, err := os.ReadFile(path)
-	is.NoErr(err)
-	diff.TestString(t, string(data), `// Package team is the model of the `+"`teams`"+` table, which adds methods to its rows and queries.
-package team
-
-import "example.com/app/internal/model/internal/pogo/team"
-
-// New model of the `+"`teams`"+` table
-func New() *Model {
-	return &Model{}
-}
-
-// Team is a row in the `+"`teams`"+` table
-type Team struct {
-	team.Team
-}
-
-// Model of the `+"`teams`"+` table
-type Model struct {
-	team.Model[Team]
-}
-`)
-	is.NoErr(os.WriteFile(path, []byte("package team\n"), 0644))
-	is.NoErr(generate(t, dir, url, "-m"))
-	data, err = os.ReadFile(path)
-	is.NoErr(err)
-	is.Equal(string(data), "package team\n")
-}
-
 // lint reports mistakes, like association fields read from rows that didn't
 // include them
 func TestLint(t *testing.T) {
@@ -192,24 +152,6 @@ func TestGenerateSQLite(t *testing.T) {
 	code, err = os.ReadFile(filepath.Join(dir, "pogo", "row.go"))
 	is.NoErr(err)
 	is.True(strings.Contains(string(code), "func (row *Team) fields() []any {"))
-}
-
-// -m scaffolds models for sqlite too
-func TestGenerateSQLiteModel(t *testing.T) {
-	is := is.New(t)
-	dir := module(t)
-	path := filepath.Join(dir, "test.db")
-	db, err := sql.Open("sqlite", path)
-	is.NoErr(err)
-	_, err = db.ExecContext(t.Context(), `create table teams (id integer primary key, name text not null)`)
-	is.NoErr(err)
-	is.NoErr(db.Close())
-	is.NoErr(generate(t, dir, "sqlite:"+path, "-m"))
-	_, err = os.Stat(filepath.Join(dir, "internal", "model", "internal", "pogo", "team", "team.go"))
-	is.NoErr(err)
-	code, err := os.ReadFile(filepath.Join(dir, "internal", "model", "team", "team.go"))
-	is.NoErr(err)
-	is.True(strings.Contains(string(code), "import \"example.com/app/internal/model/internal/pogo/team\"\n"))
 }
 
 // version prints dev when pogo isn't built from a module version

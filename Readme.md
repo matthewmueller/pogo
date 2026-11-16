@@ -152,58 +152,6 @@ func (m *Model) Move(ctx context.Context, db pogo.Tx, id int, lane int) (*Task, 
 
 Includes fill the fields of the embedded row. Fields that you add to the row need a `db:"-"` tag, since rows are read into its fields by position.
 
-### Scaffolding models
-
-`-m` (or `--model`) scaffolds a model like the one above for each table, for Postgres and SQLite, with the client inside the models so only they can use it:
-
-```sh
-pogo2 generate $DATABASE_URL -m
-```
-
-```
-internal/model/internal/pogo/...   the client, regenerated every time
-internal/model/task/task.go        the task model, scaffolded once and then yours
-internal/model/model.go            every model in one struct, scaffolded once and then yours
-internal/model/pogo.go             model.Tx, model.IsNotFound and enums, regenerated every time
-```
-
-`model.go` groups the models, so you can pass them around together (e.g. to controllers):
-
-```go
-type Model struct {
-	Lanes *lane.Model
-	Tasks *task.Model
-}
-
-func New() *Model {
-	return &Model{
-		lane.New(),
-		task.New(),
-	}
-}
-```
-
-Add your own fields and pass your dependencies to `New` (e.g. `task.New(log)`). Later runs only add the fields of new models, rename the fields of renamed models and remove the fields of deleted ones, along with their values in `New`, leaving the rest alone.
-
-Code outside the models, like a controller, can't import the client, so it queries through the models and uses the aliases in `pogo.go` for the rest:
-
-```go
-func (c *Controller) Show(ctx context.Context, db model.Tx, id int) (*task.Task, error) {
-	t, err := c.Tasks.FindByID(ctx, db, id)
-	if model.IsNotFound(err) {
-		// no task with that id
-	}
-	return t, err
-}
-```
-
-A model stays connected to its table while its `Model` struct only embeds the table's `Model` (e.g. `task.Model[Task]`). Connected models follow their table:
-
-- **Renamed:** when a table disappears and a new table shares at least 75% of its columns, the model's package is moved and its package name, import and row type are renamed. The match uses the previous client, so it works after rebuilding the database.
-- **Dropped:** the model is deleted while it's still the scaffold. Once you've added code, it's kept and stops compiling, so you can move what you need.
-
-Models that embed anything else are never touched again.
-
 ### Lint
 
 `pogo2 lint` reports association fields read from rows that didn't include them, updates and deletes without a filter, and other mistakes:
