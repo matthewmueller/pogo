@@ -1574,6 +1574,26 @@ func TestLock(t *testing.T) {
 	is.NoErr(err)
 }
 
+// a connection from the pool that's in a transaction begun with SQL is used as
+// is, so includes don't roll back its writes and rows can be locked
+func TestPoolConnInTransaction(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "orgs", "labels")
+	conn, err := db.Acquire(ctx)
+	is.NoErr(err)
+	defer conn.Release()
+	_, err = conn.Exec(ctx, "BEGIN")
+	is.NoErr(err)
+	defer conn.Exec(context.Background(), "ROLLBACK")
+	created, err := org.Create(ctx, conn, org.New().Name("acme"))
+	is.NoErr(err)
+	_, err = org.FindMany(ctx, conn, org.Include().Projects())
+	is.NoErr(err)
+	_, err = org.FindByID(ctx, conn, created.ID, org.ForUpdate())
+	is.NoErr(err)
+}
+
 // an update without columns locks the row until the transaction ends, like
 // any other update
 func TestLockUpdateWithoutColumns(t *testing.T) {

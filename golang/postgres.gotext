@@ -107,6 +107,9 @@ func inTransaction(db Tx) bool {
 	// a connection can also be in a transaction begun with SQL
 	case interface{ PgConn() *pgconn.PgConn }:
 		return db.PgConn().TxStatus() != 'I'
+	// like a *pgxpool.Conn
+	case interface{ Conn() *pgx.Conn }:
+		return db.Conn().PgConn().TxStatus() != 'I'
 	case interface {
 		BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 	}:
