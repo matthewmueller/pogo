@@ -1,3 +1,8 @@
+# 0.9.0 / 2026-11-15
+
+- **BREAKING:** remove models: `pogo2 generate -m` and the `Model[Row]` type in each table's package. Rows are read into the generated row types (e.g. `task.FindMany` returns `[]*pogo.Task`)
+- **BREAKING:** `pogo.Table` takes one type parameter instead of two (e.g. `pogo.Table[Task]`)
+
 # 0.8.0 / 2026-11-15
 
 - **Breaking:** updates with an input that sets no columns lock the row and fire UPDATE triggers again, like any other update (e.g. `task.UpdateByID(ctx, db, id, task.New())`)
