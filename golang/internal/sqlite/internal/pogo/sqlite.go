@@ -78,8 +78,8 @@ func query[Row any](ctx context.Context, db Tx, stmt string, params ...any) ([]*
 	return results, rows.Close()
 }
 
-// batch runs each statement, which returns one row, in one transaction or in
-// the caller's transaction if there is one
+// batch runs each statement, which returns one row unless a trigger skips it,
+// in one transaction or in the caller's transaction if there is one
 func batch[Model any](ctx context.Context, db Tx, stmts []string, params [][]any) ([]*Model, error) {
 	models := make([]*Model, len(stmts))
 	err := transaction(ctx, db, false, func(db Tx) error {
@@ -87,6 +87,9 @@ func batch[Model any](ctx context.Context, db Tx, stmts []string, params [][]any
 			rows, err := query[Model](ctx, db, stmt, params[i]...)
 			if err != nil {
 				return err
+			}
+			if len(rows) == 0 {
+				return sql.ErrNoRows
 			}
 			models[i] = rows[0]
 		}

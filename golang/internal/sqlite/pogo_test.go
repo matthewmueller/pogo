@@ -166,6 +166,25 @@ func code(err error) int {
 	return 0
 }
 
+// a trigger that skips the row returns an error instead of a missing row
+func TestCreateSkipped(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t)
+	_, err := db.ExecContext(ctx, `CREATE TRIGGER "skip" BEFORE INSERT ON "orgs" WHEN NEW."name" = 'skip' BEGIN SELECT RAISE(IGNORE); END`)
+	is.NoErr(err)
+	_, err = org.Create(ctx, db, org.New().Name("skip"))
+	is.True(pogo.IsNotFound(err))
+	_, err = org.UpsertByID(ctx, db, org.New().ID(1).Name("skip"))
+	is.True(pogo.IsNotFound(err))
+	_, err = org.UpsertManyByID(ctx, db, org.New().ID(1).Name("acme"), org.New().ID(2).Name("skip"))
+	is.True(errors.Is(err, sql.ErrNoRows))
+	// the batch is rolled back
+	orgs, err := org.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(orgs), 0)
+}
+
 func TestCreate(t *testing.T) {
 	is := is.New(t)
 	db := connect(t)
