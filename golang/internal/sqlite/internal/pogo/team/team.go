@@ -967,7 +967,7 @@ func (f *Filter) CostPerUserNotIn(values ...int) *Filter {
 // Standups keeps the `teams` rows pointed to by `standups.team_id` of a `standups` row that matches the filter.
 // It doesn't load the related rows, [Includes.Standups] does.
 func (f *Filter) Standups(where pogo.Where[pogo.Standup]) *Filter {
-	sql, params := standupsTable.Subquery(`"team_id"`, where)
+	sql, params := standupsTable.Subquery(`"team_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -975,7 +975,7 @@ func (f *Filter) Standups(where pogo.Where[pogo.Standup]) *Filter {
 // Teammates keeps the `teams` rows pointed to by `teammates.team_id` of a `teammates` row that matches the filter.
 // It doesn't load the related rows, [Includes.Teammates] does.
 func (f *Filter) Teammates(where pogo.Where[pogo.Teammate]) *Filter {
-	sql, params := teammatesTable.Subquery(`"team_id"`, where)
+	sql, params := teammatesTable.Subquery(`"team_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

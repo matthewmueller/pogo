@@ -960,7 +960,7 @@ func (f *Filter) TimezoneNotIn(values ...string) *Filter {
 // Team keeps the `standups` rows whose `standups.team_id` points to a `teams` row that matches the filter.
 // It doesn't load the related rows, [Includes.Team] does.
 func (f *Filter) Team(where pogo.Where[pogo.Team]) *Filter {
-	sql, params := teamsTable.Subquery(`"id"`, where)
+	sql, params := teamsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"team_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -968,7 +968,7 @@ func (f *Filter) Team(where pogo.Where[pogo.Team]) *Filter {
 // Questions keeps the `standups` rows pointed to by `questions.standup_id` of a `questions` row that matches the filter.
 // It doesn't load the related rows, [Includes.Questions] does.
 func (f *Filter) Questions(where pogo.Where[pogo.Question]) *Filter {
-	sql, params := questionsTable.Subquery(`"standup_id"`, where)
+	sql, params := questionsTable.Subquery(`"standup_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -976,7 +976,7 @@ func (f *Filter) Questions(where pogo.Where[pogo.Question]) *Filter {
 // Reports keeps the `standups` rows pointed to by `reports.standup_id` of a `reports` row that matches the filter.
 // It doesn't load the related rows, [Includes.Reports] does.
 func (f *Filter) Reports(where pogo.Where[pogo.Report]) *Filter {
-	sql, params := reportsTable.Subquery(`"standup_id"`, where)
+	sql, params := reportsTable.Subquery(`"standup_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -984,7 +984,7 @@ func (f *Filter) Reports(where pogo.Where[pogo.Report]) *Filter {
 // StandupTeammates keeps the `standups` rows pointed to by `standups_teammates.standup_id` of a `standups_teammates` row that matches the filter.
 // It doesn't load the related rows, [Includes.StandupTeammates] does.
 func (f *Filter) StandupTeammates(where pogo.Where[pogo.StandupTeammate]) *Filter {
-	sql, params := standupTeammatesTable.Subquery(`"standup_id"`, where)
+	sql, params := standupTeammatesTable.Subquery(`"standup_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

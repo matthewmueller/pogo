@@ -522,7 +522,7 @@ func (f *Filter) NameNotIn(values ...string) *Filter {
 // Org keeps the `members` rows whose `members.org_id` points to an `orgs` row that matches the filter.
 // It doesn't load the related rows, [Includes.Org] does.
 func (f *Filter) Org(where pogo.Where[pogo.Org]) *Filter {
-	sql, params := orgsTable.Subquery(`"id"`, where)
+	sql, params := orgsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"org_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -530,7 +530,7 @@ func (f *Filter) Org(where pogo.Where[pogo.Org]) *Filter {
 // Agent keeps the `members` rows pointed to by `agents.id` of an `agents` row that matches the filter.
 // It doesn't load the related rows, [Includes.Agent] does.
 func (f *Filter) Agent(where pogo.Where[pogo.Agent]) *Filter {
-	sql, params := agentsTable.Subquery(`"id"`, where)
+	sql, params := agentsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -538,7 +538,7 @@ func (f *Filter) Agent(where pogo.Where[pogo.Agent]) *Filter {
 // LanesByManager keeps the `members` rows pointed to by `lanes.manager_id` of a `lanes` row that matches the filter.
 // It doesn't load the related rows, [Includes.LanesByManager] does.
 func (f *Filter) LanesByManager(where pogo.Where[pogo.Lane]) *Filter {
-	sql, params := lanesTable.Subquery(`"manager_id"`, where)
+	sql, params := lanesTable.Subquery(`"manager_id"`, true, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -546,7 +546,7 @@ func (f *Filter) LanesByManager(where pogo.Where[pogo.Lane]) *Filter {
 // LanesByReviewer keeps the `members` rows pointed to by `lanes.reviewer_id` of a `lanes` row that matches the filter.
 // It doesn't load the related rows, [Includes.LanesByReviewer] does.
 func (f *Filter) LanesByReviewer(where pogo.Where[pogo.Lane]) *Filter {
-	sql, params := lanesTable.Subquery(`"reviewer_id"`, where)
+	sql, params := lanesTable.Subquery(`"reviewer_id"`, true, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -554,7 +554,7 @@ func (f *Filter) LanesByReviewer(where pogo.Where[pogo.Lane]) *Filter {
 // MemberProjects keeps the `members` rows pointed to by `members_projects.member_id` of a `members_projects` row that matches the filter.
 // It doesn't load the related rows, [Includes.MemberProjects] does.
 func (f *Filter) MemberProjects(where pogo.Where[pogo.MemberProject]) *Filter {
-	sql, params := memberProjectsTable.Subquery(`"member_id"`, where)
+	sql, params := memberProjectsTable.Subquery(`"member_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -562,7 +562,7 @@ func (f *Filter) MemberProjects(where pogo.Where[pogo.MemberProject]) *Filter {
 // Projects keeps the `members` rows linked through `members_projects` to a `projects` row that matches the filter.
 // It doesn't load the related rows, [Includes.Projects] does.
 func (f *Filter) Projects(where pogo.Where[pogo.Project]) *Filter {
-	sql, params := projectsTable.Subquery(`"id"`, where)
+	sql, params := projectsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"id" IN (SELECT "member_id" FROM "members_projects" WHERE "project_id" IN (`+sql+`))`, params...)
 	return f
 }
@@ -570,7 +570,7 @@ func (f *Filter) Projects(where pogo.Where[pogo.Project]) *Filter {
 // Profile keeps the `members` rows pointed to by `profiles.member_id` of a `profiles` row that matches the filter.
 // It doesn't load the related rows, [Includes.Profile] does.
 func (f *Filter) Profile(where pogo.Where[pogo.Profile]) *Filter {
-	sql, params := profilesTable.Subquery(`"member_id"`, where)
+	sql, params := profilesTable.Subquery(`"member_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

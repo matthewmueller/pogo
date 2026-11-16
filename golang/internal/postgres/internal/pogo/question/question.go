@@ -656,7 +656,7 @@ func (f *Filter) QuestionNotIn(values ...string) *Filter {
 // Standup keeps the `questions` rows whose `questions.standup_id` points to a `standups` row that matches the filter.
 // It doesn't load the related rows, [Includes.Standup] does.
 func (f *Filter) Standup(where pogo.Where[pogo.Standup]) *Filter {
-	sql, params := standupsTable.Subquery(`"id"`, where)
+	sql, params := standupsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"standup_id" IN (`+sql+`)`, params...)
 	return f
 }

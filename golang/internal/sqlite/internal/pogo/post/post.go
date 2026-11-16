@@ -774,7 +774,7 @@ func (f *Filter) NullableCreatedAtNot(value *time.Time) *Filter {
 // Blog keeps the `posts` rows whose `posts.blog_id` points to a `blogs` row that matches the filter.
 // It doesn't load the related rows, [Includes.Blog] does.
 func (f *Filter) Blog(where pogo.Where[pogo.Blog]) *Filter {
-	sql, params := blogsTable.Subquery(`"id"`, where)
+	sql, params := blogsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"blog_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -782,7 +782,7 @@ func (f *Filter) Blog(where pogo.Where[pogo.Blog]) *Filter {
 // Reports keeps the `posts` rows pointed to by `reports.post_id` of a `reports` row that matches the filter.
 // It doesn't load the related rows, [Includes.Reports] does.
 func (f *Filter) Reports(where pogo.Where[pogo.Report]) *Filter {
-	sql, params := reportsTable.Subquery(`"post_id"`, where)
+	sql, params := reportsTable.Subquery(`"post_id"`, true, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

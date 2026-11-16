@@ -598,7 +598,7 @@ func (f *Filter) TitleNotIn(values ...string) *Filter {
 // Lane keeps the `cards` rows whose `cards.lane_id` points to a `lanes` row that matches the filter.
 // It doesn't load the related rows, [Includes.Lane] does.
 func (f *Filter) Lane(where pogo.Where[pogo.Lane]) *Filter {
-	sql, params := lanesTable.Subquery(`"id"`, where)
+	sql, params := lanesTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"lane_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -606,7 +606,7 @@ func (f *Filter) Lane(where pogo.Where[pogo.Lane]) *Filter {
 // Parent keeps the `cards` rows whose `cards.parent_id` points to a `cards` row that matches the filter.
 // It doesn't load the related rows, [Includes.Parent] does.
 func (f *Filter) Parent(where pogo.Where[pogo.Card]) *Filter {
-	sql, params := table.Subquery(`"id"`, where)
+	sql, params := table.Subquery(`"id"`, false, where)
 	f.filters().Add(`"parent_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -614,7 +614,7 @@ func (f *Filter) Parent(where pogo.Where[pogo.Card]) *Filter {
 // CardsByParent keeps the `cards` rows pointed to by `cards.parent_id` of a `cards` row that matches the filter.
 // It doesn't load the related rows, [Includes.CardsByParent] does.
 func (f *Filter) CardsByParent(where pogo.Where[pogo.Card]) *Filter {
-	sql, params := table.Subquery(`"parent_id"`, where)
+	sql, params := table.Subquery(`"parent_id"`, true, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -622,7 +622,7 @@ func (f *Filter) CardsByParent(where pogo.Where[pogo.Card]) *Filter {
 // Labels keeps the `cards` rows linked through `cards_labels` to a `labels` row that matches the filter.
 // It doesn't load the related rows, [Includes.Labels] does.
 func (f *Filter) Labels(where pogo.Where[pogo.Label]) *Filter {
-	sql, params := labelsTable.Subquery(`"id"`, where)
+	sql, params := labelsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"id" IN (SELECT "card_id" FROM "cards_labels" WHERE "label_id" IN (`+sql+`))`, params...)
 	return f
 }

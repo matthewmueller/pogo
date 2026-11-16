@@ -679,7 +679,7 @@ func (f *Filter) NameNotIn(values ...string) *Filter {
 // Manager keeps the `lanes` rows whose `lanes.manager_id` points to a `members` row that matches the filter.
 // It doesn't load the related rows, [Includes.Manager] does.
 func (f *Filter) Manager(where pogo.Where[pogo.Member]) *Filter {
-	sql, params := membersTable.Subquery(`"id"`, where)
+	sql, params := membersTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"manager_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -687,7 +687,7 @@ func (f *Filter) Manager(where pogo.Where[pogo.Member]) *Filter {
 // Project keeps the `lanes` rows whose `lanes.project_id` points to a `projects` row that matches the filter.
 // It doesn't load the related rows, [Includes.Project] does.
 func (f *Filter) Project(where pogo.Where[pogo.Project]) *Filter {
-	sql, params := projectsTable.Subquery(`"id"`, where)
+	sql, params := projectsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"project_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -695,7 +695,7 @@ func (f *Filter) Project(where pogo.Where[pogo.Project]) *Filter {
 // Reviewer keeps the `lanes` rows whose `lanes.reviewer_id` points to a `members` row that matches the filter.
 // It doesn't load the related rows, [Includes.Reviewer] does.
 func (f *Filter) Reviewer(where pogo.Where[pogo.Member]) *Filter {
-	sql, params := membersTable.Subquery(`"id"`, where)
+	sql, params := membersTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"reviewer_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -703,7 +703,7 @@ func (f *Filter) Reviewer(where pogo.Where[pogo.Member]) *Filter {
 // Cards keeps the `lanes` rows pointed to by `cards.lane_id` of a `cards` row that matches the filter.
 // It doesn't load the related rows, [Includes.Cards] does.
 func (f *Filter) Cards(where pogo.Where[pogo.Card]) *Filter {
-	sql, params := cardsTable.Subquery(`"lane_id"`, where)
+	sql, params := cardsTable.Subquery(`"lane_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

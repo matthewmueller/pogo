@@ -512,7 +512,7 @@ func (f *Filter) NameNotIn(values ...string) *Filter {
 // Members keeps the `orgs` rows pointed to by `members.org_id` of a `members` row that matches the filter.
 // It doesn't load the related rows, [Includes.Members] does.
 func (f *Filter) Members(where pogo.Where[pogo.Member]) *Filter {
-	sql, params := membersTable.Subquery(`"org_id"`, where)
+	sql, params := membersTable.Subquery(`"org_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -520,7 +520,7 @@ func (f *Filter) Members(where pogo.Where[pogo.Member]) *Filter {
 // Projects keeps the `orgs` rows pointed to by `projects.org_id` of a `projects` row that matches the filter.
 // It doesn't load the related rows, [Includes.Projects] does.
 func (f *Filter) Projects(where pogo.Where[pogo.Project]) *Filter {
-	sql, params := projectsTable.Subquery(`"org_id"`, where)
+	sql, params := projectsTable.Subquery(`"org_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

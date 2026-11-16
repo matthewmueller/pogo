@@ -518,7 +518,7 @@ func (f *Filter) RoleNotIn(values ...string) *Filter {
 // Member keeps the `members_projects` rows whose `members_projects.member_id` points to a `members` row that matches the filter.
 // It doesn't load the related rows, [Includes.Member] does.
 func (f *Filter) Member(where pogo.Where[pogo.Member]) *Filter {
-	sql, params := membersTable.Subquery(`"id"`, where)
+	sql, params := membersTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"member_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -526,7 +526,7 @@ func (f *Filter) Member(where pogo.Where[pogo.Member]) *Filter {
 // Project keeps the `members_projects` rows whose `members_projects.project_id` points to a `projects` row that matches the filter.
 // It doesn't load the related rows, [Includes.Project] does.
 func (f *Filter) Project(where pogo.Where[pogo.Project]) *Filter {
-	sql, params := projectsTable.Subquery(`"id"`, where)
+	sql, params := projectsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"project_id" IN (`+sql+`)`, params...)
 	return f
 }

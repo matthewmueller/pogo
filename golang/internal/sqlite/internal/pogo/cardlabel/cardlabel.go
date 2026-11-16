@@ -428,7 +428,7 @@ func (f *Filter) LabelIDNotIn(values ...int) *Filter {
 // Card keeps the `cards_labels` rows whose `cards_labels.card_id` points to a `cards` row that matches the filter.
 // It doesn't load the related rows, [Includes.Card] does.
 func (f *Filter) Card(where pogo.Where[pogo.Card]) *Filter {
-	sql, params := cardsTable.Subquery(`"id"`, where)
+	sql, params := cardsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"card_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -436,7 +436,7 @@ func (f *Filter) Card(where pogo.Where[pogo.Card]) *Filter {
 // Label keeps the `cards_labels` rows whose `cards_labels.label_id` points to a `labels` row that matches the filter.
 // It doesn't load the related rows, [Includes.Label] does.
 func (f *Filter) Label(where pogo.Where[pogo.Label]) *Filter {
-	sql, params := labelsTable.Subquery(`"id"`, where)
+	sql, params := labelsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"label_id" IN (`+sql+`)`, params...)
 	return f
 }

@@ -651,7 +651,7 @@ func (f *Filter) SlugNotIn(values ...string) *Filter {
 // Org keeps the `projects` rows whose `projects.org_id` points to an `orgs` row that matches the filter.
 // It doesn't load the related rows, [Includes.Org] does.
 func (f *Filter) Org(where pogo.Where[pogo.Org]) *Filter {
-	sql, params := orgsTable.Subquery(`"id"`, where)
+	sql, params := orgsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"org_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -659,7 +659,7 @@ func (f *Filter) Org(where pogo.Where[pogo.Org]) *Filter {
 // Lanes keeps the `projects` rows pointed to by `lanes.project_id` of a `lanes` row that matches the filter.
 // It doesn't load the related rows, [Includes.Lanes] does.
 func (f *Filter) Lanes(where pogo.Where[pogo.Lane]) *Filter {
-	sql, params := lanesTable.Subquery(`"project_id"`, where)
+	sql, params := lanesTable.Subquery(`"project_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

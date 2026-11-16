@@ -682,7 +682,7 @@ func (f *Filter) ActiveNot(value bool) *Filter {
 // Posts keeps the `blogs` rows pointed to by `posts.blog_id` of a `posts` row that matches the filter.
 // It doesn't load the related rows, [Includes.Posts] does.
 func (f *Filter) Posts(where pogo.Where[pogo.Post]) *Filter {
-	sql, params := postsTable.Subquery(`"blog_id"`, where)
+	sql, params := postsTable.Subquery(`"blog_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

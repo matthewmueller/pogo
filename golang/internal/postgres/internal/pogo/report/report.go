@@ -732,7 +732,7 @@ func (f *Filter) TimestampNotIn(values ...int) *Filter {
 // Post keeps the `reports` rows whose `reports.post_id` points to a `posts` row that matches the filter.
 // It doesn't load the related rows, [Includes.Post] does.
 func (f *Filter) Post(where pogo.Where[pogo.Post]) *Filter {
-	sql, params := postsTable.Subquery(`"id"`, where)
+	sql, params := postsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"post_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -740,7 +740,7 @@ func (f *Filter) Post(where pogo.Where[pogo.Post]) *Filter {
 // Standup keeps the `reports` rows whose `reports.standup_id` points to a `standups` row that matches the filter.
 // It doesn't load the related rows, [Includes.Standup] does.
 func (f *Filter) Standup(where pogo.Where[pogo.Standup]) *Filter {
-	sql, params := standupsTable.Subquery(`"id"`, where)
+	sql, params := standupsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"standup_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -748,7 +748,7 @@ func (f *Filter) Standup(where pogo.Where[pogo.Standup]) *Filter {
 // Teammate keeps the `reports` rows whose `reports.teammate_id` points to a `teammates` row that matches the filter.
 // It doesn't load the related rows, [Includes.Teammate] does.
 func (f *Filter) Teammate(where pogo.Where[pogo.Teammate]) *Filter {
-	sql, params := teammatesTable.Subquery(`"id"`, where)
+	sql, params := teammatesTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"teammate_id" IN (`+sql+`)`, params...)
 	return f
 }

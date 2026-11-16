@@ -463,7 +463,7 @@ func (f *Filter) NameNotIn(values ...string) *Filter {
 // Cards keeps the `labels` rows linked through `cards_labels` to a `cards` row that matches the filter.
 // It doesn't load the related rows, [Includes.Cards] does.
 func (f *Filter) Cards(where pogo.Where[pogo.Card]) *Filter {
-	sql, params := cardsTable.Subquery(`"id"`, where)
+	sql, params := cardsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"id" IN (SELECT "label_id" FROM "cards_labels" WHERE "card_id" IN (`+sql+`))`, params...)
 	return f
 }

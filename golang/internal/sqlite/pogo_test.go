@@ -1503,6 +1503,12 @@ func TestWhereBelongsTo(t *testing.T) {
 	cards, err := card.FindMany(t.Context(), db, card.Where().Parent(card.Where().Title("one")))
 	is.NoErr(err)
 	is.Equal(pluck(cards, func(c *pogo.Card) string { return c.Title }), []string{"two"})
+	// members that don't manage a lane, although the done lane has no manager
+	db.queries = nil
+	members, err := member.FindMany(t.Context(), db, member.Where().Not(member.Where().LanesByManager(lane.Where())))
+	is.NoErr(err)
+	is.Equal(db.queries, []string{`SELECT "id", "org_id", "name" FROM "members" WHERE NOT ("id" IN (SELECT "manager_id" FROM "lanes" WHERE "manager_id" IS NOT NULL))`})
+	is.Equal(pluck(members, func(m *pogo.Member) string { return m.Name }), []string{"bob"})
 }
 
 func TestWhereHasMany(t *testing.T) {

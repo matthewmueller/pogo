@@ -602,7 +602,7 @@ func (f *Filter) BioNotIn(values ...string) *Filter {
 // Member keeps the `profiles` rows whose `profiles.member_id` points to a `members` row that matches the filter.
 // It doesn't load the related rows, [Includes.Member] does.
 func (f *Filter) Member(where pogo.Where[pogo.Member]) *Filter {
-	sql, params := membersTable.Subquery(`"id"`, where)
+	sql, params := membersTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"member_id" IN (`+sql+`)`, params...)
 	return f
 }

@@ -1248,7 +1248,7 @@ func (f *Filter) TimezoneNotIn(values ...string) *Filter {
 // Team keeps the `teammates` rows whose `teammates.team_id` points to a `teams` row that matches the filter.
 // It doesn't load the related rows, [Includes.Team] does.
 func (f *Filter) Team(where pogo.Where[pogo.Team]) *Filter {
-	sql, params := teamsTable.Subquery(`"id"`, where)
+	sql, params := teamsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"team_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -1256,7 +1256,7 @@ func (f *Filter) Team(where pogo.Where[pogo.Team]) *Filter {
 // Reports keeps the `teammates` rows pointed to by `reports.teammate_id` of a `reports` row that matches the filter.
 // It doesn't load the related rows, [Includes.Reports] does.
 func (f *Filter) Reports(where pogo.Where[pogo.Report]) *Filter {
-	sql, params := reportsTable.Subquery(`"teammate_id"`, where)
+	sql, params := reportsTable.Subquery(`"teammate_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -1264,7 +1264,7 @@ func (f *Filter) Reports(where pogo.Where[pogo.Report]) *Filter {
 // StandupTeammates keeps the `teammates` rows pointed to by `standups_teammates.teammate_id` of a `standups_teammates` row that matches the filter.
 // It doesn't load the related rows, [Includes.StandupTeammates] does.
 func (f *Filter) StandupTeammates(where pogo.Where[pogo.StandupTeammate]) *Filter {
-	sql, params := standupTeammatesTable.Subquery(`"teammate_id"`, where)
+	sql, params := standupTeammatesTable.Subquery(`"teammate_id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

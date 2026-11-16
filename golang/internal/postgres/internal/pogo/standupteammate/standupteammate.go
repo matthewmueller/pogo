@@ -669,7 +669,7 @@ func (f *Filter) OwnerNot(value bool) *Filter {
 // Standup keeps the `standups_teammates` rows whose `standups_teammates.standup_id` points to a `standups` row that matches the filter.
 // It doesn't load the related rows, [Includes.Standup] does.
 func (f *Filter) Standup(where pogo.Where[pogo.Standup]) *Filter {
-	sql, params := standupsTable.Subquery(`"id"`, where)
+	sql, params := standupsTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"standup_id" IN (`+sql+`)`, params...)
 	return f
 }
@@ -677,7 +677,7 @@ func (f *Filter) Standup(where pogo.Where[pogo.Standup]) *Filter {
 // Teammate keeps the `standups_teammates` rows whose `standups_teammates.teammate_id` points to a `teammates` row that matches the filter.
 // It doesn't load the related rows, [Includes.Teammate] does.
 func (f *Filter) Teammate(where pogo.Where[pogo.Teammate]) *Filter {
-	sql, params := teammatesTable.Subquery(`"id"`, where)
+	sql, params := teammatesTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"teammate_id" IN (`+sql+`)`, params...)
 	return f
 }

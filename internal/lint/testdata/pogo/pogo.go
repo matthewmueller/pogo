@@ -231,13 +231,21 @@ func (t *Table[Row, Model]) UpsertMany(ctx context.Context, db Tx, key []int, in
 
 // Subquery selects the column of the rows that match the filter (e.g.
 // SELECT "id" FROM "projects" WHERE ...), so another table can filter its
-// rows by them
-func (t *Table[Row, Model]) Subquery(column string, where Where[Row]) (string, []any) {
-	filter := where.clause()
-	if filter.format == "" {
-		return "SELECT " + column + " FROM " + t.Name, nil
+// rows by them. A nullable column leaves out NULLs, because x IN (..., NULL)
+// is NULL instead of false when nothing matches, so NOT would match nothing.
+func (t *Table[Row, Model]) Subquery(column string, nullable bool, where Where[Row]) (string, []any) {
+	var conds []string
+	if nullable {
+		conds = append(conds, column+" IS NOT NULL")
 	}
-	return "SELECT " + column + " FROM " + t.Name + " WHERE " + filter.format, filter.params
+	filter := where.clause()
+	if filter.format != "" {
+		conds = append(conds, filter.format)
+	}
+	if len(conds) == 0 {
+		return "SELECT " + column + " FROM " + t.Name, filter.params
+	}
+	return "SELECT " + column + " FROM " + t.Name + " WHERE " + strings.Join(conds, " AND "), filter.params
 }
 
 // findMany is FindMany without wrapping its errors, so includes can add which

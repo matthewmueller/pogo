@@ -938,7 +938,7 @@ func (f *Filter) NullableCrawledAtNot(value *time.Time) *Filter {
 // Rankings keeps the `hosts` rows pointed to by `rankings.host` of a `rankings` row that matches the filter.
 // It doesn't load the related rows, [Includes.Rankings] does.
 func (f *Filter) Rankings(where pogo.Where[pogo.Ranking]) *Filter {
-	sql, params := rankingsTable.Subquery(`"host"`, where)
+	sql, params := rankingsTable.Subquery(`"host"`, true, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

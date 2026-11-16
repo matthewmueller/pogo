@@ -463,7 +463,7 @@ func (f *Filter) ModelNotIn(values ...string) *Filter {
 // Member keeps the `agents` rows whose `agents.id` points to a `members` row that matches the filter.
 // It doesn't load the related rows, [Includes.Member] does.
 func (f *Filter) Member(where pogo.Where[pogo.Member]) *Filter {
-	sql, params := membersTable.Subquery(`"id"`, where)
+	sql, params := membersTable.Subquery(`"id"`, false, where)
 	f.filters().Add(`"id" IN (`+sql+`)`, params...)
 	return f
 }

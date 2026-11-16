@@ -444,9 +444,9 @@ func (f *Filter) {{ $where.Method }}({{ $where.Param }}) *Filter {
 // {{ $include.Name }} keeps {{ $include.Keeps }}.
 // It doesn't load the related rows, [Includes.{{ $include.Name }}] does.
 func (f *Filter) {{ $include.Name }}(where {{ $.Root }}.Where[{{ $target.Qualified }}]) *Filter {
-	sql, params := {{ $include.Var }}.Subquery(`{{ $include.ChildKey.SQLName }}`, where)
+	sql, params := {{ $include.Var }}.Subquery(`{{ $include.ChildKey.SQLName }}`, {{ $include.ChildKey.Nullable }}, where)
 	{{- with $join := $include.Join }}
-	f.filters().Add(`{{ $include.ParentKey.SQLName }} IN (SELECT {{ $join.ParentKey.SQLName }} FROM {{ $join.Table.SQLName }} WHERE {{ $join.ChildKey.SQLName }} IN (`+sql+`))`, params...)
+	f.filters().Add(`{{ $include.ParentKey.SQLName }} IN (SELECT {{ $join.ParentKey.SQLName }} FROM {{ $join.Table.SQLName }} WHERE {{ $join.ChildKey.SQLName }} IN (`+sql+`){{ if $join.ParentKey.Nullable }} AND {{ $join.ParentKey.SQLName }} IS NOT NULL{{ end }})`, params...)
 	{{- else }}
 	f.filters().Add(`{{ $include.ParentKey.SQLName }} IN (`+sql+`)`, params...)
 	{{- end }}
