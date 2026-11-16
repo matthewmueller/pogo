@@ -25,7 +25,7 @@ func (c *checker) call(call *ssa.Call) {
 		c.filter(call, row, name, args[2], "DeleteAll", "delete")
 	case name == "UpdateAll" || strings.HasPrefix(name, "UpdateBy"):
 		c.columns(call, name, args[len(args)-1])
-	case name == "Find" || name == "FindMany" || strings.HasPrefix(name, "FindBy"):
+	case isFind(name):
 		c.order(args[len(args)-1], false)
 	default:
 		c.upsert(call, fn, args)
@@ -190,6 +190,11 @@ func (c *checker) order(v ssa.Value, included bool) {
 }
 
 // isNil is true if the value is nil
+// isFind is true for the methods that find rows by conditions
+func isFind(name string) bool {
+	return name == "Find" || name == "FindMany" || strings.HasPrefix(name, "FindBy")
+}
+
 func isNil(v ssa.Value) bool {
 	k, ok := v.(*ssa.Const)
 	return ok && k.IsNil()

@@ -16,7 +16,6 @@ import (
 	"strconv"
 
 	inflect "github.com/matthewmueller/gotext"
-	"github.com/matthewmueller/pogo/internal/gotext"
 	"golang.org/x/tools/go/ast/astutil"
 )
 
@@ -53,24 +52,15 @@ func createGroup(log *slog.Logger, file, modelImport string, models []*scaffold)
 		log.Warn("golang: skipping model.go, because the models' import path doesn't end in a package name", "import", modelImport)
 		return nil
 	}
-	templates, err := gotext.Parse(fsys)
+	code, err := render("model.go", "group.gotext", &struct {
+		Package string
+		Import  string
+		Models  []*scaffold
+	}{pkg, modelImport, models})
 	if err != nil {
 		return err
 	}
-	templates.Add(&gotext.File{
-		Path:     "model.go",
-		Template: "group.gotext",
-		Data: &struct {
-			Package string
-			Import  string
-			Models  []*scaffold
-		}{pkg, modelImport, models},
-	})
-	files, err := templates.Generate()
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(file, files[0].Data, 0644)
+	return os.WriteFile(file, code, 0644)
 }
 
 // regroup the existing model.go with the models. Renamed and deleted models are
@@ -181,10 +171,7 @@ func parseGroup(src []byte, modelImport string) (*groupFile, error) {
 		if err != nil {
 			continue
 		}
-		name := path.Base(value)
-		if spec.Name != nil {
-			name = spec.Name.Name
-		}
+		name := importName(spec)
 		g.imported[name] = value
 		if path.Dir(value) == modelImport {
 			g.models[name] = path.Base(value)
@@ -289,7 +276,7 @@ func (g *groupFile) entry(field *ast.Field) ast.Expr {
 func (g *groupFile) rename(old *previousTable, model *scaffold) []edit {
 	var edits []edit
 	for _, spec := range g.file.Imports {
-		if g.models[g.name(spec)] != old.Package {
+		if g.models[importName(spec)] != old.Package {
 			continue
 		}
 		edits = append(edits, g.replace(spec.Path, strconv.Quote(g.modelImport+"/"+model.Package)))
@@ -315,8 +302,8 @@ func (g *groupFile) rename(old *previousTable, model *scaffold) []edit {
 	return edits
 }
 
-// name that the import is used by
-func (g *groupFile) name(spec *ast.ImportSpec) string {
+// importName is the name that the import is used by
+func importName(spec *ast.ImportSpec) string {
 	if spec.Name != nil {
 		return spec.Name.Name
 	}

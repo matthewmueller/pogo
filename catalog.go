@@ -1,6 +1,7 @@
 package pogo
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/matthewmueller/pogo/types"
@@ -26,61 +27,10 @@ func (s *Catalog) String() string {
 		}
 	}
 
-	if len(s.Composites) > 0 {
-		sb.WriteString("\n-- composite types\n")
-		for _, comp := range s.Composites {
-			if comp.Unresolved() {
-				sb.WriteString("-- unresolved: ")
-				sb.WriteString(comp.Identifier())
-				sb.WriteString(";\n")
-				continue
-			}
-			sb.WriteString(comp.String())
-			sb.WriteString(";\n")
-		}
-	}
-
-	if len(s.Domains) > 0 {
-		sb.WriteString("\n-- domains\n")
-		for _, domain := range s.Domains {
-			if domain.Unresolved() {
-				sb.WriteString("-- unresolved: ")
-				sb.WriteString(domain.Identifier())
-				sb.WriteString(";\n")
-				continue
-			}
-			sb.WriteString(domain.String())
-			sb.WriteString(";\n")
-		}
-	}
-
-	if len(s.Procedures) > 0 {
-		sb.WriteString("\n-- procedures\n")
-		for _, procedure := range s.Procedures {
-			if procedure.Unresolved() {
-				sb.WriteString("-- unresolved: ")
-				sb.WriteString(procedure.Identifier())
-				sb.WriteString(";\n")
-				continue
-			}
-			sb.WriteString(procedure.String())
-			sb.WriteString(";\n")
-		}
-	}
-
-	if len(s.Functions) > 0 {
-		sb.WriteString("\n-- functions\n")
-		for _, function := range s.Functions {
-			if function.Unresolved() {
-				sb.WriteString("-- unresolved: ")
-				sb.WriteString(function.Identifier())
-				sb.WriteString(";\n")
-				continue
-			}
-			sb.WriteString(function.String())
-			sb.WriteString(";\n")
-		}
-	}
+	writeSection(&sb, "composite types", s.Composites)
+	writeSection(&sb, "domains", s.Domains)
+	writeSection(&sb, "procedures", s.Procedures)
+	writeSection(&sb, "functions", s.Functions)
 
 	if len(s.Tables) > 0 {
 		sb.WriteString("\n-- tables")
@@ -100,6 +50,44 @@ func (s *Catalog) String() string {
 	return sb.String()
 }
 
+type definition interface {
+	Unresolved() bool
+	Identifier() string
+	String() string
+}
+
+// writeSection writes one definition per line under a "-- <name>" header.
+func writeSection[D definition](sb *strings.Builder, name string, defs []D) {
+	if len(defs) == 0 {
+		return
+	}
+	sb.WriteString("\n-- " + name + "\n")
+	for _, def := range defs {
+		if def.Unresolved() {
+			sb.WriteString("-- unresolved: " + def.Identifier() + ";\n")
+			continue
+		}
+		sb.WriteString(def.String() + ";\n")
+	}
+}
+
+// qualify prefixes name with its schema, if any.
+func qualify(schema, name string) string {
+	if schema != "" {
+		return schema + "." + name
+	}
+	return name
+}
+
+// columnNames joins the column names with ", ".
+func columnNames(columns []*Column) string {
+	names := make([]string, len(columns))
+	for i, column := range columns {
+		names[i] = column.Name
+	}
+	return strings.Join(names, ", ")
+}
+
 // Domain types
 type Domain struct {
 	OID     uint32             `json:"oid,omitzero"`
@@ -113,22 +101,11 @@ type Domain struct {
 }
 
 func (d *Domain) Unresolved() bool {
-	if types.Unresolved(d.Type) {
-		return true
-	}
-	for _, check := range d.Checks {
-		if check.Unresolved() {
-			return true
-		}
-	}
-	return false
+	return types.Unresolved(d.Type) || slices.ContainsFunc(d.Checks, (*CheckConstraint).Unresolved)
 }
 
 func (d *Domain) Identifier() string {
-	if d.Schema != "" {
-		return d.Schema + "." + d.Name
-	}
-	return d.Name
+	return qualify(d.Schema, d.Name)
 }
 
 func (d *Domain) String() string {
@@ -168,37 +145,15 @@ type Table struct {
 }
 
 func (t *Table) Unresolved() bool {
-	for _, column := range t.Columns {
-		if column.Unresolved() {
-			return true
-		}
-	}
-	if t.PrimaryKey != nil && t.PrimaryKey.Unresolved() {
-		return true
-	}
-	for _, unique := range t.UniqueConstraints {
-		if unique.Unresolved() {
-			return true
-		}
-	}
-	for _, foreign := range t.ForeignKeys {
-		if foreign.Unresolved() {
-			return true
-		}
-	}
-	for _, check := range t.CheckConstraints {
-		if check.Unresolved() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(t.Columns, (*Column).Unresolved) ||
+		(t.PrimaryKey != nil && t.PrimaryKey.Unresolved()) ||
+		slices.ContainsFunc(t.UniqueConstraints, (*UniqueConstraint).Unresolved) ||
+		slices.ContainsFunc(t.ForeignKeys, (*ForeignKey).Unresolved) ||
+		slices.ContainsFunc(t.CheckConstraints, (*CheckConstraint).Unresolved)
 }
 
 func (t *Table) Identifier() string {
-	if t.Schema != "" {
-		return t.Schema + "." + t.Name
-	}
-	return t.Name
+	return qualify(t.Schema, t.Name)
 }
 
 func (t *Table) String() string {
@@ -295,12 +250,7 @@ type PrimaryKey struct {
 }
 
 func (p *PrimaryKey) Unresolved() bool {
-	for _, column := range p.Columns {
-		if column.Unresolved() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(p.Columns, (*Column).Unresolved)
 }
 
 func (p *PrimaryKey) String() string {
@@ -308,12 +258,7 @@ func (p *PrimaryKey) String() string {
 	sb.WriteString("constraint ")
 	sb.WriteString(p.Name)
 	sb.WriteString(" primary key(")
-	for i, column := range p.Columns {
-		if i > 0 {
-			sb.WriteString(", ")
-		}
-		sb.WriteString(column.Name)
-	}
+	sb.WriteString(columnNames(p.Columns))
 	sb.WriteString(")")
 	return sb.String()
 }
@@ -325,12 +270,7 @@ type UniqueConstraint struct {
 }
 
 func (u *UniqueConstraint) Unresolved() bool {
-	for _, column := range u.Columns {
-		if column.Unresolved() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(u.Columns, (*Column).Unresolved)
 }
 
 func (u *UniqueConstraint) String() string {
@@ -338,12 +278,7 @@ func (u *UniqueConstraint) String() string {
 	sb.WriteString("constraint ")
 	sb.WriteString(u.Name)
 	sb.WriteString(" unique(")
-	for i, column := range u.Columns {
-		if i > 0 {
-			sb.WriteString(", ")
-		}
-		sb.WriteString(column.Name)
-	}
+	sb.WriteString(columnNames(u.Columns))
 	sb.WriteString(")")
 	return sb.String()
 }
@@ -358,18 +293,7 @@ type ForeignKey struct {
 }
 
 func (f *ForeignKey) Unresolved() bool {
-	for _, column := range f.Columns {
-		if column.Unresolved() {
-			return true
-		}
-	}
-	if f.Reference == nil {
-		return true
-	}
-	if f.Reference.Unresolved() {
-		return true
-	}
-	return false
+	return slices.ContainsFunc(f.Columns, (*Column).Unresolved) || f.Reference == nil || f.Reference.Unresolved()
 }
 
 func (f *ForeignKey) String() string {
@@ -377,12 +301,7 @@ func (f *ForeignKey) String() string {
 	sb.WriteString("constraint ")
 	sb.WriteString(f.Name)
 	sb.WriteString(" foreign key(")
-	for i, column := range f.Columns {
-		if i > 0 {
-			sb.WriteString(", ")
-		}
-		sb.WriteString(column.Name)
-	}
+	sb.WriteString(columnNames(f.Columns))
 	sb.WriteString(") references ")
 	sb.WriteString(f.Reference.String())
 	if f.OnDelete != nil {
@@ -406,28 +325,14 @@ type ForeignReference struct {
 }
 
 func (r *ForeignReference) Unresolved() bool {
-	for _, column := range r.Columns {
-		if column.Unresolved() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(r.Columns, (*Column).Unresolved)
 }
 
 func (r *ForeignReference) String() string {
 	var sb strings.Builder
-	if r.Table.Schema != "" {
-		sb.WriteString(r.Table.Schema)
-		sb.WriteString(".")
-	}
-	sb.WriteString(r.Table.Name)
+	sb.WriteString(r.Table.Identifier())
 	sb.WriteString("(")
-	for i, column := range r.Columns {
-		if i > 0 {
-			sb.WriteString(", ")
-		}
-		sb.WriteString(column.Name)
-	}
+	sb.WriteString(columnNames(r.Columns))
 	sb.WriteString(")")
 	return sb.String()
 }
@@ -441,12 +346,7 @@ type CheckConstraint struct {
 }
 
 func (c *CheckConstraint) Unresolved() bool {
-	for _, column := range c.Columns {
-		if column.Unresolved() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(c.Columns, (*Column).Unresolved)
 }
 
 func (c *CheckConstraint) String() string {
@@ -512,19 +412,11 @@ type Procedure struct {
 }
 
 func (p *Procedure) Unresolved() bool {
-	for _, param := range p.Params {
-		if param.Unresolved() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(p.Params, (*Param).Unresolved)
 }
 
 func (p *Procedure) Identifier() string {
-	if p.Schema != "" {
-		return p.Schema + "." + p.Name
-	}
-	return p.Name
+	return qualify(p.Schema, p.Name)
 }
 
 func (p *Procedure) String() string {
@@ -575,24 +467,11 @@ type Function struct {
 }
 
 func (f *Function) Unresolved() bool {
-	for _, param := range f.Params {
-		if param.Unresolved() {
-			return true
-		}
-	}
-	for _, result := range f.Results {
-		if result.Unresolved() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(f.Params, (*Param).Unresolved) || slices.ContainsFunc(f.Results, (*Result).Unresolved)
 }
 
 func (f *Function) Identifier() string {
-	if f.Schema != "" {
-		return f.Schema + "." + f.Name
-	}
-	return f.Name
+	return qualify(f.Schema, f.Name)
 }
 
 func (f *Function) String() string {

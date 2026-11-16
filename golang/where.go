@@ -2,6 +2,7 @@ package golang
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/matthewmueller/pogo"
@@ -75,21 +76,21 @@ func operators(dialect *pogo.Dialect, t types.Type) []*operator {
 	in := in(dialect)
 	switch t := t.(type) {
 	case *types.String:
-		return concat(equal, like, compare, in)
+		return slices.Concat(equal, like, compare, in)
 	case *types.Int16, *types.Int32, *types.Int64, *types.Float32, *types.Float64, *types.Decimal,
 		*types.Date, *types.Time, *types.Timestamp:
-		return concat(equal, compare, in)
+		return slices.Concat(equal, compare, in)
 	case *types.UUID, *types.Bytes:
-		return concat(equal, in)
+		return slices.Concat(equal, in)
 	case *types.Enum:
-		return concat(equal, withCast(in, enumArrayCast(t)))
+		return slices.Concat(equal, withCast(in, enumArrayCast(t)))
 	case *types.Bool:
 		return equal
 	case *types.Array:
 		if enum, ok := resolve(t.Inner).(*types.Enum); ok {
-			return withCast(concat(equal, array), enumArrayCast(enum))
+			return withCast(slices.Concat(equal, array), enumArrayCast(enum))
 		}
-		return concat(equal, array)
+		return slices.Concat(equal, array)
 	case *types.JSON:
 		if t.Binary && dialect.JSONEquality {
 			return equal
@@ -112,13 +113,6 @@ func withCast(operators []*operator, cast string) []*operator {
 		}
 	}
 	return casted
-}
-
-func concat(operators ...[]*operator) (all []*operator) {
-	for _, ops := range operators {
-		all = append(all, ops...)
-	}
-	return all
 }
 
 // Wheres are the methods for filtering rows by the column

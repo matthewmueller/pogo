@@ -8,7 +8,7 @@ package {{ $.Package }}
 
 import (
 	{{- range $import := $.Imports }}
-	"{{ $import.Path }}"
+	"{{ $import }}"
 	{{- end }}
 
 	"{{ $.Import }}"
@@ -383,13 +383,13 @@ type Input {{ $.Root }}.Values[{{ $row }}]
 {{- range $i, $column := $t.Columns }}
 
 // {{ $column.Pascal }} sets the {{ $column.Backticked }} column
-{{- if eq $column.InputType "any" }}. The value is marshaled to JSON.
+{{- if $column.JSONInput }}. The value is marshaled to JSON.
 {{- end }}
 func (in *Input) {{ $column.Pascal }}(value {{ $column.InputType }}) *Input {
 	in.values().Set({{ $i }}, {{ $column.Value "value" }})
 	return in
 }
-{{- if and $column.Nullable (ne $column.InputType "any") }}
+{{- if and $column.Nullable (not $column.JSONInput) }}
 
 // Nullable{{ $column.Pascal }} sets the {{ $column.Backticked }} column, which is NULL if value is nil
 func (in *Input) Nullable{{ $column.Pascal }}(value *{{ $column.GoType }}) *Input {

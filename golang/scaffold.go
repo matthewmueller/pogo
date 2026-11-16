@@ -44,8 +44,7 @@ func (g *Generator) scaffold(dir, clientDir, importPath string, catalog *pogo.Ca
 	if err != nil {
 		return err
 	}
-	// the client is in the models' internal/pogo
-	return group(g.log, dir, path.Dir(path.Dir(importPath)), scaffolds, renamed)
+	return group(g.log, dir, modelImport(importPath), scaffolds, renamed)
 }
 
 // scaffolds a model package for each table, which embeds the table's package
@@ -63,7 +62,7 @@ func (g *Generator) scaffolds(importPath string, catalog *pogo.Catalog) ([]*scaf
 	var models []*scaffold
 	for _, t := range catalog.Tables {
 		table := &table{table: t, target: target}
-		if pascal := table.Pascal(); pascal == "Model" || pascal == "New" || table.Package() == "internal" {
+		if collides(table.Pascal()) || table.Package() == "internal" {
 			g.log.Warn("golang: skipping model whose names collide", "table", table.table.Name, "package", table.Package())
 			continue
 		}
@@ -147,11 +146,7 @@ func sync(log *slog.Logger, dir, client, clientDir string, models []*scaffold) (
 		if taken[model] {
 			continue
 		}
-		path := filepath.Join(dir, filepath.FromSlash(model.File.Path))
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(path, model.File.Data, 0644); err != nil {
+		if err := writeFile(dir, model.File); err != nil {
 			return nil, err
 		}
 	}
@@ -391,10 +386,7 @@ func imported(file *ast.File, importPath string) (string, bool) {
 		if value, err := strconv.Unquote(spec.Path.Value); err != nil || value != importPath {
 			continue
 		}
-		if spec.Name != nil {
-			return spec.Name.Name, true
-		}
-		return path.Base(importPath), true
+		return importName(spec), true
 	}
 	return "", false
 }
@@ -460,11 +452,7 @@ func rewrite(file *ast.File, client string, old *previousTable, model *scaffold)
 			continue
 		}
 		if value != client+"/"+old.Package {
-			if spec.Name != nil {
-				others[spec.Name.Name] = true
-			} else {
-				others[path.Base(value)] = true
-			}
+			others[importName(spec)] = true
 			continue
 		}
 		spec.Path.Value = strconv.Quote(client + "/" + model.Package)

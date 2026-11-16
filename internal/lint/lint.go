@@ -243,7 +243,7 @@ func built(v ssa.Value) ([]*ssa.Call, bool) {
 // elements returns the values passed to a variadic parameter, or false if
 // they're spread from a slice (e.g. conds...)
 func elements(v ssa.Value) ([]ssa.Value, bool) {
-	if k, ok := v.(*ssa.Const); ok && k.IsNil() {
+	if isNil(v) {
 		return nil, true
 	}
 	slice, ok := v.(*ssa.Slice)

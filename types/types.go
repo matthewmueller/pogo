@@ -3,7 +3,6 @@ package types
 import (
 	"strconv"
 	"strings"
-	"sync/atomic"
 )
 
 // Type from a database
@@ -320,28 +319,25 @@ func (f *StructField) String() string {
 type Ref struct {
 	Schema string
 	Name   string
-	t      atomic.Value // stores Type
+	t      Type
 }
 
 func (r *Ref) Resolved() bool {
-	return r.t.Load() != nil
+	return r.t != nil
 }
 
 func (r *Ref) Resolve(t Type) {
-	r.t.Store(t)
+	r.t = t
 }
 
 // Type returns the resolved type or nil if the ref hasn't been resolved
 func (r *Ref) Type() Type {
-	if v := r.t.Load(); v != nil {
-		return v.(Type)
-	}
-	return nil
+	return r.t
 }
 
 func (r *Ref) String() string {
-	if v := r.t.Load(); v != nil {
-		return v.(Type).String()
+	if r.t != nil {
+		return r.t.String()
 	}
 	if r.Schema != "" {
 		return r.Schema + "." + r.Name

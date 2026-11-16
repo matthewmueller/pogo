@@ -200,7 +200,7 @@ func (c *checker) result(call *ssa.Call, i int) *includes {
 		return nil
 	}
 	name := method.Name()
-	if name == "Find" || name == "FindMany" || strings.HasPrefix(name, "FindBy") {
+	if isFind(name) {
 		args := call.Call.Args
 		return c.conds(args[len(args)-1])
 	}
@@ -231,7 +231,7 @@ func (c *checker) returned(fn *ssa.Function) *returns {
 				continue
 			}
 			// a nil row (e.g. with an error) includes anything
-			if k, ok := ret.Results[i].(*ssa.Const); ok && k.IsNil() {
+			if isNil(ret.Results[i]) {
 				continue
 			}
 			retSet := c.includes(ret.Results[i])

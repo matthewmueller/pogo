@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,7 +17,6 @@ import (
 
 	"github.com/matthewmueller/pogo"
 	"github.com/matthewmueller/pogo/internal/gotext"
-	"github.com/matthewmueller/pogo/internal/imports"
 	"golang.org/x/mod/modfile"
 )
 
@@ -70,15 +70,49 @@ func (g *Generator) Generate(dir string, catalog *pogo.Catalog) error {
 		}
 	}
 	for _, file := range files {
-		path := filepath.Join(clientDir, filepath.FromSlash(file.Path))
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path, file.Data, 0644); err != nil {
+		if err := writeFile(clientDir, file); err != nil {
 			return err
 		}
 	}
 	return removeStale(clientDir, files)
+}
+
+// writeFile writes the file under dir, unless it's already there unchanged,
+// so file watchers don't rebuild what didn't change
+func writeFile(dir string, file *pogo.File) error {
+	path := filepath.Join(dir, filepath.FromSlash(file.Path))
+	if data, err := os.ReadFile(path); err == nil && bytes.Equal(data, file.Data) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, file.Data, 0644)
+}
+
+// render the file at the path from a single template
+func render(path, template string, data any) ([]byte, error) {
+	templates, err := gotext.Parse(fsys)
+	if err != nil {
+		return nil, err
+	}
+	templates.Add(&gotext.File{Path: path, Template: template, Data: data})
+	files, err := templates.Generate()
+	if err != nil {
+		return nil, err
+	}
+	return files[0].Data, nil
+}
+
+// modelImport is the import path of the models, whose internal/pogo has the
+// client at the import path
+func modelImport(importPath string) string {
+	return path.Dir(path.Dir(importPath))
+}
+
+// collides is true for names that model.go and pogo.go already declare
+func collides(pascal string) bool {
+	return pascal == "Model" || pascal == "New"
 }
 
 // generate the root package at the import path, which has the rows, enums and
@@ -146,35 +180,25 @@ func (g *Generator) generate(importPath string, catalog *pogo.Catalog) ([]*pogo.
 // they can import: its Tx, IsNotFound and enums. Enums named like the Model
 // and New of model.go are skipped.
 func (g *Generator) alias(dir, importPath string, catalog *pogo.Catalog) error {
-	// the client is in the models' internal/pogo
-	pkg := path.Base(path.Dir(path.Dir(importPath)))
+	pkg := path.Base(modelImport(importPath))
 	if !token.IsIdentifier(pkg) {
 		g.log.Warn("golang: skipping pogo.go, because the models' import path doesn't end in a package name", "package", pkg)
 		return nil
 	}
-	templates, err := gotext.Parse(fsys)
-	if err != nil {
-		return err
-	}
 	var enums []*enum
 	for _, e := range catalog.Enums {
 		enum := &enum{e}
-		if pascal := enum.Pascal(); pascal == "Model" || pascal == "New" {
+		if collides(enum.Pascal()) {
 			g.log.Warn("golang: skipping the alias of an enum whose name collides", "enum", e.Name)
 			continue
 		}
 		enums = append(enums, enum)
 	}
-	templates.Add(&gotext.File{
-		Path:     "pogo.go",
-		Template: "alias.gotext",
-		Data:     &file{Package: pkg, Import: importPath, Enums: enums},
-	})
-	files, err := templates.Generate()
+	code, err := render("pogo.go", "alias.gotext", &file{Package: pkg, Import: importPath, Enums: enums})
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "pogo.go"), files[0].Data, 0644); err != nil {
+	if err := writeFile(dir, &pogo.File{Path: "pogo.go", Data: code}); err != nil {
 		return err
 	}
 	// the aliases had their own package before
@@ -220,33 +244,32 @@ func (f *file) Example() *table {
 	return nil
 }
 
-// RowImports are the imports used by the rows' fields
-func (f *file) RowImports() []*imports.Import {
-	set := imports.New()
+// RowImports are the standard library paths used by the rows' fields
+func (f *file) RowImports() []string {
+	set := map[string]bool{}
 	for _, table := range f.Tables {
 		for _, column := range table.Columns() {
 			if path := column.goType().importPath; path != "" {
-				set.AddStd(path)
+				set[path] = true
 			}
 		}
 	}
-	return set.List()
+	return slices.Sorted(maps.Keys(set))
 }
 
 // Imports from the standard library used by the table file, which also
 // imports the root package. Inputs of JSON columns take any value, so they
 // only use their type to compare nullable ones with NULL.
-func (f *file) Imports() []*imports.Import {
-	set := imports.New()
-	set.AddStd("context")
+func (f *file) Imports() []string {
+	set := map[string]bool{"context": true}
 	for _, column := range f.Table.Columns() {
 		path := column.goType().importPath
-		if path == "" || column.InputType() == "any" && (!column.Nullable() || len(column.Wheres()) == 0) {
+		if path == "" || column.JSONInput() && (!column.Nullable() || len(column.Wheres()) == 0) {
 			continue
 		}
-		set.AddStd(path)
+		set[path] = true
 	}
-	return set.List()
+	return slices.Sorted(maps.Keys(set))
 }
 
 // importPath of the directory, from the module path in the nearest go.mod.

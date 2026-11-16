@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/matthewmueller/pogo"
@@ -44,83 +44,66 @@ func (c *Inspector) Close() error {
 }
 
 func (c *Inspector) Inspect(ctx context.Context) (catalog *pogo.Catalog, err error) {
-	log := c.log.With("method", "inspect")
-
 	// Inspect the enums
-	enums, err := c.inspectEnums(ctx, log)
+	enums, err := c.inspectEnums(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	domains, err := c.inspectDomains(ctx, log)
+	domains, err := c.inspectDomains(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	composites, err := c.inspectComposites(ctx, log)
+	composites, err := c.inspectComposites(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	// Inspect the tables
-	tables, err := c.inspectTables(ctx, log)
+	tables, err := c.inspectTables(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	// Inspect the columns of each table
 	for _, table := range tables {
-		columns, err := c.inspectColumns(ctx, log, table)
+		columns, err := c.inspectColumns(ctx, table)
 		if err != nil {
 			return nil, err
 		}
 		table.Columns = append(table.Columns, columns...)
 	}
 
-	// Inspect the primary keys
+	// Inspect the constraints of each table, once every table has its columns,
+	// which foreign keys reference
+	tableMap := make(map[uint32]*pogo.Table, len(tables))
 	for _, table := range tables {
-		primary, err := c.inspectPrimary(ctx, log, table, table.Columns)
-		if err != nil {
-			return nil, err
-		}
-		table.PrimaryKey = primary
+		tableMap[table.OID] = table
 	}
-
-	// Inspect the unique constraints
 	for _, table := range tables {
-		uniques, err := c.inspectUniques(ctx, log, table, table.Columns)
-		if err != nil {
+		if table.PrimaryKey, err = c.inspectPrimary(ctx, table); err != nil {
 			return nil, err
 		}
-		table.UniqueConstraints = append(table.UniqueConstraints, uniques...)
-	}
-
-	// Inspect the check constraints
-	for _, table := range tables {
-		checks, err := c.inspectChecks(ctx, log, table, table.Columns)
-		if err != nil {
+		if table.UniqueConstraints, err = c.inspectUniques(ctx, table); err != nil {
 			return nil, err
 		}
-		table.CheckConstraints = append(table.CheckConstraints, checks...)
-	}
-
-	// Inspect the foreign keys
-	for _, table := range tables {
-		foreigns, err := c.inspectForeigns(ctx, log, table, table.Columns, tables)
-		if err != nil {
+		if table.CheckConstraints, err = c.inspectChecks(ctx, table); err != nil {
 			return nil, err
 		}
-		table.ForeignKeys = append(table.ForeignKeys, foreigns...)
+		if table.ForeignKeys, err = c.inspectForeigns(ctx, table, tableMap); err != nil {
+			return nil, err
+		}
 	}
 
 	// Inspect the procedures
-	procedures, err := c.inspectProcedures(ctx, log)
+	procedures, err := c.inspectProcedures(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	// Inspect the functions
-	functions, err := c.inspectFunctions(ctx, log)
+	functions, err := c.inspectFunctions(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +118,7 @@ func (c *Inspector) Inspect(ctx context.Context) (catalog *pogo.Catalog, err err
 	}, nil
 }
 
-func (c *Inspector) inspectEnums(ctx context.Context, log *slog.Logger) (enums []*types.Enum, err error) {
+func (c *Inspector) inspectEnums(ctx context.Context) (enums []*types.Enum, err error) {
 	// Query the catalog for enums
 	const query = `
 		SELECT
@@ -172,7 +155,7 @@ func (c *Inspector) inspectEnums(ctx context.Context, log *slog.Logger) (enums [
 	return enums, nil
 }
 
-func (c *Inspector) inspectTables(ctx context.Context, log *slog.Logger) (tables []*pogo.Table, err error) {
+func (c *Inspector) inspectTables(ctx context.Context) (tables []*pogo.Table, err error) {
 	// Query the catalog for tables
 	const sql = `
 		SELECT
@@ -209,7 +192,7 @@ func (c *Inspector) inspectTables(ctx context.Context, log *slog.Logger) (tables
 	return tables, nil
 }
 
-func (c *Inspector) inspectColumns(ctx context.Context, log *slog.Logger, table *pogo.Table) (columns []*pogo.Column, err error) {
+func (c *Inspector) inspectColumns(ctx context.Context, table *pogo.Table) (columns []*pogo.Column, err error) {
 	// Query the catalog for columns
 	const query = `
 		SELECT
@@ -277,7 +260,7 @@ func (c *Inspector) inspectColumns(ctx context.Context, log *slog.Logger, table 
 	return columns, nil
 }
 
-func (c *Inspector) inspectPrimary(ctx context.Context, log *slog.Logger, table *pogo.Table, columns []*pogo.Column) (primary *pogo.PrimaryKey, err error) {
+func (c *Inspector) inspectPrimary(ctx context.Context, table *pogo.Table) (primary *pogo.PrimaryKey, err error) {
 	// Query the catalog for primary key
 	const query = `
 		WITH pk AS (
@@ -306,20 +289,12 @@ func (c *Inspector) inspectPrimary(ctx context.Context, log *slog.Logger, table 
 		return nil, err
 	}
 
-	// Match the column names to the columns in the table
-	for _, columnName := range columnNames {
-		for _, column := range columns {
-			if column.Name == columnName {
-				primary.Columns = append(primary.Columns, column)
-				break
-			}
-		}
-	}
+	primary.Columns = lookup(table, columnNames)
 
 	return primary, nil
 }
 
-func (c *Inspector) inspectUniques(ctx context.Context, log *slog.Logger, table *pogo.Table, columns []*pogo.Column) (uniques []*pogo.UniqueConstraint, err error) {
+func (c *Inspector) inspectUniques(ctx context.Context, table *pogo.Table) (uniques []*pogo.UniqueConstraint, err error) {
 	// Query the catalog for primary key
 	const query = `
 		WITH uq AS (
@@ -345,23 +320,13 @@ func (c *Inspector) inspectUniques(ctx context.Context, log *slog.Logger, table 
 	}
 	defer rows.Close()
 
-	// Build a map of column name to column pointer for easy lookup
-	columnMap := make(map[string]*pogo.Column, len(columns))
-	for _, col := range columns {
-		columnMap[col.Name] = col
-	}
-
 	for rows.Next() {
 		unique := &pogo.UniqueConstraint{}
 		columnNames := []string{}
 		if err := rows.Scan(&unique.Name, &columnNames); err != nil {
 			return nil, err
 		}
-		for _, column := range columnNames {
-			if column, ok := columnMap[column]; ok {
-				unique.Columns = append(unique.Columns, column)
-			}
-		}
+		unique.Columns = lookup(table, columnNames)
 		uniques = append(uniques, unique)
 	}
 	if err := rows.Err(); err != nil {
@@ -371,7 +336,7 @@ func (c *Inspector) inspectUniques(ctx context.Context, log *slog.Logger, table 
 	return uniques, nil
 }
 
-func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table *pogo.Table, columns []*pogo.Column, references []*pogo.Table) (foreigns []*pogo.ForeignKey, err error) {
+func (c *Inspector) inspectForeigns(ctx context.Context, table *pogo.Table, tableMap map[uint32]*pogo.Table) (foreigns []*pogo.ForeignKey, err error) {
 	// Query the catalog for primary key
 	const query = `
 		SELECT
@@ -414,18 +379,6 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 	}
 	defer rows.Close()
 
-	// Build a map of column name to column pointer for easy lookup
-	columnMap := make(map[string]*pogo.Column, len(columns))
-	for _, col := range columns {
-		columnMap[col.Name] = col
-	}
-
-	// Build a map of table OID to table pointer for easy lookup
-	tableMap := make(map[uint32]*pogo.Table, len(references))
-	for _, table := range references {
-		tableMap[table.OID] = table
-	}
-
 	for rows.Next() {
 		foreign := &pogo.ForeignKey{}
 		localColumns := []string{}
@@ -442,29 +395,18 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 		); err != nil {
 			return nil, err
 		}
-		for _, column := range localColumns {
-			if column, ok := columnMap[column]; ok {
-				foreign.Columns = append(foreign.Columns, column)
-			}
-		}
+		foreign.Columns = lookup(table, localColumns)
 
 		// Lookup the reference table by OID. Tables outside the search path aren't
 		// inspected, so their foreign keys are skipped.
 		referenceTable, ok := tableMap[referenceOid]
 		if !ok {
-			log.Debug("postgres: skipping foreign key to a table outside the search path", "table", table.Name, "foreign_key", foreign.Name)
+			c.log.Debug("postgres: skipping foreign key to a table outside the search path", "table", table.Name, "foreign_key", foreign.Name)
 			continue
 		}
 		foreign.Reference = &pogo.ForeignReference{
-			Table: referenceTable,
-		}
-		for _, referenceColumn := range referenceColumns {
-			for _, column := range referenceTable.Columns {
-				if column.Name == referenceColumn {
-					foreign.Reference.Columns = append(foreign.Reference.Columns, column)
-					break
-				}
-			}
+			Table:   referenceTable,
+			Columns: lookup(referenceTable, referenceColumns),
 		}
 
 		foreigns = append(foreigns, foreign)
@@ -476,7 +418,7 @@ func (c *Inspector) inspectForeigns(ctx context.Context, log *slog.Logger, table
 	return foreigns, nil
 }
 
-func (c *Inspector) inspectChecks(ctx context.Context, log *slog.Logger, table *pogo.Table, columns []*pogo.Column) (checks []*pogo.CheckConstraint, err error) {
+func (c *Inspector) inspectChecks(ctx context.Context, table *pogo.Table) (checks []*pogo.CheckConstraint, err error) {
 	const query = `
     SELECT
       con.conname                                 AS name,
@@ -505,23 +447,13 @@ func (c *Inspector) inspectChecks(ctx context.Context, log *slog.Logger, table *
 	}
 	defer rows.Close()
 
-	columnMap := make(map[string]*pogo.Column, len(columns))
-	for _, col := range columns {
-		columnMap[col.Name] = col
-	}
-
 	for rows.Next() {
 		check := &pogo.CheckConstraint{}
 		columnNames := []string{}
 		if err := rows.Scan(&check.Name, &check.Expr, &columnNames, &check.NoInherit, &check.NotValid); err != nil {
 			return nil, err
 		}
-
-		for _, n := range columnNames {
-			if column, ok := columnMap[n]; ok {
-				check.Columns = append(check.Columns, column)
-			}
-		}
+		check.Columns = lookup(table, columnNames)
 
 		checks = append(checks, check)
 	}
@@ -532,7 +464,7 @@ func (c *Inspector) inspectChecks(ctx context.Context, log *slog.Logger, table *
 	return checks, nil
 }
 
-func (c *Inspector) inspectProcedures(ctx context.Context, log *slog.Logger) (procedures []*pogo.Procedure, err error) {
+func (c *Inspector) inspectProcedures(ctx context.Context) (procedures []*pogo.Procedure, err error) {
 	// Query the catalog for procedures
 	const query = `
 		WITH base AS (
@@ -621,7 +553,7 @@ func (c *Inspector) inspectProcedures(ctx context.Context, log *slog.Logger) (pr
 	return procedures, nil
 }
 
-func (c *Inspector) inspectFunctions(ctx context.Context, log *slog.Logger) (fns []*pogo.Function, err error) {
+func (c *Inspector) inspectFunctions(ctx context.Context) (fns []*pogo.Function, err error) {
 	const query = `
 		with base as (
 			select
@@ -754,7 +686,7 @@ func (c *Inspector) inspectFunctions(ctx context.Context, log *slog.Logger) (fns
 
 type param struct {
 	Name string
-	Type json.RawMessage
+	Type string
 	Mode string
 }
 
@@ -766,11 +698,7 @@ func (c *Inspector) unmarshalParams(schema string, paramsJSON []byte) ([]*pogo.P
 
 	params := make([]*pogo.Param, len(rawParams))
 	for i, raw := range rawParams {
-		rawType, err := strconv.Unquote(string(raw.Type))
-		if err != nil {
-			return nil, fmt.Errorf("invalid type format: %w", err)
-		}
-		schemaType, err := convert(c.reg, schema, rawType)
+		schemaType, err := convert(c.reg, schema, raw.Type)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert type for param %q: %w", raw.Name, err)
 		}
@@ -785,7 +713,7 @@ func (c *Inspector) unmarshalParams(schema string, paramsJSON []byte) ([]*pogo.P
 
 type result struct {
 	Name string
-	Type json.RawMessage
+	Type string
 }
 
 func (c *Inspector) unmarshalResults(schema string, resultsJSON []byte) ([]*pogo.Result, error) {
@@ -796,11 +724,7 @@ func (c *Inspector) unmarshalResults(schema string, resultsJSON []byte) ([]*pogo
 
 	results := make([]*pogo.Result, len(rawResults))
 	for i, raw := range rawResults {
-		rawType, err := strconv.Unquote(string(raw.Type))
-		if err != nil {
-			return nil, fmt.Errorf("invalid type format: %w", err)
-		}
-		schemaType, err := convert(c.reg, schema, rawType)
+		schemaType, err := convert(c.reg, schema, raw.Type)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert type for result %q: %w", raw.Name, err)
 		}
@@ -812,7 +736,7 @@ func (c *Inspector) unmarshalResults(schema string, resultsJSON []byte) ([]*pogo
 	return results, nil
 }
 
-func (c *Inspector) inspectComposites(ctx context.Context, log *slog.Logger) (composites []*types.Struct, err error) {
+func (c *Inspector) inspectComposites(ctx context.Context) (composites []*types.Struct, err error) {
 	const query = `
 		SELECT
 			n.nspname AS schema_name,
@@ -889,7 +813,7 @@ func (c *Inspector) inspectComposites(ctx context.Context, log *slog.Logger) (co
 	return composites, nil
 }
 
-func (c *Inspector) inspectDomains(ctx context.Context, log *slog.Logger) (domains []*pogo.Domain, err error) {
+func (c *Inspector) inspectDomains(ctx context.Context) (domains []*pogo.Domain, err error) {
 	const query = `
 		SELECT
 			d.oid::int4 AS oid,
@@ -977,4 +901,14 @@ func (c *Inspector) convert(formatted, typeSchema, typeName string, isArray bool
 		typeName += "[]"
 	}
 	return convert(c.reg, typeSchema, typeName)
+}
+
+// lookup the table's columns by name, skipping names it doesn't have
+func lookup(table *pogo.Table, names []string) (columns []*pogo.Column) {
+	for _, name := range names {
+		if i := slices.IndexFunc(table.Columns, func(column *pogo.Column) bool { return column.Name == name }); i >= 0 {
+			columns = append(columns, table.Columns[i])
+		}
+	}
+	return columns
 }

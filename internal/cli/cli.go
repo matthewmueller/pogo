@@ -40,7 +40,6 @@ func Default() *CLI {
 	return &CLI{
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
-		Stdin:  os.Stdin,
 		Env:    os.Environ(),
 		Dir:    ".",
 	}
@@ -49,7 +48,6 @@ func Default() *CLI {
 type CLI struct {
 	Stdout io.Writer
 	Stderr io.Writer
-	Stdin  io.Reader
 	Env    []string
 	Dir    string
 

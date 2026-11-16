@@ -138,10 +138,9 @@ func (i *include) keyable() bool {
 
 // matches is true if a row's key can find rows by the other column
 func matches(key, column *column) bool {
-	in := column.Pascal() + "In"
 	return key.GoType() == column.GoType() &&
 		!strings.HasPrefix(key.GoType(), "[]") &&
-		slices.ContainsFunc(column.Wheres(), func(where *where) bool { return where.Method == in })
+		column.In() != ""
 }
 
 // includes derives what the table's rows can include from the foreign keys of

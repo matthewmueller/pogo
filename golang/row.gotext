@@ -6,7 +6,7 @@ package {{ $.Package }}
 
 import (
 	{{- range $import := . }}
-	"{{ $import.Path }}"
+	"{{ $import }}"
 	{{- end }}
 )
 {{- end }}

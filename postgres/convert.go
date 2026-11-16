@@ -54,21 +54,15 @@ func convert(reg *registry.Registry, schema, pgType string) (types.Type, error) 
 	case "text", "citext":
 		return &types.String{Size: 0, Fixed: false}, nil
 	case "character varying", "varchar":
-		if len(params) == 0 {
-			return &types.String{Size: 0, Fixed: false}, nil
-		}
-		size, err := strconv.Atoi(params[0])
+		size, err := typeParam(params, 0, "string size")
 		if err != nil {
-			return nil, fmt.Errorf("invalid string size %q: %w", params[0], err)
+			return nil, err
 		}
 		return &types.String{Size: size, Fixed: false}, nil
 	case "character", "char":
-		if len(params) == 0 {
-			return &types.String{Size: 1, Fixed: true}, nil
-		}
-		size, err := strconv.Atoi(params[0])
+		size, err := typeParam(params, 1, "char size")
 		if err != nil {
-			return nil, fmt.Errorf("invalid char size %q: %w", params[0], err)
+			return nil, err
 		}
 		return &types.String{Size: size, Fixed: true}, nil
 	case "bytea":
@@ -84,53 +78,51 @@ func convert(reg *registry.Registry, schema, pgType string) (types.Type, error) 
 	case "date":
 		return &types.Date{}, nil
 	case "time", "time without time zone":
-		if len(params) == 0 {
-			return &types.Time{WithTZ: false}, nil
-		}
-		precision, err := strconv.Atoi(params[0])
+		precision, err := typeParam(params, 0, "time precision")
 		if err != nil {
-			return nil, fmt.Errorf("invalid time precision %q: %w", params[0], err)
+			return nil, err
 		}
 		return &types.Time{Precision: precision, WithTZ: false}, nil
 	case "time with time zone", "timetz":
-		if len(params) == 0 {
-			return &types.Time{WithTZ: true}, nil
-		}
-		precision, err := strconv.Atoi(params[0])
+		precision, err := typeParam(params, 0, "time precision")
 		if err != nil {
-			return nil, fmt.Errorf("invalid time precision %q: %w", params[0], err)
+			return nil, err
 		}
 		return &types.Time{Precision: precision, WithTZ: true}, nil
 	case "timestamp", "timestamp without time zone":
-		if len(params) == 0 {
-			return &types.Timestamp{WithTZ: false}, nil
-		}
-		precision, err := strconv.Atoi(params[0])
+		precision, err := typeParam(params, 0, "timestamp precision")
 		if err != nil {
-			return nil, fmt.Errorf("invalid timestamp precision %q: %w", params[0], err)
+			return nil, err
 		}
 		return &types.Timestamp{Precision: precision, WithTZ: false}, nil
 	case "timestamp with time zone", "timestamptz":
-		if len(params) == 0 {
-			return &types.Timestamp{WithTZ: true}, nil
-		}
-		precision, err := strconv.Atoi(params[0])
+		precision, err := typeParam(params, 0, "timestamp precision")
 		if err != nil {
-			return nil, fmt.Errorf("invalid timestamp precision %q: %w", params[0], err)
+			return nil, err
 		}
 		return &types.Timestamp{Precision: precision, WithTZ: true}, nil
 	case "interval":
-		if len(params) == 0 {
-			return &types.Interval{}, nil
-		}
-		precision, err := strconv.Atoi(params[0])
+		precision, err := typeParam(params, 0, "interval precision")
 		if err != nil {
-			return nil, fmt.Errorf("invalid interval precision %q: %w", params[0], err)
+			return nil, err
 		}
 		return &types.Interval{Precision: precision}, nil
 	default:
 		return reg.Get(schema, pgType), nil
 	}
+}
+
+// typeParam is the type's first param as an int (e.g. the 255 of varchar(255)), or
+// the fallback without params
+func typeParam(params []string, fallback int, kind string) (int, error) {
+	if len(params) == 0 {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(params[0])
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s %q: %w", kind, params[0], err)
+	}
+	return n, nil
 }
 
 // Handle types with parameters, e.g. "character varying(255)", "numeric(10,2)", "time(6) without time zone", etc.
