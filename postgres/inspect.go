@@ -416,7 +416,7 @@ func (c *Inspector) inspectProcedures(ctx context.Context) (procedures []*pogo.P
 	const query = `
 		WITH base AS (
 			SELECT
-				p.oid::int4                              AS oid,
+				p.oid                                    AS oid,
 				n.nspname                                AS schema,
 				p.proname                                AS name,
 				l.lanname                                AS language,
@@ -504,7 +504,7 @@ func (c *Inspector) inspectFunctions(ctx context.Context) (fns []*pogo.Function,
 	const query = `
 		with base as (
 			select
-				p.oid::int4                               as oid,
+				p.oid                                     as oid,
 				n.nspname                                 as schema,
 				p.proname                                 as name,
 				l.lanname                                 as language,
@@ -763,7 +763,7 @@ func (c *Inspector) inspectComposites(ctx context.Context) (composites []*types.
 func (c *Inspector) inspectDomains(ctx context.Context) (domains []*pogo.Domain, err error) {
 	const query = `
 		SELECT
-			d.oid::int4 AS oid,
+			d.oid AS oid,
 			n.nspname AS schema_name,
 			d.typname AS domain_name,
 			format_type(d.typbasetype, d.typtypmod) AS base_type,
