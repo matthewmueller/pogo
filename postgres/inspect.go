@@ -2,9 +2,7 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -66,34 +64,24 @@ func (c *Inspector) Inspect(ctx context.Context) (catalog *pogo.Catalog, err err
 		return nil, err
 	}
 
-	// Inspect the columns of each table
-	for _, table := range tables {
-		columns, err := c.inspectColumns(ctx, table)
-		if err != nil {
-			return nil, err
-		}
-		table.Columns = append(table.Columns, columns...)
+	// Inspect the columns and constraints of every table, with a query each
+	byOID := make(map[uint32]*pogo.Table, len(tables))
+	oids := make([]uint32, len(tables))
+	for i, table := range tables {
+		byOID[table.OID], oids[i] = table, table.OID
 	}
-
-	// Inspect the constraints of each table, once every table has its columns,
-	// which foreign keys reference
-	tableMap := make(map[uint32]*pogo.Table, len(tables))
-	for _, table := range tables {
-		tableMap[table.OID] = table
+	if err := c.inspectColumns(ctx, byOID, oids); err != nil {
+		return nil, err
 	}
-	for _, table := range tables {
-		if table.PrimaryKey, err = c.inspectPrimary(ctx, table); err != nil {
-			return nil, err
-		}
-		if table.UniqueConstraints, err = c.inspectUniques(ctx, table); err != nil {
-			return nil, err
-		}
-		if table.CheckConstraints, err = c.inspectChecks(ctx, table); err != nil {
-			return nil, err
-		}
-		if table.ForeignKeys, err = c.inspectForeigns(ctx, table, tableMap); err != nil {
-			return nil, err
-		}
+	if err := c.inspectKeys(ctx, byOID, oids); err != nil {
+		return nil, err
+	}
+	if err := c.inspectChecks(ctx, byOID, oids); err != nil {
+		return nil, err
+	}
+	// foreign keys reference the columns of other tables
+	if err := c.inspectForeigns(ctx, byOID, oids); err != nil {
+		return nil, err
 	}
 
 	// Inspect the procedures
@@ -192,15 +180,16 @@ func (c *Inspector) inspectTables(ctx context.Context) (tables []*pogo.Table, er
 	return tables, nil
 }
 
-func (c *Inspector) inspectColumns(ctx context.Context, table *pogo.Table) (columns []*pogo.Column, err error) {
-	// Query the catalog for columns
+// inspectColumns of every table in one query
+func (c *Inspector) inspectColumns(ctx context.Context, tables map[uint32]*pogo.Table, oids []uint32) error {
 	const query = `
 		SELECT
+			a.attrelid                           AS table_oid,
 			a.attnum                             AS ordinal,
 			a.attname                            AS column_name,
 			format_type(a.atttypid, a.atttypmod) AS data_type,
 			NOT a.attnotnull                     AS nullable,
-			col_description($1::oid, a.attnum)   AS comment,
+			col_description(a.attrelid, a.attnum) AS comment,
 			pg_get_expr(ad.adbin, ad.adrelid)    AS default_value,
 			a.attidentity                        AS identity,
 			a.attgenerated                       AS generated,
@@ -214,23 +203,24 @@ func (c *Inspector) inspectColumns(ctx context.Context, table *pogo.Table) (colu
 		JOIN pg_namespace bn ON bn.oid = bt.typnamespace
 		LEFT JOIN pg_attrdef ad
 			ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
-		WHERE a.attrelid = $1::oid
+		WHERE a.attrelid = ANY($1::oid[])
 			AND a.attnum > 0
 			AND a.attisdropped = false
-		ORDER BY a.attnum;
+		ORDER BY a.attrelid, a.attnum;
 	`
-	rows, err := c.db.Query(ctx, query, table.OID)
+	rows, err := c.db.Query(ctx, query, oids)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 
-	// Scan over each row to create enums
 	for rows.Next() {
+		var oid uint32
 		var column pogo.Column
 		var columnType, typeSchema, typeName string
 		var isArray bool
 		if err := rows.Scan(
+			&oid,
 			&column.Order,
 			&column.Name,
 			&columnType,
@@ -243,103 +233,67 @@ func (c *Inspector) inspectColumns(ctx context.Context, table *pogo.Table) (colu
 			&typeName,
 			&isArray,
 		); err != nil {
-			return nil, err
+			return err
 		}
-
+		table := tables[oid]
 		column.Type, err = c.convert(columnType, typeSchema, typeName, isArray)
 		if err != nil {
-			return nil, fmt.Errorf("failed to convert type for column %q.%q: %w", table.Name, column.Name, err)
+			return fmt.Errorf("failed to convert type for column %q.%q: %w", table.Name, column.Name, err)
 		}
-
-		columns = append(columns, &column)
+		table.Columns = append(table.Columns, &column)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return columns, nil
+	return rows.Err()
 }
 
-func (c *Inspector) inspectPrimary(ctx context.Context, table *pogo.Table) (primary *pogo.PrimaryKey, err error) {
-	// Query the catalog for primary key
+// inspectKeys finds the primary keys and unique constraints of every table in
+// one query
+func (c *Inspector) inspectKeys(ctx context.Context, tables map[uint32]*pogo.Table, oids []uint32) error {
 	const query = `
-		WITH pk AS (
-			SELECT con.conname, con.conkey
-			FROM pg_constraint con
-			WHERE con.conrelid = $1::oid
-				AND con.contype  = 'p'
-		)
 		SELECT
-			pk.conname AS name,
+			con.conrelid AS table_oid,
+			con.contype  AS type,
+			con.conname  AS name,
 			ARRAY_AGG(a.attname ORDER BY k.pos) AS column_names
-		FROM pk
-		JOIN LATERAL unnest(pk.conkey) WITH ORDINALITY AS k(attnum, pos) ON TRUE
+		FROM pg_constraint con
+		JOIN LATERAL unnest(con.conkey) WITH ORDINALITY AS k(attnum, pos) ON TRUE
 		JOIN pg_attribute a
-			ON a.attrelid = $1::oid AND a.attnum = k.attnum
-		GROUP BY pk.conname;
+			ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+		WHERE con.conrelid = ANY($1::oid[])
+			AND con.contype IN ('p', 'u')
+		GROUP BY con.conrelid, con.contype, con.conname
+		ORDER BY con.conrelid, con.conname;
 	`
-	row := c.db.QueryRow(ctx, query, table.OID)
-
-	primary = &pogo.PrimaryKey{}
-	var columnNames []string
-	if err := row.Scan(&primary.Name, &columnNames); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil // table truly has no PK
-		}
-		return nil, err
-	}
-
-	primary.Columns = lookup(table, columnNames)
-
-	return primary, nil
-}
-
-func (c *Inspector) inspectUniques(ctx context.Context, table *pogo.Table) (uniques []*pogo.UniqueConstraint, err error) {
-	// Query the catalog for primary key
-	const query = `
-		WITH uq AS (
-			SELECT con.conname, con.conkey
-			FROM pg_constraint con
-			WHERE con.conrelid = $1::oid
-				AND con.contype  = 'u'
-		)
-		SELECT
-			uq.conname AS name,
-			ARRAY_AGG(a.attname ORDER BY k.pos) AS column_names
-		FROM uq
-		JOIN LATERAL unnest(uq.conkey) WITH ORDINALITY AS k(attnum, pos) ON TRUE
-		JOIN pg_attribute a
-			ON a.attrelid = $1::oid AND a.attnum = k.attnum
-		GROUP BY uq.conname
-		ORDER BY uq.conname;
-	`
-
-	rows, err := c.db.Query(ctx, query, table.OID)
+	rows, err := c.db.Query(ctx, query, oids)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		unique := &pogo.UniqueConstraint{}
-		columnNames := []string{}
-		if err := rows.Scan(&unique.Name, &columnNames); err != nil {
-			return nil, err
+		var oid uint32
+		var contype byte
+		var name string
+		var columnNames []string
+		if err := rows.Scan(&oid, &contype, &name, &columnNames); err != nil {
+			return err
 		}
-		unique.Columns = lookup(table, columnNames)
-		uniques = append(uniques, unique)
+		table := tables[oid]
+		columns := lookup(table, columnNames)
+		if contype == 'p' {
+			table.PrimaryKey = &pogo.PrimaryKey{Name: name, Columns: columns}
+			continue
+		}
+		table.UniqueConstraints = append(table.UniqueConstraints, &pogo.UniqueConstraint{Name: name, Columns: columns})
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return uniques, nil
+	return rows.Err()
 }
 
-func (c *Inspector) inspectForeigns(ctx context.Context, table *pogo.Table, tableMap map[uint32]*pogo.Table) (foreigns []*pogo.ForeignKey, err error) {
-	// Query the catalog for primary key
+// inspectForeigns finds the foreign keys of every table in one query, once
+// every table has its columns, which they reference
+func (c *Inspector) inspectForeigns(ctx context.Context, tables map[uint32]*pogo.Table, oids []uint32) error {
 	const query = `
 		SELECT
+			con.conrelid                                                  AS table_oid,
 			con.conname                                                   AS name,
 			ARRAY_AGG(lc.attname ORDER BY k.pos)                          AS local_columns,
 			rc.oid                                                        AS reference_oid,
@@ -367,24 +321,23 @@ func (c *Inspector) inspectForeigns(ctx context.Context, table *pogo.Table, tabl
 		JOIN pg_attribute lc  ON lc.attrelid  = c.oid  AND lc.attnum  = k.local_attnum
 		JOIN pg_attribute rca ON rca.attrelid = rc.oid AND rca.attnum = k.ref_attnum
 		WHERE con.contype = 'f'
-			AND con.conrelid = $1::oid
+			AND con.conrelid = ANY($1::oid[])
 			AND con.conparentid = 0 -- skip the constraints cloned onto partitions
-		GROUP BY con.conname, rc.oid, con.confupdtype, con.confdeltype, con.condeferrable, con.condeferred
-		ORDER BY con.conname;
+		GROUP BY con.conrelid, con.conname, rc.oid, con.confupdtype, con.confdeltype, con.condeferrable, con.condeferred
+		ORDER BY con.conrelid, con.conname;
 	`
-
-	rows, err := c.db.Query(ctx, query, table.OID)
+	rows, err := c.db.Query(ctx, query, oids)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 
 	for rows.Next() {
+		var oid, referenceOid uint32
 		foreign := &pogo.ForeignKey{}
-		localColumns := []string{}
-		referenceOid := uint32(0)
-		referenceColumns := []string{}
+		var localColumns, referenceColumns []string
 		if err := rows.Scan(
+			&oid,
 			&foreign.Name,
 			&localColumns,
 			&referenceOid,
@@ -393,13 +346,14 @@ func (c *Inspector) inspectForeigns(ctx context.Context, table *pogo.Table, tabl
 			&foreign.OnDelete,
 			&foreign.Deferrable,
 		); err != nil {
-			return nil, err
+			return err
 		}
+		table := tables[oid]
 		foreign.Columns = lookup(table, localColumns)
 
-		// Lookup the reference table by OID. Tables outside the search path aren't
-		// inspected, so their foreign keys are skipped.
-		referenceTable, ok := tableMap[referenceOid]
+		// Tables outside the search path aren't inspected, so their foreign keys
+		// are skipped
+		referenceTable, ok := tables[referenceOid]
 		if !ok {
 			c.log.Debug("postgres: skipping foreign key to a table outside the search path", "table", table.Name, "foreign_key", foreign.Name)
 			continue
@@ -408,19 +362,16 @@ func (c *Inspector) inspectForeigns(ctx context.Context, table *pogo.Table, tabl
 			Table:   referenceTable,
 			Columns: lookup(referenceTable, referenceColumns),
 		}
-
-		foreigns = append(foreigns, foreign)
+		table.ForeignKeys = append(table.ForeignKeys, foreign)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return foreigns, nil
+	return rows.Err()
 }
 
-func (c *Inspector) inspectChecks(ctx context.Context, table *pogo.Table) (checks []*pogo.CheckConstraint, err error) {
+// inspectChecks finds the check constraints of every table in one query
+func (c *Inspector) inspectChecks(ctx context.Context, tables map[uint32]*pogo.Table, oids []uint32) error {
 	const query = `
     SELECT
+      con.conrelid                                AS table_oid,
       con.conname                                 AS name,
       pg_get_expr(con.conbin, con.conrelid, true) AS expr,
       COALESCE(
@@ -436,32 +387,28 @@ func (c *Inspector) inspectChecks(ctx context.Context, table *pogo.Table) (check
     LEFT JOIN pg_attribute att
            ON att.attrelid = con.conrelid AND att.attnum = k.attnum
     WHERE con.contype = 'c'
-      AND con.conrelid = $1::oid
-    GROUP BY con.conname, con.oid, con.connoinherit, con.convalidated
-    ORDER BY con.conname;
+      AND con.conrelid = ANY($1::oid[])
+    GROUP BY con.conrelid, con.conname, con.oid, con.connoinherit, con.convalidated
+    ORDER BY con.conrelid, con.conname;
 	`
-
-	rows, err := c.db.Query(ctx, query, table.OID)
+	rows, err := c.db.Query(ctx, query, oids)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 
 	for rows.Next() {
+		var oid uint32
 		check := &pogo.CheckConstraint{}
-		columnNames := []string{}
-		if err := rows.Scan(&check.Name, &check.Expr, &columnNames, &check.NoInherit, &check.NotValid); err != nil {
-			return nil, err
+		var columnNames []string
+		if err := rows.Scan(&oid, &check.Name, &check.Expr, &columnNames, &check.NoInherit, &check.NotValid); err != nil {
+			return err
 		}
+		table := tables[oid]
 		check.Columns = lookup(table, columnNames)
-
-		checks = append(checks, check)
+		table.CheckConstraints = append(table.CheckConstraints, check)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return checks, nil
+	return rows.Err()
 }
 
 func (c *Inspector) inspectProcedures(ctx context.Context) (procedures []*pogo.Procedure, err error) {
