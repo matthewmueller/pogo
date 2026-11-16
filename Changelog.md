@@ -1,3 +1,16 @@
+# 0.8.0 / 2026-11-15
+
+- **Breaking:** updates with an input that sets no columns lock the row and fire UPDATE triggers again, like any other update (e.g. `task.UpdateByID(ctx, db, id, task.New())`)
+- **Breaking:** remove `Dialect.UpsertGenerated` and `Dialect.JSONEquality`, which had no effect
+- **Breaking:** `Table.Subquery` takes whether the column can be NULL
+- fix `Not` on a related-rows filter returning nothing when one of the related keys is NULL
+- fix columns whose type is a domain over an array (e.g. `create domain ints as integer[]`) being left out
+- fix inspecting databases whose object ids are above 2^31
+- return a not found error instead of panicking when a trigger skips an inserted row
+- fix includes and `ForUpdate` on a `*pgxpool.Conn` after running `BEGIN`
+- fix a SQLite connection staying locked when the context is canceled at the end of a write
+- inspect Postgres with a fixed number of queries instead of several per table
+
 # 0.7.0 / 2026-10-11
 
 - updates with an input that doesn't set any columns return the rows unchanged instead of an error, so a PATCH that only changes other tables works (e.g. `task.UpdateByID(ctx, db, id, input)`). They find the rows rather than updating them, so UPDATE triggers don't fire. `pogo2 lint` still reports inputs that never set a column, since they change nothing
