@@ -146,7 +146,8 @@ func (b *Bytes) String() string {
 	return "varbinary(" + strconv.Itoa(b.Size) + ")"
 }
 
-// JSON => json/jsonb (dialect chooses storage)
+// JSON => json/jsonb. Binary JSON compares by its contents, so it can be
+// filtered by equality.
 type JSON struct {
 	Binary bool
 }

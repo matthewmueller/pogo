@@ -92,7 +92,7 @@ func operators(dialect *pogo.Dialect, t types.Type) []*operator {
 		}
 		return slices.Concat(equal, array)
 	case *types.JSON:
-		if t.Binary && dialect.JSONEquality {
+		if t.Binary {
 			return equal
 		}
 	}

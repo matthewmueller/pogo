@@ -59,10 +59,9 @@ func convert(reg *registry.Registry, declared string) (types.Type, error) {
 		return &types.String{Size: size, Fixed: true}, nil
 	case "blob":
 		return &types.Bytes{}, nil
-	case "json":
+	// jsonb is read and written as JSON text, which compares by its characters
+	case "json", "jsonb":
 		return &types.JSON{}, nil
-	case "jsonb":
-		return &types.JSON{Binary: true}, nil
 	case "uuid":
 		return &types.UUID{}, nil
 	// the driver reads these declared types into time.Time

@@ -231,13 +231,11 @@ func (t *table) Keys() (keys []*key) {
 	})
 }
 
-// UpsertKeys are the keys that rows can be upserted by. Unless the dialect
-// can, database-generated keys (e.g. serial ids) are left out, because
-// upserting by a made up id doesn't advance the sequence.
+// UpsertKeys are the keys that rows can be upserted by. Database-generated
+// keys (e.g. serial ids) are left out, because upserting by a made up id
+// doesn't advance the sequence. SQLite's rowids aren't generated, so they're
+// kept.
 func (t *table) UpsertKeys() []*key {
-	if t.target.dialect.UpsertGenerated {
-		return t.Keys()
-	}
 	return slices.DeleteFunc(t.Keys(), (*key).Generated)
 }
 
