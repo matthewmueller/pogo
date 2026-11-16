@@ -1,10 +1,13 @@
 package postgres_test
 
 import (
+	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/matryer/is"
 	"github.com/matthewmueller/logs"
 	"github.com/matthewmueller/pogo"
@@ -101,4 +104,36 @@ func TestInspectPartitions(t *testing.T) {
 	notes := findTable(t, catalog, "log_notes")
 	is.Equal(len(notes.ForeignKeys), 1)
 	is.Equal(notes.ForeignKeys[0].Reference.Table.Name, "logs")
+}
+
+// columns and fields whose type is a domain over an array resolve to the
+// domain's array, although the domain has no element type of its own
+func TestInspectDomainArrays(t *testing.T) {
+	is := is.New(t)
+	url, err := getUrl()
+	is.NoErr(err)
+	db, err := pgx.Connect(t.Context(), url)
+	is.NoErr(err)
+	defer db.Close(context.Background())
+	_, err = db.Exec(t.Context(), `
+		drop schema if exists pogo_domain_arrays cascade;
+		create schema pogo_domain_arrays;
+		create domain pogo_domain_arrays.ints as integer[];
+		create type pogo_domain_arrays.pair as (values pogo_domain_arrays.ints);
+		create table pogo_domain_arrays.items (a pogo_domain_arrays.ints not null, b integer[]);
+	`)
+	is.NoErr(err)
+	defer db.Exec(context.Background(), `drop schema pogo_domain_arrays cascade`)
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	catalog, err := postgres.Inspect(t.Context(), logs.Default(), url+sep+"search_path=pogo_domain_arrays")
+	is.NoErr(err)
+	items := findTable(t, catalog, "items")
+	is.Equal(len(items.Columns), 2)
+	is.Equal(items.Columns[0].Name, "a")
+	is.Equal(items.Columns[0].Type.(*types.Ref).Type().String(), "int32[]")
+	is.Equal(len(catalog.Composites), 1)
+	is.Equal(len(catalog.Composites[0].Fields), 1)
 }

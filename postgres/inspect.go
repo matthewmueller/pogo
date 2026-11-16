@@ -195,11 +195,11 @@ func (c *Inspector) inspectColumns(ctx context.Context, tables map[uint32]*pogo.
 			a.attgenerated                       AS generated,
 			bn.nspname                           AS type_schema,
 			bt.typname                           AS type_name,
-			t.typcategory = 'A'                  AS is_array
+			t.typcategory = 'A' AND t.typelem <> 0 AS is_array
 		FROM pg_attribute a
 		JOIN pg_type t ON t.oid = a.atttypid
-		-- the element type of arrays
-		JOIN pg_type bt ON bt.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
+		-- the element type of arrays, which domains over arrays don't have
+		JOIN pg_type bt ON bt.oid = CASE WHEN t.typcategory = 'A' AND t.typelem <> 0 THEN t.typelem ELSE t.oid END
 		JOIN pg_namespace bn ON bn.oid = bt.typnamespace
 		LEFT JOIN pg_attrdef ad
 			ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
@@ -692,14 +692,14 @@ func (c *Inspector) inspectComposites(ctx context.Context) (composites []*types.
 			format_type(a.atttypid, a.atttypmod) AS field_type,
 			fn.nspname AS type_schema,
 			ft.typname AS type_name,
-			fa.typcategory = 'A' AS is_array
+			fa.typcategory = 'A' AND fa.typelem <> 0 AS is_array
 		FROM pg_type t
 		JOIN pg_namespace n ON n.oid = t.typnamespace
 		JOIN pg_class c ON c.oid = t.typrelid
 		JOIN pg_attribute a ON a.attrelid = c.oid
 		JOIN pg_type fa ON fa.oid = a.atttypid
-		-- the element type of arrays
-		JOIN pg_type ft ON ft.oid = CASE WHEN fa.typcategory = 'A' THEN fa.typelem ELSE fa.oid END
+		-- the element type of arrays, which domains over arrays don't have
+		JOIN pg_type ft ON ft.oid = CASE WHEN fa.typcategory = 'A' AND fa.typelem <> 0 THEN fa.typelem ELSE fa.oid END
 		JOIN pg_namespace fn ON fn.oid = ft.typnamespace
 		WHERE t.typtype = 'c'
 			AND c.relkind = 'c'
@@ -769,7 +769,7 @@ func (c *Inspector) inspectDomains(ctx context.Context) (domains []*pogo.Domain,
 			format_type(d.typbasetype, d.typtypmod) AS base_type,
 			bn.nspname AS type_schema,
 			bt.typname AS type_name,
-			t.typcategory = 'A' AS is_array,
+			t.typcategory = 'A' AND t.typelem <> 0 AS is_array,
 			d.typnotnull AS not_null,
 			d.typdefault AS default,
 			(
@@ -781,8 +781,8 @@ func (c *Inspector) inspectDomains(ctx context.Context) (domains []*pogo.Domain,
 		FROM pg_type d
 		JOIN pg_namespace n ON n.oid = d.typnamespace
 		JOIN pg_type t ON t.oid = d.typbasetype
-		-- the element type of arrays
-		JOIN pg_type bt ON bt.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
+		-- the element type of arrays, which domains over arrays don't have
+		JOIN pg_type bt ON bt.oid = CASE WHEN t.typcategory = 'A' AND t.typelem <> 0 THEN t.typelem ELSE t.oid END
 		JOIN pg_namespace bn ON bn.oid = bt.typnamespace
 		WHERE d.typtype = 'd'
 			AND n.nspname = ANY (current_schemas(false))
