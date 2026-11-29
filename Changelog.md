@@ -1,3 +1,10 @@
+# 0.11.0 / 2026-11-28
+
+- **BREAKING:** Postgres queries qualify tables and enum casts with their schema (e.g. `"public"."teams"`), so a different `search_path` at runtime can't pick another schema's table. Changing the `search_path` no longer switches a client between schemas
+- fix `Contains`, `StartsWith`, `EndsWith` and their `Not` filters treating `%`, `_` and `\` in the value as wildcards (e.g. `NameStartsWith("my_")` found `myXapi`). The pattern is bound as one param, so SQLite can also search a `NOCASE` index with `StartsWith`
+- fix SQL for table, column and enum names that contain `"`, and generated code for enum labels that contain `"` or `\`
+- fix the SQLite inspector skipping tables whose names start with `sqlite` (e.g. `sqlites`)
+
 # 0.10.0 / 2026-11-28
 
 - **BREAKING:** rename the command from `pogo2` to `pogo` (e.g. `go install github.com/matthewmueller/pogo/cmd/pogo@latest`, `go tool pogo generate`, `pogo lint ./...`)
