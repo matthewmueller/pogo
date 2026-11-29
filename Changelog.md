@@ -1,3 +1,21 @@
+# 0.10.0 / 2026-11-28
+
+- **BREAKING:** rename the command from `pogo2` to `pogo` (e.g. `go install github.com/matthewmueller/pogo/cmd/pogo@latest`, `go tool pogo generate`, `pogo lint ./...`)
+- pogo2 now lives at `github.com/matthewmueller/pogo` and replaces the generator from 0.0.6. Coming from 0.0.6:
+  - **BREAKING:** `pogo --db <url> --dir <dir>` is now `pogo generate <url> -o <dir>`. The url still defaults to `$DATABASE_URL` and the directory to `internal/pogo`
+  - **BREAKING:** remove `--schema`. Postgres tables are found in the connection's `search_path`, and the generated SQL doesn't name a schema
+  - **BREAKING:** every function takes a `context.Context` first (e.g. `user.FindMany(ctx, db, ...)`)
+  - **BREAKING:** rows live in the root package, and each table's package aliases its row (e.g. `user.User` is `pogo.User`)
+  - **BREAKING:** `NewFilter()` is `Where()`, `NewOrder().CreatedAt(user.DESC)` is `OrderBy().CreatedAtDesc()`, `Insert` and `InsertMany` are `Create` and `CreateMany`, and `pogo.DB` is `pogo.Tx`
+  - **BREAKING:** remove the `Err<Row>NotFound` errors and `pogo.IsNoRows`. Check with `pogo.IsNotFound(err)`
+  - **BREAKING:** remove `Update` and `Delete`, which changed every matching row but returned only the first. `UpdateMany` and `DeleteMany` require a filter, and `UpdateAll` and `DeleteAll` change every row
+  - **BREAKING:** `Upsert` is `UpsertBy<Key>` for each primary key and unique constraint (e.g. `user.UpsertByID(ctx, db, input)`)
+  - **BREAKING:** SQLite clients use `database/sql` with any driver (e.g. `modernc.org/sqlite`) instead of `mattn/go-sqlite3`
+  - **BREAKING:** remove the `pogo.Log` query logger, `Decode` from rows, and `MarshalJSON`, `UnmarshalJSON`, `String` and `Insert` from inputs
+  - add includes for belongs to, has one, has many and many to many, filters on related rows, `Or` and `Not`, per-table `Limit` and `Offset`, and row locks with `ForUpdate` and friends
+  - add `UpsertMany<Key>`, `UpsertWith<Key>` and `FindOrCreate<Key>`
+  - add `pogo lint`, `pogo inspect` and `pogo version`
+
 # 0.9.0 / 2026-11-15
 
 - **BREAKING:** remove models: `pogo2 generate -m` and the `Model[Row]` type in each table's package. Rows are read into the generated row types (e.g. `task.FindMany` returns `[]*pogo.Task`)
