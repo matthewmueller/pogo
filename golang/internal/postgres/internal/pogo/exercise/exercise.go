@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Exercise]
 
 // table describes the `exercises` table
 var table = &pogo.Table[Exercise]{
-	Name:     `"exercises"`,
+	Name:     `"public"."exercises"`,
 	Singular: "exercise",
 	Select:   `"id", "distance"`,
 	Columns:  []string{`"id"`, `"distance"`},

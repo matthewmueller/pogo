@@ -337,37 +337,37 @@ func (f *Filter) NameNot(value string) *Filter {
 
 // NameContains filters rows where `name` contains value
 func (f *Filter) NameContains(value string) *Filter {
-	f.filters().Add(`"name" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NameNotContains filters rows where `name` doesn't contain value
 func (f *Filter) NameNotContains(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NameStartsWith filters rows where `name` starts with value
 func (f *Filter) NameStartsWith(value string) *Filter {
-	f.filters().Add(`"name" LIKE %s || '%%'`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NameNotStartsWith filters rows where `name` doesn't start with value
 func (f *Filter) NameNotStartsWith(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NameEndsWith filters rows where `name` ends with value
 func (f *Filter) NameEndsWith(value string) *Filter {
-	f.filters().Add(`"name" LIKE '%%' || %s`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // NameNotEndsWith filters rows where `name` doesn't end with value
 func (f *Filter) NameNotEndsWith(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -421,37 +421,37 @@ func (f *Filter) URLNot(value string) *Filter {
 
 // URLContains filters rows where `url` contains value
 func (f *Filter) URLContains(value string) *Filter {
-	f.filters().Add(`"url" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"url" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // URLNotContains filters rows where `url` doesn't contain value
 func (f *Filter) URLNotContains(value string) *Filter {
-	f.filters().Add(`"url" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"url" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // URLStartsWith filters rows where `url` starts with value
 func (f *Filter) URLStartsWith(value string) *Filter {
-	f.filters().Add(`"url" LIKE %s || '%%'`, value)
+	f.filters().Add(`"url" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // URLNotStartsWith filters rows where `url` doesn't start with value
 func (f *Filter) URLNotStartsWith(value string) *Filter {
-	f.filters().Add(`"url" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"url" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // URLEndsWith filters rows where `url` ends with value
 func (f *Filter) URLEndsWith(value string) *Filter {
-	f.filters().Add(`"url" LIKE '%%' || %s`, value)
+	f.filters().Add(`"url" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // URLNotEndsWith filters rows where `url` doesn't end with value
 func (f *Filter) URLNotEndsWith(value string) *Filter {
-	f.filters().Add(`"url" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"url" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

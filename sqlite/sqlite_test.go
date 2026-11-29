@@ -105,6 +105,17 @@ func TestInspectVirtualTables(t *testing.T) {
 	is.Equal(findTable(t, catalog, "documents_fts_config"), nil)
 }
 
+// only SQLite's own tables are skipped, not ones that start with sqlite
+func TestInspectSQLitePrefix(t *testing.T) {
+	is := is.New(t)
+	path := create(t, `create table sqlites (id integer primary key autoincrement); create table sqlite1 (id integer);`)
+	catalog, err := sqlite.Inspect(t.Context(), logs.Default(), path)
+	is.NoErr(err)
+	is.True(findTable(t, catalog, "sqlites") != nil)
+	is.True(findTable(t, catalog, "sqlite1") != nil)
+	is.Equal(findTable(t, catalog, "sqlite_sequence"), nil)
+}
+
 // an INTEGER PRIMARY KEY is an alias for the rowid, which is never NULL
 func TestInspectRowid(t *testing.T) {
 	is := is.New(t)

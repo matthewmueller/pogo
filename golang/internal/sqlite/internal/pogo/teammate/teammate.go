@@ -435,37 +435,37 @@ func (f *Filter) SlackIDNot(value string) *Filter {
 
 // SlackIDContains filters rows where `slack_id` contains value
 func (f *Filter) SlackIDContains(value string) *Filter {
-	f.filters().Add(`"slack_id" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"slack_id" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SlackIDNotContains filters rows where `slack_id` doesn't contain value
 func (f *Filter) SlackIDNotContains(value string) *Filter {
-	f.filters().Add(`"slack_id" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"slack_id" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SlackIDStartsWith filters rows where `slack_id` starts with value
 func (f *Filter) SlackIDStartsWith(value string) *Filter {
-	f.filters().Add(`"slack_id" LIKE %s || '%%'`, value)
+	f.filters().Add(`"slack_id" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SlackIDNotStartsWith filters rows where `slack_id` doesn't start with value
 func (f *Filter) SlackIDNotStartsWith(value string) *Filter {
-	f.filters().Add(`"slack_id" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"slack_id" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SlackIDEndsWith filters rows where `slack_id` ends with value
 func (f *Filter) SlackIDEndsWith(value string) *Filter {
-	f.filters().Add(`"slack_id" LIKE '%%' || %s`, value)
+	f.filters().Add(`"slack_id" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // SlackIDNotEndsWith filters rows where `slack_id` doesn't end with value
 func (f *Filter) SlackIDNotEndsWith(value string) *Filter {
-	f.filters().Add(`"slack_id" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"slack_id" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -519,37 +519,37 @@ func (f *Filter) UsernameNot(value string) *Filter {
 
 // UsernameContains filters rows where `username` contains value
 func (f *Filter) UsernameContains(value string) *Filter {
-	f.filters().Add(`"username" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"username" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // UsernameNotContains filters rows where `username` doesn't contain value
 func (f *Filter) UsernameNotContains(value string) *Filter {
-	f.filters().Add(`"username" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"username" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // UsernameStartsWith filters rows where `username` starts with value
 func (f *Filter) UsernameStartsWith(value string) *Filter {
-	f.filters().Add(`"username" LIKE %s || '%%'`, value)
+	f.filters().Add(`"username" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // UsernameNotStartsWith filters rows where `username` doesn't start with value
 func (f *Filter) UsernameNotStartsWith(value string) *Filter {
-	f.filters().Add(`"username" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"username" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // UsernameEndsWith filters rows where `username` ends with value
 func (f *Filter) UsernameEndsWith(value string) *Filter {
-	f.filters().Add(`"username" LIKE '%%' || %s`, value)
+	f.filters().Add(`"username" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // UsernameNotEndsWith filters rows where `username` doesn't end with value
 func (f *Filter) UsernameNotEndsWith(value string) *Filter {
-	f.filters().Add(`"username" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"username" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -603,37 +603,37 @@ func (f *Filter) FirstNameNot(value string) *Filter {
 
 // FirstNameContains filters rows where `first_name` contains value
 func (f *Filter) FirstNameContains(value string) *Filter {
-	f.filters().Add(`"first_name" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"first_name" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // FirstNameNotContains filters rows where `first_name` doesn't contain value
 func (f *Filter) FirstNameNotContains(value string) *Filter {
-	f.filters().Add(`"first_name" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"first_name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // FirstNameStartsWith filters rows where `first_name` starts with value
 func (f *Filter) FirstNameStartsWith(value string) *Filter {
-	f.filters().Add(`"first_name" LIKE %s || '%%'`, value)
+	f.filters().Add(`"first_name" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // FirstNameNotStartsWith filters rows where `first_name` doesn't start with value
 func (f *Filter) FirstNameNotStartsWith(value string) *Filter {
-	f.filters().Add(`"first_name" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"first_name" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // FirstNameEndsWith filters rows where `first_name` ends with value
 func (f *Filter) FirstNameEndsWith(value string) *Filter {
-	f.filters().Add(`"first_name" LIKE '%%' || %s`, value)
+	f.filters().Add(`"first_name" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // FirstNameNotEndsWith filters rows where `first_name` doesn't end with value
 func (f *Filter) FirstNameNotEndsWith(value string) *Filter {
-	f.filters().Add(`"first_name" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"first_name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -707,37 +707,37 @@ func (f *Filter) LastNameNot(value string) *Filter {
 
 // LastNameContains filters rows where `last_name` contains value
 func (f *Filter) LastNameContains(value string) *Filter {
-	f.filters().Add(`"last_name" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"last_name" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // LastNameNotContains filters rows where `last_name` doesn't contain value
 func (f *Filter) LastNameNotContains(value string) *Filter {
-	f.filters().Add(`"last_name" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"last_name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // LastNameStartsWith filters rows where `last_name` starts with value
 func (f *Filter) LastNameStartsWith(value string) *Filter {
-	f.filters().Add(`"last_name" LIKE %s || '%%'`, value)
+	f.filters().Add(`"last_name" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // LastNameNotStartsWith filters rows where `last_name` doesn't start with value
 func (f *Filter) LastNameNotStartsWith(value string) *Filter {
-	f.filters().Add(`"last_name" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"last_name" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // LastNameEndsWith filters rows where `last_name` ends with value
 func (f *Filter) LastNameEndsWith(value string) *Filter {
-	f.filters().Add(`"last_name" LIKE '%%' || %s`, value)
+	f.filters().Add(`"last_name" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // LastNameNotEndsWith filters rows where `last_name` doesn't end with value
 func (f *Filter) LastNameNotEndsWith(value string) *Filter {
-	f.filters().Add(`"last_name" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"last_name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -811,37 +811,37 @@ func (f *Filter) EmailNot(value string) *Filter {
 
 // EmailContains filters rows where `email` contains value
 func (f *Filter) EmailContains(value string) *Filter {
-	f.filters().Add(`"email" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"email" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // EmailNotContains filters rows where `email` doesn't contain value
 func (f *Filter) EmailNotContains(value string) *Filter {
-	f.filters().Add(`"email" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"email" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // EmailStartsWith filters rows where `email` starts with value
 func (f *Filter) EmailStartsWith(value string) *Filter {
-	f.filters().Add(`"email" LIKE %s || '%%'`, value)
+	f.filters().Add(`"email" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // EmailNotStartsWith filters rows where `email` doesn't start with value
 func (f *Filter) EmailNotStartsWith(value string) *Filter {
-	f.filters().Add(`"email" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"email" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // EmailEndsWith filters rows where `email` ends with value
 func (f *Filter) EmailEndsWith(value string) *Filter {
-	f.filters().Add(`"email" LIKE '%%' || %s`, value)
+	f.filters().Add(`"email" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // EmailNotEndsWith filters rows where `email` doesn't end with value
 func (f *Filter) EmailNotEndsWith(value string) *Filter {
-	f.filters().Add(`"email" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"email" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -915,37 +915,37 @@ func (f *Filter) AvatarNot(value string) *Filter {
 
 // AvatarContains filters rows where `avatar` contains value
 func (f *Filter) AvatarContains(value string) *Filter {
-	f.filters().Add(`"avatar" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"avatar" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // AvatarNotContains filters rows where `avatar` doesn't contain value
 func (f *Filter) AvatarNotContains(value string) *Filter {
-	f.filters().Add(`"avatar" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"avatar" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // AvatarStartsWith filters rows where `avatar` starts with value
 func (f *Filter) AvatarStartsWith(value string) *Filter {
-	f.filters().Add(`"avatar" LIKE %s || '%%'`, value)
+	f.filters().Add(`"avatar" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // AvatarNotStartsWith filters rows where `avatar` doesn't start with value
 func (f *Filter) AvatarNotStartsWith(value string) *Filter {
-	f.filters().Add(`"avatar" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"avatar" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // AvatarEndsWith filters rows where `avatar` ends with value
 func (f *Filter) AvatarEndsWith(value string) *Filter {
-	f.filters().Add(`"avatar" LIKE '%%' || %s`, value)
+	f.filters().Add(`"avatar" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // AvatarNotEndsWith filters rows where `avatar` doesn't end with value
 func (f *Filter) AvatarNotEndsWith(value string) *Filter {
-	f.filters().Add(`"avatar" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"avatar" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -1019,37 +1019,37 @@ func (f *Filter) TimezoneNot(value string) *Filter {
 
 // TimezoneContains filters rows where `timezone` contains value
 func (f *Filter) TimezoneContains(value string) *Filter {
-	f.filters().Add(`"timezone" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"timezone" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TimezoneNotContains filters rows where `timezone` doesn't contain value
 func (f *Filter) TimezoneNotContains(value string) *Filter {
-	f.filters().Add(`"timezone" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"timezone" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TimezoneStartsWith filters rows where `timezone` starts with value
 func (f *Filter) TimezoneStartsWith(value string) *Filter {
-	f.filters().Add(`"timezone" LIKE %s || '%%'`, value)
+	f.filters().Add(`"timezone" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TimezoneNotStartsWith filters rows where `timezone` doesn't start with value
 func (f *Filter) TimezoneNotStartsWith(value string) *Filter {
-	f.filters().Add(`"timezone" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"timezone" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TimezoneEndsWith filters rows where `timezone` ends with value
 func (f *Filter) TimezoneEndsWith(value string) *Filter {
-	f.filters().Add(`"timezone" LIKE '%%' || %s`, value)
+	f.filters().Add(`"timezone" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // TimezoneNotEndsWith filters rows where `timezone` doesn't end with value
 func (f *Filter) TimezoneNotEndsWith(value string) *Filter {
-	f.filters().Add(`"timezone" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"timezone" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

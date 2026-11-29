@@ -251,37 +251,37 @@ func (f *Filter) UserNot(value string) *Filter {
 
 // UserContains filters rows where `user` contains value
 func (f *Filter) UserContains(value string) *Filter {
-	f.filters().Add(`"user" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"user" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // UserNotContains filters rows where `user` doesn't contain value
 func (f *Filter) UserNotContains(value string) *Filter {
-	f.filters().Add(`"user" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"user" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // UserStartsWith filters rows where `user` starts with value
 func (f *Filter) UserStartsWith(value string) *Filter {
-	f.filters().Add(`"user" LIKE %s || '%%'`, value)
+	f.filters().Add(`"user" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // UserNotStartsWith filters rows where `user` doesn't start with value
 func (f *Filter) UserNotStartsWith(value string) *Filter {
-	f.filters().Add(`"user" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"user" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // UserEndsWith filters rows where `user` ends with value
 func (f *Filter) UserEndsWith(value string) *Filter {
-	f.filters().Add(`"user" LIKE '%%' || %s`, value)
+	f.filters().Add(`"user" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // UserNotEndsWith filters rows where `user` doesn't end with value
 func (f *Filter) UserNotEndsWith(value string) *Filter {
-	f.filters().Add(`"user" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"user" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -355,37 +355,37 @@ func (f *Filter) IntentNot(value string) *Filter {
 
 // IntentContains filters rows where `intent` contains value
 func (f *Filter) IntentContains(value string) *Filter {
-	f.filters().Add(`"intent" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"intent" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // IntentNotContains filters rows where `intent` doesn't contain value
 func (f *Filter) IntentNotContains(value string) *Filter {
-	f.filters().Add(`"intent" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"intent" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // IntentStartsWith filters rows where `intent` starts with value
 func (f *Filter) IntentStartsWith(value string) *Filter {
-	f.filters().Add(`"intent" LIKE %s || '%%'`, value)
+	f.filters().Add(`"intent" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // IntentNotStartsWith filters rows where `intent` doesn't start with value
 func (f *Filter) IntentNotStartsWith(value string) *Filter {
-	f.filters().Add(`"intent" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"intent" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // IntentEndsWith filters rows where `intent` ends with value
 func (f *Filter) IntentEndsWith(value string) *Filter {
-	f.filters().Add(`"intent" LIKE '%%' || %s`, value)
+	f.filters().Add(`"intent" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // IntentNotEndsWith filters rows where `intent` doesn't end with value
 func (f *Filter) IntentNotEndsWith(value string) *Filter {
-	f.filters().Add(`"intent" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"intent" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -459,37 +459,37 @@ func (f *Filter) SlotNot(value string) *Filter {
 
 // SlotContains filters rows where `slot` contains value
 func (f *Filter) SlotContains(value string) *Filter {
-	f.filters().Add(`"slot" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"slot" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SlotNotContains filters rows where `slot` doesn't contain value
 func (f *Filter) SlotNotContains(value string) *Filter {
-	f.filters().Add(`"slot" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"slot" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SlotStartsWith filters rows where `slot` starts with value
 func (f *Filter) SlotStartsWith(value string) *Filter {
-	f.filters().Add(`"slot" LIKE %s || '%%'`, value)
+	f.filters().Add(`"slot" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SlotNotStartsWith filters rows where `slot` doesn't start with value
 func (f *Filter) SlotNotStartsWith(value string) *Filter {
-	f.filters().Add(`"slot" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"slot" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SlotEndsWith filters rows where `slot` ends with value
 func (f *Filter) SlotEndsWith(value string) *Filter {
-	f.filters().Add(`"slot" LIKE '%%' || %s`, value)
+	f.filters().Add(`"slot" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // SlotNotEndsWith filters rows where `slot` doesn't end with value
 func (f *Filter) SlotNotEndsWith(value string) *Filter {
-	f.filters().Add(`"slot" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"slot" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

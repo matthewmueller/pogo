@@ -20,7 +20,7 @@ type Condition = pogo.Condition[Log]
 
 // table describes the `logs` table
 var table = &pogo.Table[Log]{
-	Name:     `"logs"`,
+	Name:     `"public"."logs"`,
 	Singular: "log",
 	Select:   `"id", "logged_on"`,
 	Columns:  []string{`"id"`, `"logged_on"`},

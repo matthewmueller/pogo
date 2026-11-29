@@ -14,7 +14,7 @@ type where struct {
 	Method      string // e.g. NameContains
 	Param       string // e.g. value string
 	Arg         string // e.g. value or append([]int{}, values...)
-	Format      string // e.g. "name" LIKE '%%' || %s || '%%'
+	Format      string // e.g. "name" LIKE %s ESCAPE '\'
 	NullFormat  string // used when a nullable value is nil
 	Description string // e.g. `name` contains value
 }
@@ -25,32 +25,37 @@ type operator struct {
 	format      string
 	description string
 	variadic    bool
+	pattern     string // the LIKE pattern that the value is escaped into, e.g. %value%
 }
 
 var (
 	equal = []*operator{
-		{"", `%s = %%s`, "equals", false},
-		{"Not", `%s != %%s`, "doesn't equal", false},
+		{"", `%s = %%s`, "equals", false, ""},
+		{"Not", `%s != %%s`, "doesn't equal", false, ""},
 	}
 	compare = []*operator{
-		{"Lt", `%s < %%s`, "is less than", false},
-		{"Lte", `%s <= %%s`, "is less than or equal to", false},
-		{"Gt", `%s > %%s`, "is greater than", false},
-		{"Gte", `%s >= %%s`, "is greater than or equal to", false},
+		{"Lt", `%s < %%s`, "is less than", false, ""},
+		{"Lte", `%s <= %%s`, "is less than or equal to", false, ""},
+		{"Gt", `%s > %%s`, "is greater than", false, ""},
+		{"Gte", `%s >= %%s`, "is greater than or equal to", false, ""},
 	}
+	// LIKE patterns are made in Go, not concatenated in SQL, so the value's
+	// wildcards can be escaped and SQLite can search a NOCASE index with a
+	// prefix pattern.
+	// \ is Postgres's default escape character, but SQLite doesn't have one.
 	like = []*operator{
-		{"Contains", `%s LIKE '%%%%' || %%s || '%%%%'`, "contains", false},
-		{"NotContains", `%s NOT LIKE '%%%%' || %%s || '%%%%'`, "doesn't contain", false},
-		{"StartsWith", `%s LIKE %%s || '%%%%'`, "starts with", false},
-		{"NotStartsWith", `%s NOT LIKE %%s || '%%%%'`, "doesn't start with", false},
-		{"EndsWith", `%s LIKE '%%%%' || %%s`, "ends with", false},
-		{"NotEndsWith", `%s NOT LIKE '%%%%' || %%s`, "doesn't end with", false},
+		{"Contains", `%s LIKE %%s ESCAPE '\'`, "contains", false, "%value%"},
+		{"NotContains", `%s NOT LIKE %%s ESCAPE '\'`, "doesn't contain", false, "%value%"},
+		{"StartsWith", `%s LIKE %%s ESCAPE '\'`, "starts with", false, "value%"},
+		{"NotStartsWith", `%s NOT LIKE %%s ESCAPE '\'`, "doesn't start with", false, "value%"},
+		{"EndsWith", `%s LIKE %%s ESCAPE '\'`, "ends with", false, "%value"},
+		{"NotEndsWith", `%s NOT LIKE %%s ESCAPE '\'`, "doesn't end with", false, "%value"},
 	}
 	array = []*operator{
-		{"All", `%s @> %%s`, "contains all of", false},
-		{"NotAll", `NOT (%s @> %%s)`, "doesn't contain all of", false},
-		{"Any", `%s && %%s`, "contains any of", false},
-		{"NotAny", `NOT (%s && %%s)`, "doesn't contain any of", false},
+		{"All", `%s @> %%s`, "contains all of", false, ""},
+		{"NotAll", `NOT (%s @> %%s)`, "doesn't contain all of", false, ""},
+		{"Any", `%s && %%s`, "contains any of", false, ""},
+		{"NotAny", `NOT (%s && %%s)`, "doesn't contain any of", false, ""},
 	}
 )
 
@@ -59,13 +64,13 @@ var (
 func in(dialect *pogo.Dialect) []*operator {
 	if dialect.Arrays {
 		return []*operator{
-			{"In", `%s = ANY(%%s)`, "is in", true},
-			{"NotIn", `%s != ALL(%%s)`, "is not in", true},
+			{"In", `%s = ANY(%%s)`, "is in", true, ""},
+			{"NotIn", `%s != ALL(%%s)`, "is not in", true, ""},
 		}
 	}
 	return []*operator{
-		{"In", `%s IN (%%s)`, "is in", true},
-		{"NotIn", `%s NOT IN (%%s)`, "is not in", true},
+		{"In", `%s IN (%%s)`, "is in", true, ""},
+		{"NotIn", `%s NOT IN (%%s)`, "is not in", true, ""},
 	}
 }
 
@@ -105,12 +110,9 @@ func withCast(operators []*operator, cast string) []*operator {
 	cast = strings.ReplaceAll(cast, "%", "%%")
 	casted := make([]*operator, len(operators))
 	for i, op := range operators {
-		casted[i] = &operator{
-			op.suffix,
-			strings.ReplaceAll(op.format, "%%s", "%%s"+cast),
-			op.description,
-			op.variadic,
-		}
+		op := *op
+		op.format = strings.ReplaceAll(op.format, "%%s", "%%s"+cast)
+		casted[i] = &op
 	}
 	return casted
 }
@@ -127,6 +129,9 @@ func (c *column) Wheres() []*where {
 			Arg:         c.Value("value"),
 			Format:      fmt.Sprintf(op.format, name),
 			Description: backticked + " " + op.description + " value",
+		}
+		if prefix, suffix, ok := strings.Cut(op.pattern, "value"); ok {
+			where.Arg = fmt.Sprintf("table.Like(%q, %s, %q)", prefix, where.Arg, suffix)
 		}
 		// copy the values so they're never nil (NULL) and can't change after
 		if op.variadic {

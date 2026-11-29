@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Report]
 
 // table describes the `reports` table
 var table = &pogo.Table[Report]{
-	Name:     `"reports"`,
+	Name:     `"public"."reports"`,
 	Singular: "report",
 	Select:   `"id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`,
 	Columns:  []string{`"id"`, `"teammate_id"`, `"standup_id"`, `"post_id"`, `"status"`, `"timestamp"`},
@@ -28,9 +28,9 @@ var table = &pogo.Table[Report]{
 
 // tables whose rows are included
 var (
-	postsTable     = &pogo.Table[pogo.Post]{Name: `"posts"`, Select: `"id", "standup_id", "created_at"`}
-	standupsTable  = &pogo.Table[pogo.Standup]{Name: `"standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
-	teammatesTable = &pogo.Table[pogo.Teammate]{Name: `"teammates"`, Select: `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`}
+	postsTable     = &pogo.Table[pogo.Post]{Name: `"public"."posts"`, Select: `"id", "standup_id", "created_at"`}
+	standupsTable  = &pogo.Table[pogo.Standup]{Name: `"public"."standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
+	teammatesTable = &pogo.Table[pogo.Teammate]{Name: `"public"."teammates"`, Select: `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -515,13 +515,13 @@ func (f *Filter) StatusNot(value pogo.ReportStatus) *Filter {
 
 // StatusIn filters rows where `status` is in values
 func (f *Filter) StatusIn(values ...pogo.ReportStatus) *Filter {
-	f.filters().Add(`"status" = ANY(%s::text[]::"report_status"[])`, append([]pogo.ReportStatus{}, values...))
+	f.filters().Add(`"status" = ANY(%s::text[]::"public"."report_status"[])`, append([]pogo.ReportStatus{}, values...))
 	return f
 }
 
 // StatusNotIn filters rows where `status` is not in values
 func (f *Filter) StatusNotIn(values ...pogo.ReportStatus) *Filter {
-	f.filters().Add(`"status" != ALL(%s::text[]::"report_status"[])`, append([]pogo.ReportStatus{}, values...))
+	f.filters().Add(`"status" != ALL(%s::text[]::"public"."report_status"[])`, append([]pogo.ReportStatus{}, values...))
 	return f
 }
 

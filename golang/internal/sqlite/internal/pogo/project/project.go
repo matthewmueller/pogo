@@ -326,37 +326,37 @@ func (f *Filter) SlugNot(value string) *Filter {
 
 // SlugContains filters rows where `slug` contains value
 func (f *Filter) SlugContains(value string) *Filter {
-	f.filters().Add(`"slug" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"slug" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SlugNotContains filters rows where `slug` doesn't contain value
 func (f *Filter) SlugNotContains(value string) *Filter {
-	f.filters().Add(`"slug" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"slug" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SlugStartsWith filters rows where `slug` starts with value
 func (f *Filter) SlugStartsWith(value string) *Filter {
-	f.filters().Add(`"slug" LIKE %s || '%%'`, value)
+	f.filters().Add(`"slug" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SlugNotStartsWith filters rows where `slug` doesn't start with value
 func (f *Filter) SlugNotStartsWith(value string) *Filter {
-	f.filters().Add(`"slug" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"slug" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SlugEndsWith filters rows where `slug` ends with value
 func (f *Filter) SlugEndsWith(value string) *Filter {
-	f.filters().Add(`"slug" LIKE '%%' || %s`, value)
+	f.filters().Add(`"slug" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // SlugNotEndsWith filters rows where `slug` doesn't end with value
 func (f *Filter) SlugNotEndsWith(value string) *Filter {
-	f.filters().Add(`"slug" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"slug" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

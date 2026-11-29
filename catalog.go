@@ -160,7 +160,7 @@ func (t *Table) String() string {
 	var sb strings.Builder
 	if t.Comment != nil {
 		sb.WriteString("-- ")
-		sb.WriteString(*t.Comment)
+		sb.WriteString(strings.ReplaceAll(*t.Comment, "\n", "\n-- "))
 		sb.WriteString("\n")
 	}
 	sb.WriteString("create table ")
@@ -225,7 +225,7 @@ func (c *Column) String() string {
 
 	if c.Comment != nil {
 		sb.WriteString("-- ")
-		sb.WriteString(*c.Comment)
+		sb.WriteString(strings.ReplaceAll(*c.Comment, "\n", "\n  -- "))
 		sb.WriteString("\n  ")
 	}
 

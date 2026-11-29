@@ -20,7 +20,7 @@ type Condition = pogo.Condition[Ranking]
 
 // table describes the `rankings` table
 var table = &pogo.Table[Ranking]{
-	Name:     `"rankings"`,
+	Name:     `"public"."rankings"`,
 	Singular: "ranking",
 	Select:   `"id", "host", "harmonic_rank", "harmonic_value", "pagerank_rank", "pagerank_value", "crawled_at", "created_at", "updated_at", "crawl_key"`,
 	Columns:  []string{`"id"`, `"host"`, `"harmonic_rank"`, `"harmonic_value"`, `"pagerank_rank"`, `"pagerank_value"`, `"crawled_at"`, `"created_at"`, `"updated_at"`, `"crawl_key"`},
@@ -822,37 +822,37 @@ func (f *Filter) CrawlKeyNot(value string) *Filter {
 
 // CrawlKeyContains filters rows where `crawl_key` contains value
 func (f *Filter) CrawlKeyContains(value string) *Filter {
-	f.filters().Add(`"crawl_key" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"crawl_key" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // CrawlKeyNotContains filters rows where `crawl_key` doesn't contain value
 func (f *Filter) CrawlKeyNotContains(value string) *Filter {
-	f.filters().Add(`"crawl_key" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"crawl_key" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // CrawlKeyStartsWith filters rows where `crawl_key` starts with value
 func (f *Filter) CrawlKeyStartsWith(value string) *Filter {
-	f.filters().Add(`"crawl_key" LIKE %s || '%%'`, value)
+	f.filters().Add(`"crawl_key" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // CrawlKeyNotStartsWith filters rows where `crawl_key` doesn't start with value
 func (f *Filter) CrawlKeyNotStartsWith(value string) *Filter {
-	f.filters().Add(`"crawl_key" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"crawl_key" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // CrawlKeyEndsWith filters rows where `crawl_key` ends with value
 func (f *Filter) CrawlKeyEndsWith(value string) *Filter {
-	f.filters().Add(`"crawl_key" LIKE '%%' || %s`, value)
+	f.filters().Add(`"crawl_key" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // CrawlKeyNotEndsWith filters rows where `crawl_key` doesn't end with value
 func (f *Filter) CrawlKeyNotEndsWith(value string) *Filter {
-	f.filters().Add(`"crawl_key" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"crawl_key" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

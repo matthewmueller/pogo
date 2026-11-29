@@ -440,37 +440,37 @@ func (f *Filter) StatusNot(value string) *Filter {
 
 // StatusContains filters rows where `status` contains value
 func (f *Filter) StatusContains(value string) *Filter {
-	f.filters().Add(`"status" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"status" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // StatusNotContains filters rows where `status` doesn't contain value
 func (f *Filter) StatusNotContains(value string) *Filter {
-	f.filters().Add(`"status" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"status" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // StatusStartsWith filters rows where `status` starts with value
 func (f *Filter) StatusStartsWith(value string) *Filter {
-	f.filters().Add(`"status" LIKE %s || '%%'`, value)
+	f.filters().Add(`"status" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // StatusNotStartsWith filters rows where `status` doesn't start with value
 func (f *Filter) StatusNotStartsWith(value string) *Filter {
-	f.filters().Add(`"status" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"status" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // StatusEndsWith filters rows where `status` ends with value
 func (f *Filter) StatusEndsWith(value string) *Filter {
-	f.filters().Add(`"status" LIKE '%%' || %s`, value)
+	f.filters().Add(`"status" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // StatusNotEndsWith filters rows where `status` doesn't end with value
 func (f *Filter) StatusNotEndsWith(value string) *Filter {
-	f.filters().Add(`"status" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"status" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

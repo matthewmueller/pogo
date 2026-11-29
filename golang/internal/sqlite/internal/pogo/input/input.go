@@ -320,37 +320,37 @@ func (f *Filter) InNot(value string) *Filter {
 
 // InContains filters rows where `in` contains value
 func (f *Filter) InContains(value string) *Filter {
-	f.filters().Add(`"in" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"in" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // InNotContains filters rows where `in` doesn't contain value
 func (f *Filter) InNotContains(value string) *Filter {
-	f.filters().Add(`"in" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"in" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // InStartsWith filters rows where `in` starts with value
 func (f *Filter) InStartsWith(value string) *Filter {
-	f.filters().Add(`"in" LIKE %s || '%%'`, value)
+	f.filters().Add(`"in" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // InNotStartsWith filters rows where `in` doesn't start with value
 func (f *Filter) InNotStartsWith(value string) *Filter {
-	f.filters().Add(`"in" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"in" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // InEndsWith filters rows where `in` ends with value
 func (f *Filter) InEndsWith(value string) *Filter {
-	f.filters().Add(`"in" LIKE '%%' || %s`, value)
+	f.filters().Add(`"in" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // InNotEndsWith filters rows where `in` doesn't end with value
 func (f *Filter) InNotEndsWith(value string) *Filter {
-	f.filters().Add(`"in" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"in" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -424,37 +424,37 @@ func (f *Filter) ColumnsNot(value string) *Filter {
 
 // ColumnsContains filters rows where `columns` contains value
 func (f *Filter) ColumnsContains(value string) *Filter {
-	f.filters().Add(`"columns" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"columns" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ColumnsNotContains filters rows where `columns` doesn't contain value
 func (f *Filter) ColumnsNotContains(value string) *Filter {
-	f.filters().Add(`"columns" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"columns" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ColumnsStartsWith filters rows where `columns` starts with value
 func (f *Filter) ColumnsStartsWith(value string) *Filter {
-	f.filters().Add(`"columns" LIKE %s || '%%'`, value)
+	f.filters().Add(`"columns" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ColumnsNotStartsWith filters rows where `columns` doesn't start with value
 func (f *Filter) ColumnsNotStartsWith(value string) *Filter {
-	f.filters().Add(`"columns" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"columns" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ColumnsEndsWith filters rows where `columns` ends with value
 func (f *Filter) ColumnsEndsWith(value string) *Filter {
-	f.filters().Add(`"columns" LIKE '%%' || %s`, value)
+	f.filters().Add(`"columns" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // ColumnsNotEndsWith filters rows where `columns` doesn't end with value
 func (f *Filter) ColumnsNotEndsWith(value string) *Filter {
-	f.filters().Add(`"columns" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"columns" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -528,37 +528,37 @@ func (f *Filter) ValuesNot(value string) *Filter {
 
 // ValuesContains filters rows where `values` contains value
 func (f *Filter) ValuesContains(value string) *Filter {
-	f.filters().Add(`"values" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"values" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ValuesNotContains filters rows where `values` doesn't contain value
 func (f *Filter) ValuesNotContains(value string) *Filter {
-	f.filters().Add(`"values" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"values" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ValuesStartsWith filters rows where `values` starts with value
 func (f *Filter) ValuesStartsWith(value string) *Filter {
-	f.filters().Add(`"values" LIKE %s || '%%'`, value)
+	f.filters().Add(`"values" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ValuesNotStartsWith filters rows where `values` doesn't start with value
 func (f *Filter) ValuesNotStartsWith(value string) *Filter {
-	f.filters().Add(`"values" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"values" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ValuesEndsWith filters rows where `values` ends with value
 func (f *Filter) ValuesEndsWith(value string) *Filter {
-	f.filters().Add(`"values" LIKE '%%' || %s`, value)
+	f.filters().Add(`"values" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // ValuesNotEndsWith filters rows where `values` doesn't end with value
 func (f *Filter) ValuesNotEndsWith(value string) *Filter {
-	f.filters().Add(`"values" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"values" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -632,37 +632,37 @@ func (f *Filter) SetNot(value string) *Filter {
 
 // SetContains filters rows where `set` contains value
 func (f *Filter) SetContains(value string) *Filter {
-	f.filters().Add(`"set" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"set" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SetNotContains filters rows where `set` doesn't contain value
 func (f *Filter) SetNotContains(value string) *Filter {
-	f.filters().Add(`"set" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"set" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SetStartsWith filters rows where `set` starts with value
 func (f *Filter) SetStartsWith(value string) *Filter {
-	f.filters().Add(`"set" LIKE %s || '%%'`, value)
+	f.filters().Add(`"set" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SetNotStartsWith filters rows where `set` doesn't start with value
 func (f *Filter) SetNotStartsWith(value string) *Filter {
-	f.filters().Add(`"set" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"set" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SetEndsWith filters rows where `set` ends with value
 func (f *Filter) SetEndsWith(value string) *Filter {
-	f.filters().Add(`"set" LIKE '%%' || %s`, value)
+	f.filters().Add(`"set" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // SetNotEndsWith filters rows where `set` doesn't end with value
 func (f *Filter) SetNotEndsWith(value string) *Filter {
-	f.filters().Add(`"set" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"set" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -736,37 +736,37 @@ func (f *Filter) RowNot(value string) *Filter {
 
 // RowContains filters rows where `row` contains value
 func (f *Filter) RowContains(value string) *Filter {
-	f.filters().Add(`"row" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"row" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // RowNotContains filters rows where `row` doesn't contain value
 func (f *Filter) RowNotContains(value string) *Filter {
-	f.filters().Add(`"row" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"row" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // RowStartsWith filters rows where `row` starts with value
 func (f *Filter) RowStartsWith(value string) *Filter {
-	f.filters().Add(`"row" LIKE %s || '%%'`, value)
+	f.filters().Add(`"row" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // RowNotStartsWith filters rows where `row` doesn't start with value
 func (f *Filter) RowNotStartsWith(value string) *Filter {
-	f.filters().Add(`"row" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"row" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // RowEndsWith filters rows where `row` ends with value
 func (f *Filter) RowEndsWith(value string) *Filter {
-	f.filters().Add(`"row" LIKE '%%' || %s`, value)
+	f.filters().Add(`"row" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // RowNotEndsWith filters rows where `row` doesn't end with value
 func (f *Filter) RowNotEndsWith(value string) *Filter {
-	f.filters().Add(`"row" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"row" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -840,37 +840,37 @@ func (f *Filter) ValueNot(value string) *Filter {
 
 // ValueContains filters rows where `value` contains value
 func (f *Filter) ValueContains(value string) *Filter {
-	f.filters().Add(`"value" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"value" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ValueNotContains filters rows where `value` doesn't contain value
 func (f *Filter) ValueNotContains(value string) *Filter {
-	f.filters().Add(`"value" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"value" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ValueStartsWith filters rows where `value` starts with value
 func (f *Filter) ValueStartsWith(value string) *Filter {
-	f.filters().Add(`"value" LIKE %s || '%%'`, value)
+	f.filters().Add(`"value" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ValueNotStartsWith filters rows where `value` doesn't start with value
 func (f *Filter) ValueNotStartsWith(value string) *Filter {
-	f.filters().Add(`"value" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"value" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ValueEndsWith filters rows where `value` ends with value
 func (f *Filter) ValueEndsWith(value string) *Filter {
-	f.filters().Add(`"value" LIKE '%%' || %s`, value)
+	f.filters().Add(`"value" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // ValueNotEndsWith filters rows where `value` doesn't end with value
 func (f *Filter) ValueNotEndsWith(value string) *Filter {
-	f.filters().Add(`"value" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"value" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

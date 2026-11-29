@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Lane]
 
 // table describes the `lanes` table
 var table = &pogo.Table[Lane]{
-	Name:     `"lanes"`,
+	Name:     `"public"."lanes"`,
 	Singular: "lane",
 	Select:   `"id", "project_id", "manager_id", "reviewer_id", "name"`,
 	Columns:  []string{`"id"`, `"project_id"`, `"manager_id"`, `"reviewer_id"`, `"name"`},
@@ -28,9 +28,9 @@ var table = &pogo.Table[Lane]{
 
 // tables whose rows are included
 var (
-	membersTable  = &pogo.Table[pogo.Member]{Name: `"members"`, Select: `"id", "org_id", "name"`}
-	projectsTable = &pogo.Table[pogo.Project]{Name: `"projects"`, Select: `"id", "org_id", "slug"`}
-	cardsTable    = &pogo.Table[pogo.Card]{Name: `"cards"`, Select: `"id", "lane_id", "parent_id", "title"`}
+	membersTable  = &pogo.Table[pogo.Member]{Name: `"public"."members"`, Select: `"id", "org_id", "name"`}
+	projectsTable = &pogo.Table[pogo.Project]{Name: `"public"."projects"`, Select: `"id", "org_id", "slug"`}
+	cardsTable    = &pogo.Table[pogo.Card]{Name: `"public"."cards"`, Select: `"id", "lane_id", "parent_id", "title"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -485,37 +485,37 @@ func (f *Filter) NameNot(value string) *Filter {
 
 // NameContains filters rows where `name` contains value
 func (f *Filter) NameContains(value string) *Filter {
-	f.filters().Add(`"name" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NameNotContains filters rows where `name` doesn't contain value
 func (f *Filter) NameNotContains(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NameStartsWith filters rows where `name` starts with value
 func (f *Filter) NameStartsWith(value string) *Filter {
-	f.filters().Add(`"name" LIKE %s || '%%'`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NameNotStartsWith filters rows where `name` doesn't start with value
 func (f *Filter) NameNotStartsWith(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NameEndsWith filters rows where `name` ends with value
 func (f *Filter) NameEndsWith(value string) *Filter {
-	f.filters().Add(`"name" LIKE '%%' || %s`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // NameNotEndsWith filters rows where `name` doesn't end with value
 func (f *Filter) NameNotEndsWith(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Measurement]
 
 // table describes the `measurements` table
 var table = &pogo.Table[Measurement]{
-	Name:     `"measurements"`,
+	Name:     `"public"."measurements"`,
 	Singular: "measurement",
 	Select:   `"id", "ratio", "duration"::text, "location"::text, "pair"::text`,
 	Columns:  []string{`"id"`, `"ratio"`, `"duration"`, `"location"`, `"pair"`},

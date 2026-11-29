@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Question]
 
 // table describes the `questions` table
 var table = &pogo.Table[Question]{
-	Name:     `"questions"`,
+	Name:     `"public"."questions"`,
 	Singular: "question",
 	Select:   `"id", "standup_id", "order", "question"`,
 	Columns:  []string{`"id"`, `"standup_id"`, `"order"`, `"question"`},
@@ -28,7 +28,7 @@ var table = &pogo.Table[Question]{
 
 // tables whose rows are included
 var (
-	standupsTable = &pogo.Table[pogo.Standup]{Name: `"standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
+	standupsTable = &pogo.Table[pogo.Standup]{Name: `"public"."standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -427,37 +427,37 @@ func (f *Filter) QuestionNot(value string) *Filter {
 
 // QuestionContains filters rows where `question` contains value
 func (f *Filter) QuestionContains(value string) *Filter {
-	f.filters().Add(`"question" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"question" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // QuestionNotContains filters rows where `question` doesn't contain value
 func (f *Filter) QuestionNotContains(value string) *Filter {
-	f.filters().Add(`"question" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"question" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // QuestionStartsWith filters rows where `question` starts with value
 func (f *Filter) QuestionStartsWith(value string) *Filter {
-	f.filters().Add(`"question" LIKE %s || '%%'`, value)
+	f.filters().Add(`"question" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // QuestionNotStartsWith filters rows where `question` doesn't start with value
 func (f *Filter) QuestionNotStartsWith(value string) *Filter {
-	f.filters().Add(`"question" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"question" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // QuestionEndsWith filters rows where `question` ends with value
 func (f *Filter) QuestionEndsWith(value string) *Filter {
-	f.filters().Add(`"question" LIKE '%%' || %s`, value)
+	f.filters().Add(`"question" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // QuestionNotEndsWith filters rows where `question` doesn't end with value
 func (f *Filter) QuestionNotEndsWith(value string) *Filter {
-	f.filters().Add(`"question" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"question" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

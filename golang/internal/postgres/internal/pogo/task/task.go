@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Task]
 
 // table describes the `tasks` table
 var table = &pogo.Table[Task]{
-	Name:     `"tasks"`,
+	Name:     `"public"."tasks"`,
 	Singular: "task",
 	Select:   `"id", "state", "color"::text, "owner_id"`,
 	Columns:  []string{`"id"`, `"state"`, `"color"`, `"owner_id"`},
@@ -281,13 +281,13 @@ func (f *Filter) StateNot(value pogo.TaskState) *Filter {
 
 // StateIn filters rows where `state` is in values
 func (f *Filter) StateIn(values ...pogo.TaskState) *Filter {
-	f.filters().Add(`"state" = ANY(%s::text[]::"TaskState"[])`, append([]pogo.TaskState{}, values...))
+	f.filters().Add(`"state" = ANY(%s::text[]::"public"."TaskState"[])`, append([]pogo.TaskState{}, values...))
 	return f
 }
 
 // StateNotIn filters rows where `state` is not in values
 func (f *Filter) StateNotIn(values ...pogo.TaskState) *Filter {
-	f.filters().Add(`"state" != ALL(%s::text[]::"TaskState"[])`, append([]pogo.TaskState{}, values...))
+	f.filters().Add(`"state" != ALL(%s::text[]::"public"."TaskState"[])`, append([]pogo.TaskState{}, values...))
 	return f
 }
 

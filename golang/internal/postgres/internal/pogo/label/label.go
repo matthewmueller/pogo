@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Label]
 
 // table describes the `labels` table
 var table = &pogo.Table[Label]{
-	Name:     `"labels"`,
+	Name:     `"public"."labels"`,
 	Singular: "label",
 	Select:   `"id", "name"`,
 	Columns:  []string{`"id"`, `"name"`},
@@ -28,7 +28,7 @@ var table = &pogo.Table[Label]{
 
 // tables whose rows are included
 var (
-	cardsTable = &pogo.Table[pogo.Card]{Name: `"cards"`, Select: `"id", "lane_id", "parent_id", "title"`}
+	cardsTable = &pogo.Table[pogo.Card]{Name: `"public"."cards"`, Select: `"id", "lane_id", "parent_id", "title"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -269,37 +269,37 @@ func (f *Filter) NameNot(value string) *Filter {
 
 // NameContains filters rows where `name` contains value
 func (f *Filter) NameContains(value string) *Filter {
-	f.filters().Add(`"name" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NameNotContains filters rows where `name` doesn't contain value
 func (f *Filter) NameNotContains(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NameStartsWith filters rows where `name` starts with value
 func (f *Filter) NameStartsWith(value string) *Filter {
-	f.filters().Add(`"name" LIKE %s || '%%'`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NameNotStartsWith filters rows where `name` doesn't start with value
 func (f *Filter) NameNotStartsWith(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NameEndsWith filters rows where `name` ends with value
 func (f *Filter) NameEndsWith(value string) *Filter {
-	f.filters().Add(`"name" LIKE '%%' || %s`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // NameNotEndsWith filters rows where `name` doesn't end with value
 func (f *Filter) NameNotEndsWith(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -343,7 +343,7 @@ func (f *Filter) NameNotIn(values ...string) *Filter {
 // It doesn't load the related rows, [Includes.Cards] does.
 func (f *Filter) Cards(where pogo.Where[pogo.Card]) *Filter {
 	sql, params := cardsTable.Subquery(`"id"`, false, where)
-	f.filters().Add(`"id" IN (SELECT "label_id" FROM "cards_labels" WHERE "card_id" IN (`+sql+`))`, params...)
+	f.filters().Add(`"id" IN (SELECT "label_id" FROM "public"."cards_labels" WHERE "card_id" IN (`+sql+`))`, params...)
 	return f
 }
 
@@ -442,7 +442,7 @@ type Includes pogo.Includes[Label]
 func (i *Includes) Cards(conds ...pogo.Condition[pogo.Card]) *Includes {
 	i.includes().Add(func(ctx context.Context, db pogo.Tx, parents []*Label) error {
 		return pogo.IncludeThrough(ctx, db, "Label.Cards", parents, cardsTable, `"id"`, `"id" = ANY(%s)`,
-			`"cards_labels"`, `"label_id"`, `"card_id"`, conds,
+			`"public"."cards_labels"`, `"label_id"`, `"card_id"`, conds,
 			func(parent *Label) *int { return &parent.ID },
 			func(child *pogo.Card) *int { return &child.ID },
 			func(parent *Label, children []*pogo.Card) { parent.Cards = children },

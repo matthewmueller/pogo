@@ -19,11 +19,11 @@ type Condition = pogo.Condition[ReportHistory]
 
 // table describes the `report_histories` table
 var table = &pogo.Table[ReportHistory]{
-	Name:     `"report_histories"`,
+	Name:     `"public"."report_histories"`,
 	Singular: "reportHistory",
 	Select:   `"id", "statuses"::text[], "previous"::text[]`,
 	Columns:  []string{`"id"`, `"statuses"`, `"previous"`},
-	Casts:    map[int]string{1: `::text[]::"report_status"[]`, 2: `::text[]::"report_status"[]`},
+	Casts:    map[int]string{1: `::text[]::"public"."report_status"[]`, 2: `::text[]::"public"."report_status"[]`},
 	Touch:    `"id"`,
 }
 
@@ -258,73 +258,73 @@ func (f *Filter) IDNotIn(values ...int) *Filter {
 
 // Statuses filters rows where `statuses` equals value
 func (f *Filter) Statuses(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`"statuses" = %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"statuses" = %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
 // StatusesNot filters rows where `statuses` doesn't equal value
 func (f *Filter) StatusesNot(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`"statuses" != %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"statuses" != %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
 // StatusesAll filters rows where `statuses` contains all of value
 func (f *Filter) StatusesAll(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`"statuses" @> %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"statuses" @> %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
 // StatusesNotAll filters rows where `statuses` doesn't contain all of value
 func (f *Filter) StatusesNotAll(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`NOT ("statuses" @> %s::text[]::"report_status"[])`, value)
+	f.filters().Add(`NOT ("statuses" @> %s::text[]::"public"."report_status"[])`, value)
 	return f
 }
 
 // StatusesAny filters rows where `statuses` contains any of value
 func (f *Filter) StatusesAny(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`"statuses" && %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"statuses" && %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
 // StatusesNotAny filters rows where `statuses` doesn't contain any of value
 func (f *Filter) StatusesNotAny(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`NOT ("statuses" && %s::text[]::"report_status"[])`, value)
+	f.filters().Add(`NOT ("statuses" && %s::text[]::"public"."report_status"[])`, value)
 	return f
 }
 
 // Previous filters rows where `previous` equals value
 func (f *Filter) Previous(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`"previous" = %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"previous" = %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
 // PreviousNot filters rows where `previous` doesn't equal value
 func (f *Filter) PreviousNot(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`"previous" != %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"previous" != %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
 // PreviousAll filters rows where `previous` contains all of value
 func (f *Filter) PreviousAll(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`"previous" @> %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"previous" @> %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
 // PreviousNotAll filters rows where `previous` doesn't contain all of value
 func (f *Filter) PreviousNotAll(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`NOT ("previous" @> %s::text[]::"report_status"[])`, value)
+	f.filters().Add(`NOT ("previous" @> %s::text[]::"public"."report_status"[])`, value)
 	return f
 }
 
 // PreviousAny filters rows where `previous` contains any of value
 func (f *Filter) PreviousAny(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`"previous" && %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"previous" && %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
 // PreviousNotAny filters rows where `previous` doesn't contain any of value
 func (f *Filter) PreviousNotAny(value []pogo.ReportStatus) *Filter {
-	f.filters().Add(`NOT ("previous" && %s::text[]::"report_status"[])`, value)
+	f.filters().Add(`NOT ("previous" && %s::text[]::"public"."report_status"[])`, value)
 	return f
 }
 
@@ -334,7 +334,7 @@ func (f *Filter) NullablePrevious(value *[]pogo.ReportStatus) *Filter {
 		f.filters().Add(`"previous" IS NULL`)
 		return f
 	}
-	f.filters().Add(`"previous" = %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"previous" = %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 
@@ -344,7 +344,7 @@ func (f *Filter) NullablePreviousNot(value *[]pogo.ReportStatus) *Filter {
 		f.filters().Add(`"previous" IS NOT NULL`)
 		return f
 	}
-	f.filters().Add(`"previous" != %s::text[]::"report_status"[]`, value)
+	f.filters().Add(`"previous" != %s::text[]::"public"."report_status"[]`, value)
 	return f
 }
 

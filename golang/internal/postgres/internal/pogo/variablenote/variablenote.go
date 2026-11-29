@@ -19,7 +19,7 @@ type Condition = pogo.Condition[VariableNote]
 
 // table describes the `variable_notes` table
 var table = &pogo.Table[VariableNote]{
-	Name:     `"variable_notes"`,
+	Name:     `"public"."variable_notes"`,
 	Singular: "variableNote",
 	Select:   `"id", "variable_name", "variable_key", "note"`,
 	Columns:  []string{`"id"`, `"variable_name"`, `"variable_key"`, `"note"`},
@@ -269,37 +269,37 @@ func (f *Filter) VariableNameNot(value string) *Filter {
 
 // VariableNameContains filters rows where `variable_name` contains value
 func (f *Filter) VariableNameContains(value string) *Filter {
-	f.filters().Add(`"variable_name" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"variable_name" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // VariableNameNotContains filters rows where `variable_name` doesn't contain value
 func (f *Filter) VariableNameNotContains(value string) *Filter {
-	f.filters().Add(`"variable_name" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"variable_name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // VariableNameStartsWith filters rows where `variable_name` starts with value
 func (f *Filter) VariableNameStartsWith(value string) *Filter {
-	f.filters().Add(`"variable_name" LIKE %s || '%%'`, value)
+	f.filters().Add(`"variable_name" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // VariableNameNotStartsWith filters rows where `variable_name` doesn't start with value
 func (f *Filter) VariableNameNotStartsWith(value string) *Filter {
-	f.filters().Add(`"variable_name" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"variable_name" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // VariableNameEndsWith filters rows where `variable_name` ends with value
 func (f *Filter) VariableNameEndsWith(value string) *Filter {
-	f.filters().Add(`"variable_name" LIKE '%%' || %s`, value)
+	f.filters().Add(`"variable_name" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // VariableNameNotEndsWith filters rows where `variable_name` doesn't end with value
 func (f *Filter) VariableNameNotEndsWith(value string) *Filter {
-	f.filters().Add(`"variable_name" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"variable_name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -353,37 +353,37 @@ func (f *Filter) VariableKeyNot(value string) *Filter {
 
 // VariableKeyContains filters rows where `variable_key` contains value
 func (f *Filter) VariableKeyContains(value string) *Filter {
-	f.filters().Add(`"variable_key" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"variable_key" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // VariableKeyNotContains filters rows where `variable_key` doesn't contain value
 func (f *Filter) VariableKeyNotContains(value string) *Filter {
-	f.filters().Add(`"variable_key" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"variable_key" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // VariableKeyStartsWith filters rows where `variable_key` starts with value
 func (f *Filter) VariableKeyStartsWith(value string) *Filter {
-	f.filters().Add(`"variable_key" LIKE %s || '%%'`, value)
+	f.filters().Add(`"variable_key" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // VariableKeyNotStartsWith filters rows where `variable_key` doesn't start with value
 func (f *Filter) VariableKeyNotStartsWith(value string) *Filter {
-	f.filters().Add(`"variable_key" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"variable_key" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // VariableKeyEndsWith filters rows where `variable_key` ends with value
 func (f *Filter) VariableKeyEndsWith(value string) *Filter {
-	f.filters().Add(`"variable_key" LIKE '%%' || %s`, value)
+	f.filters().Add(`"variable_key" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // VariableKeyNotEndsWith filters rows where `variable_key` doesn't end with value
 func (f *Filter) VariableKeyNotEndsWith(value string) *Filter {
-	f.filters().Add(`"variable_key" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"variable_key" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -437,37 +437,37 @@ func (f *Filter) NoteNot(value string) *Filter {
 
 // NoteContains filters rows where `note` contains value
 func (f *Filter) NoteContains(value string) *Filter {
-	f.filters().Add(`"note" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"note" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NoteNotContains filters rows where `note` doesn't contain value
 func (f *Filter) NoteNotContains(value string) *Filter {
-	f.filters().Add(`"note" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"note" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NoteStartsWith filters rows where `note` starts with value
 func (f *Filter) NoteStartsWith(value string) *Filter {
-	f.filters().Add(`"note" LIKE %s || '%%'`, value)
+	f.filters().Add(`"note" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NoteNotStartsWith filters rows where `note` doesn't start with value
 func (f *Filter) NoteNotStartsWith(value string) *Filter {
-	f.filters().Add(`"note" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"note" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NoteEndsWith filters rows where `note` ends with value
 func (f *Filter) NoteEndsWith(value string) *Filter {
-	f.filters().Add(`"note" LIKE '%%' || %s`, value)
+	f.filters().Add(`"note" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // NoteNotEndsWith filters rows where `note` doesn't end with value
 func (f *Filter) NoteNotEndsWith(value string) *Filter {
-	f.filters().Add(`"note" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"note" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Intabbrev]
 
 // table describes the `intabbrev` table
 var table = &pogo.Table[Intabbrev]{
-	Name:     `"intabbrev"`,
+	Name:     `"public"."intabbrev"`,
 	Singular: "intabbrev",
 	Select:   `"id", "n"`,
 	Columns:  []string{`"id"`, `"n"`},

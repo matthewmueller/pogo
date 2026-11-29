@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Background]
 
 // table describes the `backgrounds` table
 var table = &pogo.Table[Background]{
-	Name:     `"backgrounds"`,
+	Name:     `"public"."backgrounds"`,
 	Singular: "background",
 	Select:   `"id", "background_id"`,
 	Columns:  []string{`"id"`, `"background_id"`},
@@ -307,37 +307,37 @@ func (f *Filter) BackgroundIDNot(value string) *Filter {
 
 // BackgroundIDContains filters rows where `background_id` contains value
 func (f *Filter) BackgroundIDContains(value string) *Filter {
-	f.filters().Add(`"background_id" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"background_id" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // BackgroundIDNotContains filters rows where `background_id` doesn't contain value
 func (f *Filter) BackgroundIDNotContains(value string) *Filter {
-	f.filters().Add(`"background_id" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"background_id" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // BackgroundIDStartsWith filters rows where `background_id` starts with value
 func (f *Filter) BackgroundIDStartsWith(value string) *Filter {
-	f.filters().Add(`"background_id" LIKE %s || '%%'`, value)
+	f.filters().Add(`"background_id" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // BackgroundIDNotStartsWith filters rows where `background_id` doesn't start with value
 func (f *Filter) BackgroundIDNotStartsWith(value string) *Filter {
-	f.filters().Add(`"background_id" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"background_id" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // BackgroundIDEndsWith filters rows where `background_id` ends with value
 func (f *Filter) BackgroundIDEndsWith(value string) *Filter {
-	f.filters().Add(`"background_id" LIKE '%%' || %s`, value)
+	f.filters().Add(`"background_id" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // BackgroundIDNotEndsWith filters rows where `background_id` doesn't end with value
 func (f *Filter) BackgroundIDNotEndsWith(value string) *Filter {
-	f.filters().Add(`"background_id" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"background_id" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

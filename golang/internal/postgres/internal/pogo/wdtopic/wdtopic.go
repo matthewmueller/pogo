@@ -19,7 +19,7 @@ type Condition = pogo.Condition[WdTopic]
 
 // table describes the `wd_topics` table
 var table = &pogo.Table[WdTopic]{
-	Name:     `"wd_topics"`,
+	Name:     `"public"."wd_topics"`,
 	Singular: "wdTopic",
 	Select:   `"id", "aliases"`,
 	Columns:  []string{`"id"`, `"aliases"`},
@@ -237,37 +237,37 @@ func (f *Filter) IDNot(value string) *Filter {
 
 // IDContains filters rows where `id` contains value
 func (f *Filter) IDContains(value string) *Filter {
-	f.filters().Add(`"id" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"id" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // IDNotContains filters rows where `id` doesn't contain value
 func (f *Filter) IDNotContains(value string) *Filter {
-	f.filters().Add(`"id" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"id" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // IDStartsWith filters rows where `id` starts with value
 func (f *Filter) IDStartsWith(value string) *Filter {
-	f.filters().Add(`"id" LIKE %s || '%%'`, value)
+	f.filters().Add(`"id" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // IDNotStartsWith filters rows where `id` doesn't start with value
 func (f *Filter) IDNotStartsWith(value string) *Filter {
-	f.filters().Add(`"id" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"id" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // IDEndsWith filters rows where `id` ends with value
 func (f *Filter) IDEndsWith(value string) *Filter {
-	f.filters().Add(`"id" LIKE '%%' || %s`, value)
+	f.filters().Add(`"id" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // IDNotEndsWith filters rows where `id` doesn't end with value
 func (f *Filter) IDNotEndsWith(value string) *Filter {
-	f.filters().Add(`"id" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"id" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

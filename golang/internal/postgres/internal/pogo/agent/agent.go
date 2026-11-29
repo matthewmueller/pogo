@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Agent]
 
 // table describes the `agents` table
 var table = &pogo.Table[Agent]{
-	Name:     `"agents"`,
+	Name:     `"public"."agents"`,
 	Singular: "agent",
 	Select:   `"id", "model"`,
 	Columns:  []string{`"id"`, `"model"`},
@@ -28,7 +28,7 @@ var table = &pogo.Table[Agent]{
 
 // tables whose rows are included
 var (
-	membersTable = &pogo.Table[pogo.Member]{Name: `"members"`, Select: `"id", "org_id", "name"`}
+	membersTable = &pogo.Table[pogo.Member]{Name: `"public"."members"`, Select: `"id", "org_id", "name"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -297,37 +297,37 @@ func (f *Filter) ModelNot(value string) *Filter {
 
 // ModelContains filters rows where `model` contains value
 func (f *Filter) ModelContains(value string) *Filter {
-	f.filters().Add(`"model" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"model" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ModelNotContains filters rows where `model` doesn't contain value
 func (f *Filter) ModelNotContains(value string) *Filter {
-	f.filters().Add(`"model" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"model" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ModelStartsWith filters rows where `model` starts with value
 func (f *Filter) ModelStartsWith(value string) *Filter {
-	f.filters().Add(`"model" LIKE %s || '%%'`, value)
+	f.filters().Add(`"model" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ModelNotStartsWith filters rows where `model` doesn't start with value
 func (f *Filter) ModelNotStartsWith(value string) *Filter {
-	f.filters().Add(`"model" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"model" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ModelEndsWith filters rows where `model` ends with value
 func (f *Filter) ModelEndsWith(value string) *Filter {
-	f.filters().Add(`"model" LIKE '%%' || %s`, value)
+	f.filters().Add(`"model" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // ModelNotEndsWith filters rows where `model` doesn't end with value
 func (f *Filter) ModelNotEndsWith(value string) *Filter {
-	f.filters().Add(`"model" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"model" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

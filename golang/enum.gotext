@@ -15,7 +15,7 @@ type {{ $enum.Pascal }} string
 const (
 	{{- range $value := $enum.Values }}
 	// {{ $enum.Pascal }}{{ $value.Pascal }} is the `{{ $value.Label }}` value of {{ $enum.Pascal }}
-	{{ $enum.Pascal }}{{ $value.Pascal }} = {{ $enum.Pascal }}("{{ $value.Label }}")
+	{{ $enum.Pascal }}{{ $value.Pascal }} = {{ $enum.Pascal }}({{ printf "%q" $value.Label }})
 	{{- end }}
 )
 

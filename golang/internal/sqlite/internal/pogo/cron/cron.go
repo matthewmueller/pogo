@@ -319,37 +319,37 @@ func (f *Filter) JobNot(value string) *Filter {
 
 // JobContains filters rows where `job` contains value
 func (f *Filter) JobContains(value string) *Filter {
-	f.filters().Add(`"job" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"job" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // JobNotContains filters rows where `job` doesn't contain value
 func (f *Filter) JobNotContains(value string) *Filter {
-	f.filters().Add(`"job" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"job" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // JobStartsWith filters rows where `job` starts with value
 func (f *Filter) JobStartsWith(value string) *Filter {
-	f.filters().Add(`"job" LIKE %s || '%%'`, value)
+	f.filters().Add(`"job" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // JobNotStartsWith filters rows where `job` doesn't start with value
 func (f *Filter) JobNotStartsWith(value string) *Filter {
-	f.filters().Add(`"job" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"job" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // JobEndsWith filters rows where `job` ends with value
 func (f *Filter) JobEndsWith(value string) *Filter {
-	f.filters().Add(`"job" LIKE '%%' || %s`, value)
+	f.filters().Add(`"job" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // JobNotEndsWith filters rows where `job` doesn't end with value
 func (f *Filter) JobNotEndsWith(value string) *Filter {
-	f.filters().Add(`"job" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"job" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -403,37 +403,37 @@ func (f *Filter) FrequencyNot(value string) *Filter {
 
 // FrequencyContains filters rows where `frequency` contains value
 func (f *Filter) FrequencyContains(value string) *Filter {
-	f.filters().Add(`"frequency" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"frequency" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // FrequencyNotContains filters rows where `frequency` doesn't contain value
 func (f *Filter) FrequencyNotContains(value string) *Filter {
-	f.filters().Add(`"frequency" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"frequency" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // FrequencyStartsWith filters rows where `frequency` starts with value
 func (f *Filter) FrequencyStartsWith(value string) *Filter {
-	f.filters().Add(`"frequency" LIKE %s || '%%'`, value)
+	f.filters().Add(`"frequency" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // FrequencyNotStartsWith filters rows where `frequency` doesn't start with value
 func (f *Filter) FrequencyNotStartsWith(value string) *Filter {
-	f.filters().Add(`"frequency" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"frequency" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // FrequencyEndsWith filters rows where `frequency` ends with value
 func (f *Filter) FrequencyEndsWith(value string) *Filter {
-	f.filters().Add(`"frequency" LIKE '%%' || %s`, value)
+	f.filters().Add(`"frequency" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // FrequencyNotEndsWith filters rows where `frequency` doesn't end with value
 func (f *Filter) FrequencyNotEndsWith(value string) *Filter {
-	f.filters().Add(`"frequency" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"frequency" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

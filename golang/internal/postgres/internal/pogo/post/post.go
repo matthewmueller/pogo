@@ -20,7 +20,7 @@ type Condition = pogo.Condition[Post]
 
 // table describes the `posts` table
 var table = &pogo.Table[Post]{
-	Name:     `"posts"`,
+	Name:     `"public"."posts"`,
 	Singular: "post",
 	Select:   `"id", "standup_id", "created_at"`,
 	Columns:  []string{`"id"`, `"standup_id"`, `"created_at"`},
@@ -29,8 +29,8 @@ var table = &pogo.Table[Post]{
 
 // tables whose rows are included
 var (
-	standupsTable = &pogo.Table[pogo.Standup]{Name: `"standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
-	reportsTable  = &pogo.Table[pogo.Report]{Name: `"reports"`, Select: `"id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`}
+	standupsTable = &pogo.Table[pogo.Standup]{Name: `"public"."standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
+	reportsTable  = &pogo.Table[pogo.Report]{Name: `"public"."reports"`, Select: `"id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the

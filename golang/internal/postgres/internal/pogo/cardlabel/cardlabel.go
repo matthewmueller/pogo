@@ -19,7 +19,7 @@ type Condition = pogo.Condition[CardLabel]
 
 // table describes the `cards_labels` table
 var table = &pogo.Table[CardLabel]{
-	Name:     `"cards_labels"`,
+	Name:     `"public"."cards_labels"`,
 	Singular: "cardLabel",
 	Select:   `"card_id", "label_id"`,
 	Columns:  []string{`"card_id"`, `"label_id"`},
@@ -28,8 +28,8 @@ var table = &pogo.Table[CardLabel]{
 
 // tables whose rows are included
 var (
-	cardsTable  = &pogo.Table[pogo.Card]{Name: `"cards"`, Select: `"id", "lane_id", "parent_id", "title"`}
-	labelsTable = &pogo.Table[pogo.Label]{Name: `"labels"`, Select: `"id", "name"`}
+	cardsTable  = &pogo.Table[pogo.Card]{Name: `"public"."cards"`, Select: `"id", "lane_id", "parent_id", "title"`}
+	labelsTable = &pogo.Table[pogo.Label]{Name: `"public"."labels"`, Select: `"id", "name"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the

@@ -107,10 +107,10 @@ func (t *table) CamelPlural() string {
 	return gotext.Camel(t.Plural())
 }
 
-// SQLName is the quoted name of the table. It's not schema-qualified so the
-// search_path decides the schema at runtime (e.g. "blogs")
+// SQLName is the quoted name of the table, qualified with its schema so the
+// search_path at runtime can't pick another table (e.g. "public"."blogs")
 func (t *table) SQLName() string {
-	return strconv.Quote(t.table.Name)
+	return qualify(t.table.Schema, t.table.Name)
 }
 
 // Comment on the table in the database, split into lines
@@ -303,7 +303,20 @@ func (c *column) Backticked() string {
 
 // SQLName is the quoted name of the column (e.g. "team_id")
 func (c *column) SQLName() string {
-	return strconv.Quote(c.column.Name)
+	return quote(c.column.Name)
+}
+
+// quote an SQL identifier, doubling its quotes (e.g. "say ""hi""")
+func quote(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+}
+
+// qualify quotes the name with its schema, if it has one (SQLite's don't)
+func qualify(schema, name string) string {
+	if schema == "" {
+		return quote(name)
+	}
+	return quote(schema) + "." + quote(name)
 }
 
 // Nullable is true if the column can be NULL
@@ -426,7 +439,7 @@ func (c *column) List(expr string) string {
 // enumArrayCast casts a text[] param to an array of the enum. pgx can't encode
 // arrays of custom types.
 func enumArrayCast(enum *types.Enum) string {
-	return "::text[]::" + strconv.Quote(enum.Name) + "[]"
+	return "::text[]::" + qualify(enum.Schema, enum.Name) + "[]"
 }
 
 // Type is the Go type of the row's field in the root package, which is a

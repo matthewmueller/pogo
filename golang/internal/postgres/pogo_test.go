@@ -165,7 +165,7 @@ func TestCreateMany(t *testing.T) {
 		cron.New().Job("report"),
 	)
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2), ($3, DEFAULT) RETURNING "id", "job", "frequency"`})
+	is.Equal(db.queries, []string{`INSERT INTO "public"."crons" ("job", "frequency") VALUES ($1, $2), ($3, DEFAULT) RETURNING "id", "job", "frequency"`})
 	is.Equal(len(crons), 2)
 	is.Equal(crons[0].ID, 1)
 	is.Equal(crons[0].Job, "standup")
@@ -193,7 +193,7 @@ func TestCreateManyDefaultValues(t *testing.T) {
 	db := connect(t, "frame_gotos")
 	frameGotos, err := framegoto.CreateMany(t.Context(), db, framegoto.New(), framegoto.New())
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`INSERT INTO "frame_gotos" ("id") VALUES (DEFAULT), (DEFAULT) RETURNING "id"`})
+	is.Equal(db.queries, []string{`INSERT INTO "public"."frame_gotos" ("id") VALUES (DEFAULT), (DEFAULT) RETURNING "id"`})
 	is.Equal(len(frameGotos), 2)
 	is.Equal(frameGotos[0].ID, 1)
 	is.Equal(frameGotos[1].ID, 2)
@@ -336,7 +336,7 @@ func TestFind(t *testing.T) {
 	row, err := team.Find(t.Context(), db, team.Where().TeamName("jill"))
 	is.NoErr(err)
 	is.Equal(row.Token, 2)
-	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "team_name" = $1 LIMIT $2`})
+	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "public"."teams" WHERE "team_name" = $1 LIMIT $2`})
 	// first by order
 	row, err = team.Find(t.Context(), db, team.OrderBy().TokenDesc())
 	is.NoErr(err)
@@ -389,7 +389,7 @@ func TestFindMany(t *testing.T) {
 	)
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"john", "jill"})
-	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "team_name" LIKE $1 || '%' AND "token" > $2 ORDER BY "team_name" DESC`})
+	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "public"."teams" WHERE "team_name" LIKE $1 ESCAPE '\' AND "token" > $2 ORDER BY "team_name" DESC`})
 	// no matches
 	teams, err = team.FindMany(t.Context(), db, team.Where().TeamName("jim"))
 	is.NoErr(err)
@@ -437,6 +437,32 @@ func TestWhere(t *testing.T) {
 	is.Equal(find(team.Where().Scope([]string{"chat"})), []string{"jack"})
 }
 
+// LIKE's wildcards and escape character in a value match literally
+func TestWhereLike(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "teams")
+	_, err := team.CreateMany(t.Context(), db,
+		team.New().Token(1).TeamName("my_api"),
+		team.New().Token(2).TeamName("myXapi"),
+		team.New().Token(3).TeamName("100%"),
+		team.New().Token(4).TeamName(`back\slash`),
+	)
+	is.NoErr(err)
+	find := func(filter *team.Filter) []string {
+		t.Helper()
+		teams, err := team.FindMany(t.Context(), db, filter, team.OrderBy().TokenAsc())
+		is.NoErr(err)
+		return names(teams)
+	}
+	is.Equal(find(team.Where().TeamNameStartsWith("my_")), []string{"my_api"})
+	is.Equal(find(team.Where().TeamNameNotStartsWith("my_")), []string{"myXapi", "100%", `back\slash`})
+	is.Equal(find(team.Where().TeamNameContains("%")), []string{"100%"})
+	is.Equal(find(team.Where().TeamNameNotContains("_")), []string{"myXapi", "100%", `back\slash`})
+	is.Equal(find(team.Where().TeamNameContains(`\s`)), []string{`back\slash`})
+	is.Equal(find(team.Where().TeamNameEndsWith(`\`)), nil)
+	is.Equal(find(team.Where().TeamNameNotEndsWith("0%")), []string{"my_api", "myXapi", `back\slash`})
+}
+
 func TestWhereOr(t *testing.T) {
 	is := is.New(t)
 	db := connect(t, "teams")
@@ -449,7 +475,7 @@ func TestWhereOr(t *testing.T) {
 	}
 	// each filter's chain is combined with AND, and the Or with the rest of the chain
 	is.Equal(find(team.Where().TokenLt(3).Or(team.Where().TeamName("jack"), team.Where().Active(false).TokenIn(2, 3))), []string{"jack", "jill"})
-	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "token" < $1 AND (("team_name" = $2) OR ("active" = $3 AND "token" = ANY($4))) ORDER BY "token" ASC`})
+	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "public"."teams" WHERE "token" < $1 AND (("team_name" = $2) OR ("active" = $3 AND "token" = ANY($4))) ORDER BY "token" ASC`})
 	is.Equal(find(team.Where().Not(team.Where().TeamName("jack").Active(true))), []string{"jill", "john"})
 	is.Equal(find(team.Where().Not(team.Where().Or(team.Where().Token(1), team.Where().Token(3)))), []string{"jill"})
 	// an empty filter matches every row, and an empty Or none
@@ -519,14 +545,14 @@ func TestUpdate(t *testing.T) {
 	is.Equal(teams[0].Email, nil)
 	is.Equal(teams[0].Token, 2)
 	// set params come before the where params
-	is.Equal(db.queries, []string{`UPDATE "teams" SET "team_name" = $1, "email" = $2 WHERE "team_name" = $3 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
+	is.Equal(db.queries, []string{`UPDATE "public"."teams" SET "team_name" = $1, "email" = $2 WHERE "team_name" = $3 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
 	// nothing to update sets a column to itself, so the rows are still locked
 	db.queries = nil
 	teams, err = team.UpdateMany(t.Context(), db, team.New(), team.Where().TeamName("jane")) //pogo:ignore testing an input without columns
 	is.NoErr(err)
 	is.Equal(len(teams), 1)
 	is.Equal(teams[0].TeamName, "jane")
-	is.Equal(db.queries, []string{`UPDATE "teams" SET "id" = "id" WHERE "team_name" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
+	is.Equal(db.queries, []string{`UPDATE "public"."teams" SET "id" = "id" WHERE "team_name" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
 }
 
 func TestUpdateBy(t *testing.T) {
@@ -570,7 +596,7 @@ func TestDelete(t *testing.T) {
 	row, err := team.DeleteByToken(t.Context(), db, 1)
 	is.NoErr(err)
 	is.Equal(row.TeamName, "jack")
-	is.Equal(db.queries, []string{`DELETE FROM "teams" WHERE "token" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
+	is.Equal(db.queries, []string{`DELETE FROM "public"."teams" WHERE "token" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
 	row, err = team.DeleteByID(t.Context(), db, teams[1].ID)
 	is.NoErr(err)
 	is.Equal(row.TeamName, "jill")
@@ -588,7 +614,7 @@ func TestDeleteMany(t *testing.T) {
 	teams, err := team.DeleteMany(t.Context(), db, team.Where().TokenGte(2))
 	is.NoErr(err)
 	is.Equal(len(teams), 2)
-	is.Equal(db.queries, []string{`DELETE FROM "teams" WHERE "token" >= $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
+	is.Equal(db.queries, []string{`DELETE FROM "public"."teams" WHERE "token" >= $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
 	remaining, err := team.FindMany(t.Context(), db)
 	is.NoErr(err)
 	is.Equal(names(remaining), []string{"jack"})
@@ -601,7 +627,7 @@ func TestUpsert(t *testing.T) {
 	row, err := cron.UpsertByJob(t.Context(), db, cron.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
 	is.Equal(row.Job, "standup")
-	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`})
+	is.Equal(db.queries, []string{`INSERT INTO "public"."crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`})
 	// updates the set columns
 	updated, err := cron.UpsertByJob(t.Context(), db, cron.New().Job("standup").Frequency("weekly"))
 	is.NoErr(err)
@@ -648,7 +674,7 @@ func TestLimit(t *testing.T) {
 	teams, err := team.FindMany(t.Context(), db, team.Where().TokenGt(0), order, team.Limit(2), team.Offset(1))
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jill", "john"})
-	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" WHERE "token" > $1 ORDER BY "token" ASC LIMIT $2 OFFSET $3`})
+	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "public"."teams" WHERE "token" > $1 ORDER BY "token" ASC LIMIT $2 OFFSET $3`})
 	// pages
 	teams, err = team.FindMany(t.Context(), db, order, team.Limit(2))
 	is.NoErr(err)
@@ -661,7 +687,7 @@ func TestLimit(t *testing.T) {
 	teams, err = team.FindMany(t.Context(), db, order, team.Limit(1), team.Limit(2))
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jack", "jill"})
-	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" ORDER BY "token" ASC LIMIT $1`})
+	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "public"."teams" ORDER BY "token" ASC LIMIT $1`})
 	// find always limits to 1, but uses the offset
 	teamRow, err := team.Find(t.Context(), db, order, team.Limit(10), team.Offset(1))
 	is.NoErr(err)
@@ -684,11 +710,11 @@ func TestUpdateDeleteAll(t *testing.T) {
 	teams, err := team.UpdateAll(ctx, db, team.New().CostPerUser(5))
 	is.NoErr(err)
 	is.Equal(len(teams), 3)
-	is.Equal(db.queries[0], `UPDATE "teams" SET "cost_per_user" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
+	is.Equal(db.queries[0], `UPDATE "public"."teams" SET "cost_per_user" = $1 RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
 	teams, err = team.DeleteAll(ctx, db)
 	is.NoErr(err)
 	is.Equal(len(teams), 3)
-	is.Equal(db.queries[1], `DELETE FROM "teams" RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
+	is.Equal(db.queries[1], `DELETE FROM "public"."teams" RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
 }
 
 // conditions and includes from another table don't compile, and neither do
@@ -724,7 +750,7 @@ func TestOrder(t *testing.T) {
 	teams, err := team.FindMany(t.Context(), db, team.OrderBy().ActiveAsc().TokenDesc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jill", "john", "jack"})
-	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" ORDER BY "active" ASC, "token" DESC`})
+	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "public"."teams" ORDER BY "active" ASC, "token" DESC`})
 	teams, err = team.FindMany(t.Context(), db, team.OrderBy().ActiveDesc().TeamNameAsc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jack", "john", "jill"})
@@ -738,7 +764,7 @@ func TestOrderNulls(t *testing.T) {
 	teams, err := team.FindMany(t.Context(), db, team.OrderBy().EmailAscNullsFirst().TokenAsc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jack", "john", "jill"})
-	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "teams" ORDER BY "email" ASC NULLS FIRST, "token" ASC`})
+	is.Equal(db.queries, []string{`SELECT "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user" FROM "public"."teams" ORDER BY "email" ASC NULLS FIRST, "token" ASC`})
 	teams, err = team.FindMany(t.Context(), db, team.OrderBy().EmailDescNullsLast().TokenAsc())
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"jill", "jack", "john"})
@@ -766,7 +792,7 @@ func TestUpsertWith(t *testing.T) {
 	is.NoErr(err)
 	is.True(hostRow.CreatedAt.Equal(created))
 	is.True(hostRow.UpdatedAt.Equal(updated))
-	is.Equal(db.queries, []string{`INSERT INTO "hosts" ("name", "created_at", "updated_at") VALUES ($1, $2, $3) ON CONFLICT ("name") DO UPDATE SET "updated_at" = $4 RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`})
+	is.Equal(db.queries, []string{`INSERT INTO "public"."hosts" ("name", "created_at", "updated_at") VALUES ($1, $2, $3) ON CONFLICT ("name") DO UPDATE SET "updated_at" = $4 RETURNING "id", "name", "created_at", "updated_at", "crawl_key", "crawled_at"`})
 	// the update's values can differ from the created ones
 	_, err = cron.Create(ctx, db, cron.New().Job("standup").Frequency("daily"))
 	is.NoErr(err)
@@ -789,7 +815,7 @@ func TestFindOrCreate(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(found.ID, cronRow.ID)
 	is.Equal(*found.Frequency, "daily")
-	is.Equal(db.queries, []string{`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job" RETURNING "id", "job", "frequency"`})
+	is.Equal(db.queries, []string{`INSERT INTO "public"."crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job" RETURNING "id", "job", "frequency"`})
 	// an empty update is the same
 	found, err = cron.UpsertWithByJob(ctx, db, cron.New().Job("standup").Frequency("weekly"), cron.New())
 	is.NoErr(err)
@@ -827,9 +853,9 @@ func TestUpsertMany(t *testing.T) {
 	// one batch, where each input only updates its own columns
 	is.Equal(db.batches, 1)
 	is.Equal(db.queries, []string{
-		`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`,
-		`INSERT INTO "crons" ("job") VALUES ($1) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job" RETURNING "id", "job", "frequency"`,
-		`INSERT INTO "crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`,
+		`INSERT INTO "public"."crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`,
+		`INSERT INTO "public"."crons" ("job") VALUES ($1) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job" RETURNING "id", "job", "frequency"`,
+		`INSERT INTO "public"."crons" ("job", "frequency") VALUES ($1, $2) ON CONFLICT ("job") DO UPDATE SET "job" = excluded."job", "frequency" = excluded."frequency" RETURNING "id", "job", "frequency"`,
 	})
 	// nothing to upsert
 	db.queries, db.batches = nil, 0
@@ -897,7 +923,7 @@ func TestFallbackTypes(t *testing.T) {
 	is.Equal(*row.Duration, "1 day")
 	is.Equal(*row.Location, "(1,2)")
 	is.Equal(*row.Pair, "(1,hi)")
-	is.Equal(db.queries, []string{`INSERT INTO "measurements" ("ratio", "duration", "location", "pair") VALUES ($1, $2, $3, $4) RETURNING "id", "ratio", "duration"::text, "location"::text, "pair"::text`})
+	is.Equal(db.queries, []string{`INSERT INTO "public"."measurements" ("ratio", "duration", "location", "pair") VALUES ($1, $2, $3, $4) RETURNING "id", "ratio", "duration"::text, "location"::text, "pair"::text`})
 	row, err = measurement.FindByID(ctx, db, row.ID)
 	is.NoErr(err)
 	is.Equal(*row.Location, "(1,2)")
@@ -939,7 +965,7 @@ func TestEnumArrays(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(history.Statuses, []pogo.ReportStatus{pogo.ReportStatusAsked, pogo.ReportStatusSkip})
 	is.Equal(history.Previous, nil)
-	is.Equal(db.queries, []string{`INSERT INTO "report_histories" ("statuses", "previous") VALUES ($1::text[]::"report_status"[], $2::text[]::"report_status"[]) RETURNING "id", "statuses"::text[], "previous"::text[]`})
+	is.Equal(db.queries, []string{`INSERT INTO "public"."report_histories" ("statuses", "previous") VALUES ($1::text[]::"public"."report_status"[], $2::text[]::"public"."report_status"[]) RETURNING "id", "statuses"::text[], "previous"::text[]`})
 	// filters
 	histories, err := reporthistory.FindMany(ctx, db, reporthistory.Where().StatusesAll([]pogo.ReportStatus{pogo.ReportStatusSkip}).NullablePrevious(nil))
 	is.NoErr(err)
@@ -1036,8 +1062,8 @@ func TestIncludeHasMany(t *testing.T) {
 	// in a transaction, so the queries read the same snapshot
 	is.Equal(db.queries, []string{
 		`begin isolation level repeatable read read only`,
-		`SELECT "id", "name" FROM "orgs" ORDER BY "id" ASC`,
-		`SELECT "id", "org_id", "slug" FROM "projects" WHERE "org_id" = ANY($1) ORDER BY "slug" DESC`,
+		`SELECT "id", "name" FROM "public"."orgs" ORDER BY "id" ASC`,
+		`SELECT "id", "org_id", "slug" FROM "public"."projects" WHERE "org_id" = ANY($1) ORDER BY "slug" DESC`,
 		`rollback`,
 	})
 	is.Equal(pluck(orgs[0].Projects, func(p *pogo.Project) string { return p.Slug }), []string{"web", "api"})
@@ -1054,7 +1080,7 @@ func TestIncludeBelongsTo(t *testing.T) {
 	lanes, err := lane.FindMany(t.Context(), db, lane.OrderBy().IDAsc(), lane.Include().Manager().Project())
 	is.NoErr(err)
 	is.Equal(len(db.queries), 5)
-	is.Equal(db.queries[2], `SELECT "id", "org_id", "name" FROM "members" WHERE "id" = ANY($1)`)
+	is.Equal(db.queries[2], `SELECT "id", "org_id", "name" FROM "public"."members" WHERE "id" = ANY($1)`)
 	is.Equal(lanes[0].Manager.Name, "ann")
 	is.Equal(lanes[0].Project.Slug, "api")
 	// the lanes share the project
@@ -1090,9 +1116,9 @@ func TestIncludeManyToMany(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(db.queries, []string{
 		`begin isolation level repeatable read read only`,
-		`SELECT "id", "lane_id", "parent_id", "title" FROM "cards" ORDER BY "id" ASC`,
-		`SELECT "card_id", "label_id" FROM "cards_labels" WHERE "card_id" = ANY($1)`,
-		`SELECT "id", "name" FROM "labels" WHERE "id" = ANY($1) ORDER BY "name" DESC`,
+		`SELECT "id", "lane_id", "parent_id", "title" FROM "public"."cards" ORDER BY "id" ASC`,
+		`SELECT "card_id", "label_id" FROM "public"."cards_labels" WHERE "card_id" = ANY($1)`,
+		`SELECT "id", "name" FROM "public"."labels" WHERE "id" = ANY($1) ORDER BY "name" DESC`,
 		`rollback`,
 	})
 	name := func(row *pogo.Label) string { return row.Name }
@@ -1142,7 +1168,7 @@ func TestIncludeConditions(t *testing.T) {
 	// the conditions filter what's included, not which rows are found
 	orgs, err := org.FindMany(t.Context(), db, org.OrderBy().IDAsc(), org.Include().Projects(project.Where().Slug("web")))
 	is.NoErr(err)
-	is.Equal(db.queries[2], `SELECT "id", "org_id", "slug" FROM "projects" WHERE "org_id" = ANY($1) AND "slug" = $2`)
+	is.Equal(db.queries[2], `SELECT "id", "org_id", "slug" FROM "public"."projects" WHERE "org_id" = ANY($1) AND "slug" = $2`)
 	is.Equal(len(orgs), 2)
 	is.Equal(pluck(orgs[0].Projects, func(p *pogo.Project) string { return p.Slug }), []string{"web"})
 }
@@ -1156,7 +1182,7 @@ func TestIncludeNoRows(t *testing.T) {
 	is.Equal(len(orgs), 0)
 	is.Equal(db.queries, []string{
 		`begin isolation level repeatable read read only`,
-		`SELECT "id", "name" FROM "orgs" WHERE "name" = $1`,
+		`SELECT "id", "name" FROM "public"."orgs" WHERE "name" = $1`,
 		`rollback`,
 	})
 }
@@ -1202,9 +1228,9 @@ func TestIncludeSnapshot(t *testing.T) {
 	createOrgs(t, db)
 	// delete the project, and its lanes, after the lanes are found
 	db.before = func(sql string) {
-		if strings.HasPrefix(sql, `SELECT "id", "org_id", "slug" FROM "projects"`) {
+		if strings.HasPrefix(sql, `SELECT "id", "org_id", "slug" FROM "public"."projects"`) {
 			db.before = nil
-			_, err := db.Exec(ctx, `DELETE FROM "projects" WHERE "id" = 1`)
+			_, err := db.Exec(ctx, `DELETE FROM "public"."projects" WHERE "id" = 1`)
 			is.NoErr(err)
 		}
 	}
@@ -1275,7 +1301,7 @@ func TestWhereBelongsTo(t *testing.T) {
 	createOrgs(t, db)
 	lanes, err := lane.FindMany(t.Context(), db, lane.Where().Manager(member.Where().Name("ann")))
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`SELECT "id", "project_id", "manager_id", "reviewer_id", "name" FROM "lanes" WHERE "manager_id" IN (SELECT "id" FROM "members" WHERE "name" = $1)`})
+	is.Equal(db.queries, []string{`SELECT "id", "project_id", "manager_id", "reviewer_id", "name" FROM "public"."lanes" WHERE "manager_id" IN (SELECT "id" FROM "public"."members" WHERE "name" = $1)`})
 	is.Equal(pluck(lanes, func(l *pogo.Lane) string { return l.Name }), []string{"todo"})
 	// a foreign key to its own table
 	cards, err := card.FindMany(t.Context(), db, card.Where().Parent(card.Where().Title("one")))
@@ -1285,7 +1311,7 @@ func TestWhereBelongsTo(t *testing.T) {
 	db.queries = nil
 	members, err := member.FindMany(t.Context(), db, member.Where().Not(member.Where().LanesByManager(lane.Where())))
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`SELECT "id", "org_id", "name" FROM "members" WHERE NOT ("id" IN (SELECT "manager_id" FROM "lanes" WHERE "manager_id" IS NOT NULL))`})
+	is.Equal(db.queries, []string{`SELECT "id", "org_id", "name" FROM "public"."members" WHERE NOT ("id" IN (SELECT "manager_id" FROM "public"."lanes" WHERE "manager_id" IS NOT NULL))`})
 	is.Equal(pluck(members, func(m *pogo.Member) string { return m.Name }), []string{"bob"})
 }
 
@@ -1297,7 +1323,7 @@ func TestWhereHasMany(t *testing.T) {
 	// any project matches
 	orgs, err := org.FindMany(ctx, db, org.Where().Projects(project.Where()))
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "orgs" WHERE "id" IN (SELECT "org_id" FROM "projects")`})
+	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "public"."orgs" WHERE "id" IN (SELECT "org_id" FROM "public"."projects")`})
 	is.Equal(pluck(orgs, func(o *pogo.Org) string { return o.Name }), []string{"acme"})
 	// has one
 	members, err := member.FindMany(ctx, db, member.Where().Agent(agent.Where().Model("opus")))
@@ -1307,7 +1333,7 @@ func TestWhereHasMany(t *testing.T) {
 	db.queries = nil
 	cards, err := card.FindMany(ctx, db, card.OrderBy().IDAsc(), card.Where().Labels(label.Where().Name("feature")))
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`SELECT "id", "lane_id", "parent_id", "title" FROM "cards" WHERE "id" IN (SELECT "card_id" FROM "cards_labels" WHERE "label_id" IN (SELECT "id" FROM "labels" WHERE "name" = $1)) ORDER BY "id" ASC`})
+	is.Equal(db.queries, []string{`SELECT "id", "lane_id", "parent_id", "title" FROM "public"."cards" WHERE "id" IN (SELECT "card_id" FROM "public"."cards_labels" WHERE "label_id" IN (SELECT "id" FROM "public"."labels" WHERE "name" = $1)) ORDER BY "id" ASC`})
 	is.Equal(pluck(cards, func(c *pogo.Card) string { return c.Title }), []string{"one", "two"})
 }
 
@@ -1319,7 +1345,7 @@ func TestWhereNested(t *testing.T) {
 	where := org.Where().Name("acme").Projects(project.Where().Slug("api").Lanes(lane.Where().Manager(member.Where().Name("ann"))))
 	orgs, err := org.FindMany(t.Context(), db, where, org.Limit(5))
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "orgs" WHERE "name" = $1 AND "id" IN (SELECT "org_id" FROM "projects" WHERE "slug" = $2 AND "id" IN (SELECT "project_id" FROM "lanes" WHERE "manager_id" IN (SELECT "id" FROM "members" WHERE "name" = $3))) LIMIT $4`})
+	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "public"."orgs" WHERE "name" = $1 AND "id" IN (SELECT "org_id" FROM "public"."projects" WHERE "slug" = $2 AND "id" IN (SELECT "project_id" FROM "public"."lanes" WHERE "manager_id" IN (SELECT "id" FROM "public"."members" WHERE "name" = $3))) LIMIT $4`})
 	is.Equal(len(orgs), 1)
 	orgs, err = org.FindMany(t.Context(), db, org.Where().Projects(project.Where().Lanes(lane.Where().Manager(member.Where().Name("bob")))))
 	is.NoErr(err)
@@ -1328,7 +1354,7 @@ func TestWhereNested(t *testing.T) {
 	db.queries = nil
 	orgs, err = org.FindMany(t.Context(), db, org.Where().Projects(project.Where().Or(project.Where().Slug("none"), project.Where().Slug("web"))))
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "orgs" WHERE "id" IN (SELECT "org_id" FROM "projects" WHERE (("slug" = $1) OR ("slug" = $2)))`})
+	is.Equal(db.queries, []string{`SELECT "id", "name" FROM "public"."orgs" WHERE "id" IN (SELECT "org_id" FROM "public"."projects" WHERE (("slug" = $1) OR ("slug" = $2)))`})
 	is.Equal(pluck(orgs, func(o *pogo.Org) string { return o.Name }), []string{"acme"})
 }
 
@@ -1358,14 +1384,14 @@ func TestIncludeLimit(t *testing.T) {
 	// the newest card in each lane
 	lanes, err := lane.FindMany(ctx, db, lane.OrderBy().IDAsc(), lane.Include().Cards(card.OrderBy().IDDesc(), card.Limit(1)))
 	is.NoErr(err)
-	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" DESC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1)) AS "_pogo_rows" WHERE "_pogo_row" <= $2 ORDER BY "id" DESC`)
+	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" DESC) AS "_pogo_row" FROM "public"."cards" WHERE "lane_id" = ANY($1)) AS "_pogo_rows" WHERE "_pogo_row" <= $2 ORDER BY "id" DESC`)
 	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
 	is.Equal(pluck(lanes[1].Cards, title), []string{"three"})
 	// params are numbered after the filters, and the offset is skipped first
 	db.queries = nil
 	lanes, err = lane.FindMany(ctx, db, lane.OrderBy().IDAsc(), lane.Include().Cards(card.Where().TitleNot("zero"), card.OrderBy().IDAsc(), card.Offset(1), card.Limit(1)))
 	is.NoErr(err)
-	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" ASC) AS "_pogo_row" FROM "cards" WHERE "lane_id" = ANY($1) AND "title" != $2) AS "_pogo_rows" WHERE "_pogo_row" > $3 AND "_pogo_row" <= $4 ORDER BY "id" ASC`)
+	is.Equal(db.queries[2], `SELECT "id", "lane_id", "parent_id", "title" FROM (SELECT *, row_number() OVER (PARTITION BY "lane_id" ORDER BY "id" ASC) AS "_pogo_row" FROM "public"."cards" WHERE "lane_id" = ANY($1) AND "title" != $2) AS "_pogo_rows" WHERE "_pogo_row" > $3 AND "_pogo_row" <= $4 ORDER BY "id" ASC`)
 	is.Equal(pluck(lanes[0].Cards, title), []string{"two"})
 	is.Equal(lanes[1].Cards, []*pogo.Card{})
 	// the rows found are still limited as a whole
@@ -1386,8 +1412,8 @@ func TestIncludeLimitManyToMany(t *testing.T) {
 	cards, err := card.FindMany(ctx, db, card.OrderBy().IDAsc(), include)
 	is.NoErr(err)
 	// the limit applies to each card's links, so only the labels in them are found
-	is.Equal(db.queries[2], `SELECT "_pogo_parent", "_pogo_child" FROM (SELECT *, row_number() OVER (PARTITION BY "_pogo_parent" ORDER BY "name" ASC) AS "_pogo_row" FROM "labels" JOIN (SELECT "card_id" AS "_pogo_parent", "label_id" AS "_pogo_child" FROM "cards_labels" WHERE "card_id" = ANY($1)) AS "_pogo_join" ON "_pogo_join"."_pogo_child" = "labels"."id" WHERE "name" != $2) AS "_pogo_rows" WHERE "_pogo_row" <= $3 ORDER BY "name" ASC`)
-	is.Equal(db.queries[3], `SELECT "id", "name" FROM "labels" WHERE "id" = ANY($1) AND "name" != $2 ORDER BY "name" ASC`)
+	is.Equal(db.queries[2], `SELECT "_pogo_parent", "_pogo_child" FROM (SELECT *, row_number() OVER (PARTITION BY "_pogo_parent" ORDER BY "name" ASC) AS "_pogo_row" FROM "public"."labels" JOIN (SELECT "card_id" AS "_pogo_parent", "label_id" AS "_pogo_child" FROM "public"."cards_labels" WHERE "card_id" = ANY($1)) AS "_pogo_join" ON "_pogo_join"."_pogo_child" = "public"."labels"."id" WHERE "name" != $2) AS "_pogo_rows" WHERE "_pogo_row" <= $3 ORDER BY "name" ASC`)
+	is.Equal(db.queries[3], `SELECT "id", "name" FROM "public"."labels" WHERE "id" = ANY($1) AND "name" != $2 ORDER BY "name" ASC`)
 	is.Equal(pluck(cards[0].Labels, name), []string{"bug"})
 	is.Equal(pluck(cards[1].Labels, name), []string{"feature"})
 	is.Equal(cards[2].Labels, []*pogo.Label{})
@@ -1454,7 +1480,7 @@ func TestLock(t *testing.T) {
 	found, err := project.Find(ctx, tx, project.OrderBy().IDAsc(), project.ForUpdate())
 	is.NoErr(err)
 	is.Equal(found.Slug, "api")
-	is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "projects" ORDER BY "id" ASC LIMIT $1 FOR UPDATE`})
+	is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "public"."projects" ORDER BY "id" ASC LIMIT $1 FOR UPDATE`})
 	// another transaction can't lock the row without waiting
 	other := begin(t, db)
 	_, err = project.FindByID(ctx, other, found.ID, project.ForUpdate().NoWait())
@@ -1530,13 +1556,13 @@ func TestLockStrengths(t *testing.T) {
 		projects, err := project.FindMany(ctx, tx, project.Where().Slug("api"), test.lock)
 		is.NoErr(err)
 		is.Equal(len(projects), 1)
-		is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "projects" WHERE "slug" = $1 ` + test.expect})
+		is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "public"."projects" WHERE "slug" = $1 ` + test.expect})
 	}
 	// the last lock is used
 	db.queries = nil
 	_, err := project.FindMany(ctx, tx, project.ForShare(), project.ForUpdate())
 	is.NoErr(err)
-	is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "projects" FOR UPDATE`})
+	is.Equal(db.queries, []string{`SELECT "id", "org_id", "slug" FROM "public"."projects" FOR UPDATE`})
 }
 
 // locks are released at the end of a statement outside a transaction, so
@@ -1579,8 +1605,8 @@ func TestLockInclude(t *testing.T) {
 	is.Equal(len(acme.Projects), 2)
 	// the includes run in the transaction, not a snapshot
 	is.Equal(db.queries, []string{
-		`SELECT "id", "name" FROM "orgs" WHERE "id" = $1 FOR UPDATE`,
-		`SELECT "id", "org_id", "slug" FROM "projects" WHERE "org_id" = ANY($1) ORDER BY "id" ASC FOR UPDATE`,
+		`SELECT "id", "name" FROM "public"."orgs" WHERE "id" = $1 FOR UPDATE`,
+		`SELECT "id", "org_id", "slug" FROM "public"."projects" WHERE "org_id" = ANY($1) ORDER BY "id" ASC FOR UPDATE`,
 	})
 	other := begin(t, db)
 	_, err = project.FindByID(ctx, other, 2, project.ForUpdate().NoWait())
@@ -1635,9 +1661,9 @@ func TestLockManyToMany(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(len(cards[0].Labels), 2)
 	is.Equal(db.queries, []string{
-		`SELECT "id", "lane_id", "parent_id", "title" FROM "cards" ORDER BY "id" ASC`,
-		`SELECT "card_id", "label_id" FROM "cards_labels" WHERE "card_id" = ANY($1)`,
-		`SELECT "id", "name" FROM "labels" WHERE "id" = ANY($1) ORDER BY "name" ASC FOR UPDATE`,
+		`SELECT "id", "lane_id", "parent_id", "title" FROM "public"."cards" ORDER BY "id" ASC`,
+		`SELECT "card_id", "label_id" FROM "public"."cards_labels" WHERE "card_id" = ANY($1)`,
+		`SELECT "id", "name" FROM "public"."labels" WHERE "id" = ANY($1) ORDER BY "name" ASC FOR UPDATE`,
 	})
 	other := begin(t, db)
 	_, err = cardlabel.FindMany(ctx, other, cardlabel.ForUpdate().NoWait())

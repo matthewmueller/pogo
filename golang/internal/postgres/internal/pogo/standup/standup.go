@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Standup]
 
 // table describes the `standups` table
 var table = &pogo.Table[Standup]{
-	Name:     `"standups"`,
+	Name:     `"public"."standups"`,
 	Singular: "standup",
 	Select:   `"id", "team_id", "name", "channel", "time", "timezone"`,
 	Columns:  []string{`"id"`, `"team_id"`, `"name"`, `"channel"`, `"time"`, `"timezone"`},
@@ -28,11 +28,11 @@ var table = &pogo.Table[Standup]{
 
 // tables whose rows are included
 var (
-	teamsTable            = &pogo.Table[pogo.Team]{Name: `"teams"`, Select: `"id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`}
-	postsTable            = &pogo.Table[pogo.Post]{Name: `"posts"`, Select: `"id", "standup_id", "created_at"`}
-	questionsTable        = &pogo.Table[pogo.Question]{Name: `"questions"`, Select: `"id", "standup_id", "order", "question"`}
-	reportsTable          = &pogo.Table[pogo.Report]{Name: `"reports"`, Select: `"id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`}
-	standupTeammatesTable = &pogo.Table[pogo.StandupTeammate]{Name: `"standups_teammates"`, Select: `"id", "standup_id", "teammate_id", "status", "time", "owner"`}
+	teamsTable            = &pogo.Table[pogo.Team]{Name: `"public"."teams"`, Select: `"id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`}
+	postsTable            = &pogo.Table[pogo.Post]{Name: `"public"."posts"`, Select: `"id", "standup_id", "created_at"`}
+	questionsTable        = &pogo.Table[pogo.Question]{Name: `"public"."questions"`, Select: `"id", "standup_id", "order", "question"`}
+	reportsTable          = &pogo.Table[pogo.Report]{Name: `"public"."reports"`, Select: `"id", "teammate_id", "standup_id", "post_id", "status", "timestamp"`}
+	standupTeammatesTable = &pogo.Table[pogo.StandupTeammate]{Name: `"public"."standups_teammates"`, Select: `"id", "standup_id", "teammate_id", "status", "time", "owner"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -445,37 +445,37 @@ func (f *Filter) NameNot(value string) *Filter {
 
 // NameContains filters rows where `name` contains value
 func (f *Filter) NameContains(value string) *Filter {
-	f.filters().Add(`"name" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NameNotContains filters rows where `name` doesn't contain value
 func (f *Filter) NameNotContains(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // NameStartsWith filters rows where `name` starts with value
 func (f *Filter) NameStartsWith(value string) *Filter {
-	f.filters().Add(`"name" LIKE %s || '%%'`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NameNotStartsWith filters rows where `name` doesn't start with value
 func (f *Filter) NameNotStartsWith(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // NameEndsWith filters rows where `name` ends with value
 func (f *Filter) NameEndsWith(value string) *Filter {
-	f.filters().Add(`"name" LIKE '%%' || %s`, value)
+	f.filters().Add(`"name" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // NameNotEndsWith filters rows where `name` doesn't end with value
 func (f *Filter) NameNotEndsWith(value string) *Filter {
-	f.filters().Add(`"name" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"name" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -529,37 +529,37 @@ func (f *Filter) ChannelNot(value string) *Filter {
 
 // ChannelContains filters rows where `channel` contains value
 func (f *Filter) ChannelContains(value string) *Filter {
-	f.filters().Add(`"channel" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"channel" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ChannelNotContains filters rows where `channel` doesn't contain value
 func (f *Filter) ChannelNotContains(value string) *Filter {
-	f.filters().Add(`"channel" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"channel" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // ChannelStartsWith filters rows where `channel` starts with value
 func (f *Filter) ChannelStartsWith(value string) *Filter {
-	f.filters().Add(`"channel" LIKE %s || '%%'`, value)
+	f.filters().Add(`"channel" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ChannelNotStartsWith filters rows where `channel` doesn't start with value
 func (f *Filter) ChannelNotStartsWith(value string) *Filter {
-	f.filters().Add(`"channel" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"channel" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // ChannelEndsWith filters rows where `channel` ends with value
 func (f *Filter) ChannelEndsWith(value string) *Filter {
-	f.filters().Add(`"channel" LIKE '%%' || %s`, value)
+	f.filters().Add(`"channel" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // ChannelNotEndsWith filters rows where `channel` doesn't end with value
 func (f *Filter) ChannelNotEndsWith(value string) *Filter {
-	f.filters().Add(`"channel" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"channel" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -613,37 +613,37 @@ func (f *Filter) TimeNot(value string) *Filter {
 
 // TimeContains filters rows where `time` contains value
 func (f *Filter) TimeContains(value string) *Filter {
-	f.filters().Add(`"time" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"time" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TimeNotContains filters rows where `time` doesn't contain value
 func (f *Filter) TimeNotContains(value string) *Filter {
-	f.filters().Add(`"time" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"time" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TimeStartsWith filters rows where `time` starts with value
 func (f *Filter) TimeStartsWith(value string) *Filter {
-	f.filters().Add(`"time" LIKE %s || '%%'`, value)
+	f.filters().Add(`"time" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TimeNotStartsWith filters rows where `time` doesn't start with value
 func (f *Filter) TimeNotStartsWith(value string) *Filter {
-	f.filters().Add(`"time" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"time" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TimeEndsWith filters rows where `time` ends with value
 func (f *Filter) TimeEndsWith(value string) *Filter {
-	f.filters().Add(`"time" LIKE '%%' || %s`, value)
+	f.filters().Add(`"time" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // TimeNotEndsWith filters rows where `time` doesn't end with value
 func (f *Filter) TimeNotEndsWith(value string) *Filter {
-	f.filters().Add(`"time" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"time" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -697,37 +697,37 @@ func (f *Filter) TimezoneNot(value string) *Filter {
 
 // TimezoneContains filters rows where `timezone` contains value
 func (f *Filter) TimezoneContains(value string) *Filter {
-	f.filters().Add(`"timezone" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"timezone" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TimezoneNotContains filters rows where `timezone` doesn't contain value
 func (f *Filter) TimezoneNotContains(value string) *Filter {
-	f.filters().Add(`"timezone" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"timezone" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TimezoneStartsWith filters rows where `timezone` starts with value
 func (f *Filter) TimezoneStartsWith(value string) *Filter {
-	f.filters().Add(`"timezone" LIKE %s || '%%'`, value)
+	f.filters().Add(`"timezone" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TimezoneNotStartsWith filters rows where `timezone` doesn't start with value
 func (f *Filter) TimezoneNotStartsWith(value string) *Filter {
-	f.filters().Add(`"timezone" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"timezone" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TimezoneEndsWith filters rows where `timezone` ends with value
 func (f *Filter) TimezoneEndsWith(value string) *Filter {
-	f.filters().Add(`"timezone" LIKE '%%' || %s`, value)
+	f.filters().Add(`"timezone" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // TimezoneNotEndsWith filters rows where `timezone` doesn't end with value
 func (f *Filter) TimezoneNotEndsWith(value string) *Filter {
-	f.filters().Add(`"timezone" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"timezone" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

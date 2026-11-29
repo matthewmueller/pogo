@@ -337,8 +337,8 @@ func TestV1Crons(t *testing.T) {
 	equalJSON(t, row, `{"id":1,"job":"j1"}`)
 }
 
-// v1 generated code for a "jack" schema. The generated code doesn't hardcode a
-// schema anymore, so the search_path picks it at runtime.
+// tables are qualified with their schema, so another search_path at runtime
+// doesn't pick another schema's table with the same name
 func TestV1SearchPath(t *testing.T) {
 	is := is.New(t)
 	ctx := t.Context()
@@ -362,11 +362,15 @@ func TestV1SearchPath(t *testing.T) {
 	t.Cleanup(jack.Close)
 	convos, err := convo.FindMany(ctx, jack, convo.Where().UserIn("U0QS7USPJ", "U0QS890N5"))
 	is.NoErr(err)
-	equalJSON(t, convos, `[{"intent":"standup_join","state":{},"user":"U0QS7USPJ"},{"intent":"standup_join","state":{},"user":"U0QS890N5"}]`)
-	// public is untouched
-	convos, err = convo.FindMany(ctx, db, convo.Where().UserIn("U0QS7USPJ", "U0QS890N5"))
-	is.NoErr(err)
 	is.Equal(len(convos), 0)
+	// jack.convos is untouched
+	created, err := convo.Create(ctx, jack, convo.New().User("U0QS7USPK").Intent("standup_join"))
+	is.NoErr(err)
+	t.Cleanup(func() { db.Exec(context.Background(), `delete from public.convos where "user" = 'U0QS7USPK'`) })
+	is.Equal(created.User, "U0QS7USPK")
+	var count int
+	is.NoErr(db.QueryRow(ctx, `select count(*) from jack.convos`).Scan(&count))
+	is.Equal(count, 2)
 }
 
 func TestV1Events(t *testing.T) {

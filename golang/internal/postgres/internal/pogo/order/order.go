@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Order]
 
 // table describes the `orders` table
 var table = &pogo.Table[Order]{
-	Name:     `"orders"`,
+	Name:     `"public"."orders"`,
 	Singular: "order",
 	Select:   `"id", "n"`,
 	Columns:  []string{`"id"`, `"n"`},

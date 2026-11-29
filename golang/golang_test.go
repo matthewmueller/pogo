@@ -159,6 +159,29 @@ func TestGenerateFallback(t *testing.T) {
 	is.True(strings.Contains(file(t, files, "item/item.go"), `"embedding"::text`))
 }
 
+// quotes in names and enum labels are escaped for SQL and Go
+func TestGenerateQuotes(t *testing.T) {
+	is := is.New(t)
+	mood := &types.Enum{Schema: "public", Name: `mood "x"`, Values: []string{`say "hi"`}}
+	catalog := &pogo.Catalog{
+		Enums: []*types.Enum{mood},
+		Tables: []*pogo.Table{{
+			Name: "items",
+			Columns: []*pogo.Column{
+				{Name: "id", Type: &types.Int32{}},
+				{Name: `note "a"`, Type: &types.String{}},
+				{Name: "moods", Type: &types.Array{Inner: mood}},
+			},
+		}},
+	}
+	files, err := generate(t, golang.New(logs.Default(), postgres.Dialect), importPath, catalog)
+	is.NoErr(err)
+	code := file(t, files, "item/item.go")
+	is.True(strings.Contains(code, `"note ""a"""`))
+	is.True(strings.Contains(code, `::text[]::"public"."mood ""x"""[]`))
+	is.True(strings.Contains(file(t, files, "enum.go"), `MoodXSayHi = MoodX("say \"hi\"")`))
+}
+
 // JSON keys aren't Go identifiers, so keywords like type aren't renamed
 func TestGenerateJSONKeys(t *testing.T) {
 	is := is.New(t)

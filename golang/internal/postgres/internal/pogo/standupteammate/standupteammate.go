@@ -19,7 +19,7 @@ type Condition = pogo.Condition[StandupTeammate]
 
 // table describes the `standups_teammates` table
 var table = &pogo.Table[StandupTeammate]{
-	Name:     `"standups_teammates"`,
+	Name:     `"public"."standups_teammates"`,
 	Singular: "standupTeammate",
 	Select:   `"id", "standup_id", "teammate_id", "status", "time", "owner"`,
 	Columns:  []string{`"id"`, `"standup_id"`, `"teammate_id"`, `"status"`, `"time"`, `"owner"`},
@@ -28,8 +28,8 @@ var table = &pogo.Table[StandupTeammate]{
 
 // tables whose rows are included
 var (
-	standupsTable  = &pogo.Table[pogo.Standup]{Name: `"standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
-	teammatesTable = &pogo.Table[pogo.Teammate]{Name: `"teammates"`, Select: `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`}
+	standupsTable  = &pogo.Table[pogo.Standup]{Name: `"public"."standups"`, Select: `"id", "team_id", "name", "channel", "time", "timezone"`}
+	teammatesTable = &pogo.Table[pogo.Teammate]{Name: `"public"."teammates"`, Select: `"id", "team_id", "slack_id", "username", "first_name", "last_name", "email", "avatar", "timezone"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -440,13 +440,13 @@ func (f *Filter) StatusNot(value pogo.StandupTeammateStatus) *Filter {
 
 // StatusIn filters rows where `status` is in values
 func (f *Filter) StatusIn(values ...pogo.StandupTeammateStatus) *Filter {
-	f.filters().Add(`"status" = ANY(%s::text[]::"standup_teammate_status"[])`, append([]pogo.StandupTeammateStatus{}, values...))
+	f.filters().Add(`"status" = ANY(%s::text[]::"public"."standup_teammate_status"[])`, append([]pogo.StandupTeammateStatus{}, values...))
 	return f
 }
 
 // StatusNotIn filters rows where `status` is not in values
 func (f *Filter) StatusNotIn(values ...pogo.StandupTeammateStatus) *Filter {
-	f.filters().Add(`"status" != ALL(%s::text[]::"standup_teammate_status"[])`, append([]pogo.StandupTeammateStatus{}, values...))
+	f.filters().Add(`"status" != ALL(%s::text[]::"public"."standup_teammate_status"[])`, append([]pogo.StandupTeammateStatus{}, values...))
 	return f
 }
 

@@ -19,7 +19,7 @@ type Condition = pogo.Condition[MemberProject]
 
 // table describes the `members_projects` table
 var table = &pogo.Table[MemberProject]{
-	Name:     `"members_projects"`,
+	Name:     `"public"."members_projects"`,
 	Singular: "memberProject",
 	Select:   `"member_id", "project_id", "role"`,
 	Columns:  []string{`"member_id"`, `"project_id"`, `"role"`},
@@ -28,8 +28,8 @@ var table = &pogo.Table[MemberProject]{
 
 // tables whose rows are included
 var (
-	membersTable  = &pogo.Table[pogo.Member]{Name: `"members"`, Select: `"id", "org_id", "name"`}
-	projectsTable = &pogo.Table[pogo.Project]{Name: `"projects"`, Select: `"id", "org_id", "slug"`}
+	membersTable  = &pogo.Table[pogo.Member]{Name: `"public"."members"`, Select: `"id", "org_id", "name"`}
+	projectsTable = &pogo.Table[pogo.Project]{Name: `"public"."projects"`, Select: `"id", "org_id", "slug"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -352,37 +352,37 @@ func (f *Filter) RoleNot(value string) *Filter {
 
 // RoleContains filters rows where `role` contains value
 func (f *Filter) RoleContains(value string) *Filter {
-	f.filters().Add(`"role" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"role" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // RoleNotContains filters rows where `role` doesn't contain value
 func (f *Filter) RoleNotContains(value string) *Filter {
-	f.filters().Add(`"role" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"role" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // RoleStartsWith filters rows where `role` starts with value
 func (f *Filter) RoleStartsWith(value string) *Filter {
-	f.filters().Add(`"role" LIKE %s || '%%'`, value)
+	f.filters().Add(`"role" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // RoleNotStartsWith filters rows where `role` doesn't start with value
 func (f *Filter) RoleNotStartsWith(value string) *Filter {
-	f.filters().Add(`"role" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"role" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // RoleEndsWith filters rows where `role` ends with value
 func (f *Filter) RoleEndsWith(value string) *Filter {
-	f.filters().Add(`"role" LIKE '%%' || %s`, value)
+	f.filters().Add(`"role" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // RoleNotEndsWith filters rows where `role` doesn't end with value
 func (f *Filter) RoleNotEndsWith(value string) *Filter {
-	f.filters().Add(`"role" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"role" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

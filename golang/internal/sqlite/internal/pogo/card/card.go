@@ -404,37 +404,37 @@ func (f *Filter) TitleNot(value string) *Filter {
 
 // TitleContains filters rows where `title` contains value
 func (f *Filter) TitleContains(value string) *Filter {
-	f.filters().Add(`"title" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"title" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TitleNotContains filters rows where `title` doesn't contain value
 func (f *Filter) TitleNotContains(value string) *Filter {
-	f.filters().Add(`"title" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"title" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TitleStartsWith filters rows where `title` starts with value
 func (f *Filter) TitleStartsWith(value string) *Filter {
-	f.filters().Add(`"title" LIKE %s || '%%'`, value)
+	f.filters().Add(`"title" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TitleNotStartsWith filters rows where `title` doesn't start with value
 func (f *Filter) TitleNotStartsWith(value string) *Filter {
-	f.filters().Add(`"title" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"title" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TitleEndsWith filters rows where `title` ends with value
 func (f *Filter) TitleEndsWith(value string) *Filter {
-	f.filters().Add(`"title" LIKE '%%' || %s`, value)
+	f.filters().Add(`"title" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // TitleNotEndsWith filters rows where `title` doesn't end with value
 func (f *Filter) TitleNotEndsWith(value string) *Filter {
-	f.filters().Add(`"title" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"title" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

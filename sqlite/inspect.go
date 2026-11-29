@@ -63,7 +63,7 @@ func (c *Inspector) inspectTables(ctx context.Context) (tables []*pogo.Table, er
 	const query = `
 		SELECT name, sql LIKE 'CREATE VIRTUAL TABLE%' AS virtual
 		FROM sqlite_schema
-		WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+		WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
 		ORDER BY name
 	`
 	rows, err := c.db.QueryContext(ctx, query)

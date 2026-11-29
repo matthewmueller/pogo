@@ -92,14 +92,24 @@ type clause[Row any] struct {
 // Table describes a table to the functions of its package, and to the
 // packages that include its rows. It's used by the generated table packages.
 type Table[Row any] struct {
-	Name     string         // quoted name of the table (e.g. "tasks")
+	Name     string         // quoted name of the table (e.g. "public"."tasks")
 	Singular string         // name of a row in errors (e.g. task)
 	Select   string         // columns read into the row's fields in order
 	Columns  []string       // quoted columns that inputs set, in order of the row's fields
-	Casts    map[int]string // casts the params of columns need, like ::text[]::"status"[] for enum arrays
+	Casts    map[int]string // casts the params of columns need, like ::text[]::"public"."status"[] for enum arrays
 	Defaults []string       // SQL for each column's value in a row that doesn't set it, without DEFAULT in VALUES
 	Touch    string         // quoted column that an update without columns sets to itself, if any can be set
 }
+
+// Like is a LIKE pattern that matches the value literally between the prefix
+// and suffix, by escaping its wildcards and escape character with \. It's used
+// by the generated table packages.
+func (t *Table[Row]) Like(prefix, value, suffix string) string {
+	return prefix + likeEscaper.Replace(value) + suffix
+}
+
+// likeEscaper is shared, since a replacer builds a table on first use
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // Limit the number of rows found
 func (t *Table[Row]) Limit(n int) Condition[Row] {

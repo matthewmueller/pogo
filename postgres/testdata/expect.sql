@@ -282,8 +282,8 @@ create table public.rankings (
 
 create table public.report_histories (
   id int32 not null default nextval('report_histories_id_seq'::regclass),
-  statuses create type public.report_status as enum ('ASKED', 'SKIP', 'COMPLETE')[] not null,
-  previous create type public.report_status as enum ('ASKED', 'SKIP', 'COMPLETE')[],
+  statuses public.report_status[] not null,
+  previous public.report_status[],
   constraint report_histories_pkey primary key(id)
 );
 
@@ -292,7 +292,7 @@ create table public.reports (
   teammate_id int32 not null,
   standup_id int32 not null,
   post_id int32,
-  status create type public.report_status as enum ('ASKED', 'SKIP', 'COMPLETE') not null default 'ASKED'::report_status,
+  status public.report_status not null default 'ASKED'::report_status,
   timestamp int32 not null default nextval('reports_timestamp_seq'::regclass),
   constraint reports_pkey primary key(id),
   constraint reports_teammate_id_post_id_key unique(teammate_id, post_id),
@@ -325,7 +325,7 @@ create table public.standups_teammates (
   id int32 not null default nextval('standups_teammates_id_seq'::regclass),
   standup_id int32 not null,
   teammate_id int32 not null,
-  status create type public.standup_teammate_status as enum ('INVITED', 'ACTIVE', 'INACTIVE') not null,
+  status public.standup_teammate_status not null,
   time time not null,
   owner bool not null default false,
   constraint standups_teammates_pkey primary key(id),

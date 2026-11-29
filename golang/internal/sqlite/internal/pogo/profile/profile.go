@@ -373,37 +373,37 @@ func (f *Filter) BioNot(value string) *Filter {
 
 // BioContains filters rows where `bio` contains value
 func (f *Filter) BioContains(value string) *Filter {
-	f.filters().Add(`"bio" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"bio" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // BioNotContains filters rows where `bio` doesn't contain value
 func (f *Filter) BioNotContains(value string) *Filter {
-	f.filters().Add(`"bio" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"bio" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // BioStartsWith filters rows where `bio` starts with value
 func (f *Filter) BioStartsWith(value string) *Filter {
-	f.filters().Add(`"bio" LIKE %s || '%%'`, value)
+	f.filters().Add(`"bio" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // BioNotStartsWith filters rows where `bio` doesn't start with value
 func (f *Filter) BioNotStartsWith(value string) *Filter {
-	f.filters().Add(`"bio" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"bio" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // BioEndsWith filters rows where `bio` ends with value
 func (f *Filter) BioEndsWith(value string) *Filter {
-	f.filters().Add(`"bio" LIKE '%%' || %s`, value)
+	f.filters().Add(`"bio" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // BioNotEndsWith filters rows where `bio` doesn't end with value
 func (f *Filter) BioNotEndsWith(value string) *Filter {
-	f.filters().Add(`"bio" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"bio" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

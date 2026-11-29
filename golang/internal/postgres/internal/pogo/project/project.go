@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Project]
 
 // table describes the `projects` table
 var table = &pogo.Table[Project]{
-	Name:     `"projects"`,
+	Name:     `"public"."projects"`,
 	Singular: "project",
 	Select:   `"id", "org_id", "slug"`,
 	Columns:  []string{`"id"`, `"org_id"`, `"slug"`},
@@ -28,10 +28,10 @@ var table = &pogo.Table[Project]{
 
 // tables whose rows are included
 var (
-	orgsTable           = &pogo.Table[pogo.Org]{Name: `"orgs"`, Select: `"id", "name"`}
-	lanesTable          = &pogo.Table[pogo.Lane]{Name: `"lanes"`, Select: `"id", "project_id", "manager_id", "reviewer_id", "name"`}
-	memberProjectsTable = &pogo.Table[pogo.MemberProject]{Name: `"members_projects"`, Select: `"member_id", "project_id", "role"`}
-	membersTable        = &pogo.Table[pogo.Member]{Name: `"members"`, Select: `"id", "org_id", "name"`}
+	orgsTable           = &pogo.Table[pogo.Org]{Name: `"public"."orgs"`, Select: `"id", "name"`}
+	lanesTable          = &pogo.Table[pogo.Lane]{Name: `"public"."lanes"`, Select: `"id", "project_id", "manager_id", "reviewer_id", "name"`}
+	memberProjectsTable = &pogo.Table[pogo.MemberProject]{Name: `"public"."members_projects"`, Select: `"member_id", "project_id", "role"`}
+	membersTable        = &pogo.Table[pogo.Member]{Name: `"public"."members"`, Select: `"id", "org_id", "name"`}
 )
 
 // New starts an input that sets columns for [Create], [UpdateMany] and the
@@ -326,37 +326,37 @@ func (f *Filter) SlugNot(value string) *Filter {
 
 // SlugContains filters rows where `slug` contains value
 func (f *Filter) SlugContains(value string) *Filter {
-	f.filters().Add(`"slug" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"slug" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SlugNotContains filters rows where `slug` doesn't contain value
 func (f *Filter) SlugNotContains(value string) *Filter {
-	f.filters().Add(`"slug" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"slug" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // SlugStartsWith filters rows where `slug` starts with value
 func (f *Filter) SlugStartsWith(value string) *Filter {
-	f.filters().Add(`"slug" LIKE %s || '%%'`, value)
+	f.filters().Add(`"slug" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SlugNotStartsWith filters rows where `slug` doesn't start with value
 func (f *Filter) SlugNotStartsWith(value string) *Filter {
-	f.filters().Add(`"slug" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"slug" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // SlugEndsWith filters rows where `slug` ends with value
 func (f *Filter) SlugEndsWith(value string) *Filter {
-	f.filters().Add(`"slug" LIKE '%%' || %s`, value)
+	f.filters().Add(`"slug" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // SlugNotEndsWith filters rows where `slug` doesn't end with value
 func (f *Filter) SlugNotEndsWith(value string) *Filter {
-	f.filters().Add(`"slug" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"slug" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
@@ -424,7 +424,7 @@ func (f *Filter) MemberProjects(where pogo.Where[pogo.MemberProject]) *Filter {
 // It doesn't load the related rows, [Includes.Members] does.
 func (f *Filter) Members(where pogo.Where[pogo.Member]) *Filter {
 	sql, params := membersTable.Subquery(`"id"`, false, where)
-	f.filters().Add(`"id" IN (SELECT "project_id" FROM "members_projects" WHERE "member_id" IN (`+sql+`))`, params...)
+	f.filters().Add(`"id" IN (SELECT "project_id" FROM "public"."members_projects" WHERE "member_id" IN (`+sql+`))`, params...)
 	return f
 }
 
@@ -580,7 +580,7 @@ func (i *Includes) MemberProjects(conds ...pogo.Condition[pogo.MemberProject]) *
 func (i *Includes) Members(conds ...pogo.Condition[pogo.Member]) *Includes {
 	i.includes().Add(func(ctx context.Context, db pogo.Tx, parents []*Project) error {
 		return pogo.IncludeThrough(ctx, db, "Project.Members", parents, membersTable, `"id"`, `"id" = ANY(%s)`,
-			`"members_projects"`, `"project_id"`, `"member_id"`, conds,
+			`"public"."members_projects"`, `"project_id"`, `"member_id"`, conds,
 			func(parent *Project) *int { return &parent.ID },
 			func(child *pogo.Member) *int { return &child.ID },
 			func(parent *Project, children []*pogo.Member) { parent.Members = children },

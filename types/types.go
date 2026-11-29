@@ -256,7 +256,7 @@ func (e *Enum) String() string {
 			sb.WriteString(", ")
 		}
 		sb.WriteString("'")
-		sb.WriteString(v)
+		sb.WriteString(strings.ReplaceAll(v, "'", "''"))
 		sb.WriteString("'")
 	}
 	sb.WriteString(")")
@@ -336,10 +336,9 @@ func (r *Ref) Type() Type {
 	return r.t
 }
 
+// String is the name of the referenced type, even once it's resolved, since
+// enums and composites print as their definition
 func (r *Ref) String() string {
-	if r.t != nil {
-		return r.t.String()
-	}
 	if r.Schema != "" {
 		return r.Schema + "." + r.Name
 	}

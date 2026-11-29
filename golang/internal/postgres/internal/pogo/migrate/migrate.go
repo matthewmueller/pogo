@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Migrate]
 
 // table describes the `migrate` table
 var table = &pogo.Table[Migrate]{
-	Name:     `"migrate"`,
+	Name:     `"public"."migrate"`,
 	Singular: "migrate",
 	Select:   `"version"`,
 	Columns:  []string{`"version"`},

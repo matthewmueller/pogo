@@ -427,37 +427,37 @@ func (f *Filter) QuestionNot(value string) *Filter {
 
 // QuestionContains filters rows where `question` contains value
 func (f *Filter) QuestionContains(value string) *Filter {
-	f.filters().Add(`"question" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"question" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // QuestionNotContains filters rows where `question` doesn't contain value
 func (f *Filter) QuestionNotContains(value string) *Filter {
-	f.filters().Add(`"question" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"question" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // QuestionStartsWith filters rows where `question` starts with value
 func (f *Filter) QuestionStartsWith(value string) *Filter {
-	f.filters().Add(`"question" LIKE %s || '%%'`, value)
+	f.filters().Add(`"question" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // QuestionNotStartsWith filters rows where `question` doesn't start with value
 func (f *Filter) QuestionNotStartsWith(value string) *Filter {
-	f.filters().Add(`"question" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"question" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // QuestionEndsWith filters rows where `question` ends with value
 func (f *Filter) QuestionEndsWith(value string) *Filter {
-	f.filters().Add(`"question" LIKE '%%' || %s`, value)
+	f.filters().Add(`"question" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // QuestionNotEndsWith filters rows where `question` doesn't end with value
 func (f *Filter) QuestionNotEndsWith(value string) *Filter {
-	f.filters().Add(`"question" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"question" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

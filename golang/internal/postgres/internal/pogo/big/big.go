@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Big]
 
 // table describes the `big` table
 var table = &pogo.Table[Big]{
-	Name:     `"big"`,
+	Name:     `"public"."big"`,
 	Singular: "big",
 	Select:   `"id", "large"`,
 	Columns:  []string{`"id"`, `"large"`},

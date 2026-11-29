@@ -19,7 +19,7 @@ type Condition = pogo.Condition[Type]
 
 // table describes the `types` table
 var table = &pogo.Table[Type]{
-	Name:     `"types"`,
+	Name:     `"public"."types"`,
 	Singular: "_type",
 	Select:   `"id", "table"`,
 	Columns:  []string{`"id"`, `"table"`},
@@ -307,37 +307,37 @@ func (f *Filter) TableNot(value string) *Filter {
 
 // TableContains filters rows where `table` contains value
 func (f *Filter) TableContains(value string) *Filter {
-	f.filters().Add(`"table" LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"table" LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TableNotContains filters rows where `table` doesn't contain value
 func (f *Filter) TableNotContains(value string) *Filter {
-	f.filters().Add(`"table" NOT LIKE '%%' || %s || '%%'`, value)
+	f.filters().Add(`"table" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, "%"))
 	return f
 }
 
 // TableStartsWith filters rows where `table` starts with value
 func (f *Filter) TableStartsWith(value string) *Filter {
-	f.filters().Add(`"table" LIKE %s || '%%'`, value)
+	f.filters().Add(`"table" LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TableNotStartsWith filters rows where `table` doesn't start with value
 func (f *Filter) TableNotStartsWith(value string) *Filter {
-	f.filters().Add(`"table" NOT LIKE %s || '%%'`, value)
+	f.filters().Add(`"table" NOT LIKE %s ESCAPE '\'`, table.Like("", value, "%"))
 	return f
 }
 
 // TableEndsWith filters rows where `table` ends with value
 func (f *Filter) TableEndsWith(value string) *Filter {
-	f.filters().Add(`"table" LIKE '%%' || %s`, value)
+	f.filters().Add(`"table" LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 
 // TableNotEndsWith filters rows where `table` doesn't end with value
 func (f *Filter) TableNotEndsWith(value string) *Filter {
-	f.filters().Add(`"table" NOT LIKE '%%' || %s`, value)
+	f.filters().Add(`"table" NOT LIKE %s ESCAPE '\'`, table.Like("%", value, ""))
 	return f
 }
 

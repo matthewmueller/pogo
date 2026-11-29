@@ -19,7 +19,7 @@ type Condition = pogo.Condition[FrameGoto]
 
 // table describes the `frame_gotos` table
 var table = &pogo.Table[FrameGoto]{
-	Name:     `"frame_gotos"`,
+	Name:     `"public"."frame_gotos"`,
 	Singular: "frameGoto",
 	Select:   `"id"`,
 	Columns:  []string{`"id"`},

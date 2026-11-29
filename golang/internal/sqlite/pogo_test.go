@@ -497,7 +497,7 @@ func TestFindMany(t *testing.T) {
 	)
 	is.NoErr(err)
 	is.Equal(names(teams), []string{"john", "jill"})
-	is.Equal(db.queries, []string{`SELECT ` + teamColumns + ` FROM "teams" WHERE "team_name" LIKE ?1 || '%' AND "token" > ?2 ORDER BY "team_name" DESC`})
+	is.Equal(db.queries, []string{`SELECT ` + teamColumns + ` FROM "teams" WHERE "team_name" LIKE ?1 ESCAPE '\' AND "token" > ?2 ORDER BY "team_name" DESC`})
 	// no matches
 	teams, err = team.FindMany(t.Context(), db, team.Where().TeamName("jim"))
 	is.NoErr(err)
@@ -549,6 +549,32 @@ func TestWhere(t *testing.T) {
 	// JSON isn't filtered
 	_, ok := reflect.TypeOf(team.Where()).MethodByName("Scope")
 	is.True(!ok)
+}
+
+// LIKE's wildcards and escape character in a value match literally
+func TestWhereLike(t *testing.T) {
+	is := is.New(t)
+	db := connect(t)
+	_, err := team.CreateMany(t.Context(), db,
+		team.New().Token(1).TeamName("my_api"),
+		team.New().Token(2).TeamName("myXapi"),
+		team.New().Token(3).TeamName("100%"),
+		team.New().Token(4).TeamName(`back\slash`),
+	)
+	is.NoErr(err)
+	find := func(filter *team.Filter) []string {
+		t.Helper()
+		teams, err := team.FindMany(t.Context(), db, filter, team.OrderBy().TokenAsc())
+		is.NoErr(err)
+		return names(teams)
+	}
+	is.Equal(find(team.Where().TeamNameStartsWith("my_")), []string{"my_api"})
+	is.Equal(find(team.Where().TeamNameNotStartsWith("my_")), []string{"myXapi", "100%", `back\slash`})
+	is.Equal(find(team.Where().TeamNameContains("%")), []string{"100%"})
+	is.Equal(find(team.Where().TeamNameNotContains("_")), []string{"myXapi", "100%", `back\slash`})
+	is.Equal(find(team.Where().TeamNameContains(`\s`)), []string{`back\slash`})
+	is.Equal(find(team.Where().TeamNameEndsWith(`\`)), nil)
+	is.Equal(find(team.Where().TeamNameNotEndsWith("0%")), []string{"my_api", "myXapi", `back\slash`})
 }
 
 func TestWhereOr(t *testing.T) {

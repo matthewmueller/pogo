@@ -33,6 +33,8 @@ internal/pogo/row.go        rows: pogo.Org, pogo.Project, ...
 internal/pogo/org/org.go    functions: org.Create, org.FindMany, ...
 ```
 
+Pogo generates the tables in the schemas on the database's search path. Queries qualify each table with its schema (e.g. `"public"."orgs"`), so a different search path at runtime can't send them to another schema's table.
+
 Then query it with any `*pgx.Conn`, `*pgxpool.Pool` or `pgx.Tx`:
 
 ```go
@@ -64,6 +66,8 @@ orgs, err := org.FindMany(ctx, db, org.Where().Name("acme").Or(
 // NOT (name = 'acme' AND id = 1)
 orgs, err = org.FindMany(ctx, db, org.Where().Not(org.Where().Name("acme").ID(1)))
 ```
+
+`Contains`, `StartsWith`, `EndsWith` and their `Not` filters match the value literally, so `%`, `_` and `\` in it aren't wildcards (e.g. `NameStartsWith("my_")` doesn't find `myXapi`).
 
 ### Includes
 
