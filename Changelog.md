@@ -1,3 +1,8 @@
+# 0.12.0 / 2026-11-29
+
+- add `pogo.Creatable`, which the inputs of every table satisfy with `Create(ctx, db) error`, so rows of several tables can be created together (e.g. `for _, input := range inputs { err = input.Create(ctx, db) }` to seed a test)
+- **BREAKING:** a column named `create` doesn't generate, since its setter collides with `Input.Create`
+
 # 0.11.0 / 2026-11-28
 
 - **BREAKING:** Postgres queries qualify tables and enum casts with their schema (e.g. `"public"."teams"`), so a different `search_path` at runtime can't pick another schema's table. Changing the `search_path` no longer switches a client between schemas
