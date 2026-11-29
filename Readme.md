@@ -13,7 +13,7 @@ Pogo generates a typed Go client from your Postgres or SQLite schema. Rows are p
 ## Install
 
 ```sh
-go install github.com/matthewmueller/pogo/cmd/pogo2@latest
+go install github.com/matthewmueller/pogo/cmd/pogo@latest
 ```
 
 ## Example
@@ -21,7 +21,7 @@ go install github.com/matthewmueller/pogo/cmd/pogo2@latest
 Generate the client from a database into a directory of your Go module:
 
 ```sh
-pogo2 generate postgres://localhost:5432/app -o internal/pogo
+pogo generate postgres://localhost:5432/app -o internal/pogo
 ```
 
 The root package holds the rows, enums and runtime, and each table gets a package named for its row in lowercase (e.g. `standups_teammates` is `standupteammate`):
@@ -97,7 +97,7 @@ orgs, err := org.FindMany(ctx, db,
 )
 ```
 
-Foreign keys that can't be included are skipped, like ones whose include would have the same name as a column or another include. `pogo2 generate -v` logs them.
+Foreign keys that can't be included are skipped, like ones whose include would have the same name as a column or another include. `pogo generate -v` logs them.
 
 ### Locks
 
@@ -121,10 +121,10 @@ err = tx.Commit(ctx)
 
 ### Lint
 
-`pogo2 lint` reports association fields read from rows that didn't include them, updates and deletes without a filter, and other mistakes:
+`pogo lint` reports association fields read from rows that didn't include them, updates and deletes without a filter, and other mistakes:
 
 ```sh
-pogo2 lint ./...
+pogo lint ./...
 ```
 
 ### SQLite
@@ -132,7 +132,7 @@ pogo2 lint ./...
 Generate from a SQLite database file the same way:
 
 ```sh
-pogo2 generate sqlite:app.db -o internal/pogo
+pogo generate sqlite:app.db -o internal/pogo
 ```
 
 The client has the same packages and API on top of `database/sql`, so query it with any `*sql.DB`, `*sql.Conn` or `*sql.Tx` opened with a SQLite driver like `modernc.org/sqlite`, which pogo uses itself. Where SQLite differs from Postgres:
