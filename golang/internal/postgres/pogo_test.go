@@ -199,6 +199,26 @@ func TestCreateManyDefaultValues(t *testing.T) {
 	is.Equal(frameGotos[1].ID, 2)
 }
 
+// inputs of any table can be created together, e.g. to seed a database
+func TestCreatable(t *testing.T) {
+	is := is.New(t)
+	db := connect(t, "teams", "crons")
+	inputs := []pogo.Creatable{
+		team.New().Token(1).TeamName("jack"),
+		cron.New().Job("standup"),
+	}
+	for _, input := range inputs {
+		is.NoErr(input.Create(t.Context(), db))
+	}
+	teams, err := team.FindMany(t.Context(), db, team.Where())
+	is.NoErr(err)
+	is.Equal(names(teams), []string{"jack"})
+	crons, err := cron.FindMany(t.Context(), db, cron.Where())
+	is.NoErr(err)
+	is.Equal(len(crons), 1)
+	is.Equal(crons[0].Job, "standup")
+}
+
 func TestCreateManyEmpty(t *testing.T) {
 	is := is.New(t)
 	db := connect(t)

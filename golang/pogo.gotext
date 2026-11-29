@@ -88,6 +88,12 @@ type Where[Row any] interface {
 	where()
 }
 
+// Creatable is an input of any table's package, which creates its row (e.g.
+// to seed a database with the rows of several tables)
+type Creatable interface {
+	Create(ctx context.Context, db Tx) error
+}
+
 // clause is a SQL fragment with params
 type clause[Row any] struct {
 	kind     string // WHERE, ORDER BY, LIMIT, OFFSET, PARTITION BY, INCLUDE or LOCK

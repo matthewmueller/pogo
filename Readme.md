@@ -54,6 +54,21 @@ if pogo.IsNotFound(err) {
 
 Name variables after what they hold (e.g. `acme`), not the package, so they don't shadow it.
 
+Inputs of every table are a `pogo.Creatable`, so rows of several tables can be created together (e.g. to seed a test):
+
+```go
+func seed(ctx context.Context, db pogo.Tx, inputs ...pogo.Creatable) error {
+	for _, input := range inputs {
+		if err := input.Create(ctx, db); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+err := seed(ctx, db, org.New().Name("acme"), user.New().Email("ann@acme.co"))
+```
+
 Filters in a chain are combined with AND. Group them with `Or` and `Not`:
 
 ```go

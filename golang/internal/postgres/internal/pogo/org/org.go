@@ -189,6 +189,14 @@ func (in *Input) Name(value string) *Input {
 	return in
 }
 
+var _ pogo.Creatable = (*Input)(nil)
+
+// Create the input's row in the `orgs` table. [Create] also returns the row.
+func (in *Input) Create(ctx context.Context, db pogo.Tx) error {
+	_, err := Create(ctx, db, in)
+	return err
+}
+
 // values that the input sets, which are nil without an input
 func (in *Input) values() *pogo.Values[Org] {
 	return (*pogo.Values[Org])(in)

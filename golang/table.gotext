@@ -254,6 +254,14 @@ func (in *Input) Nullable{{ $column.Pascal }}(value *{{ $column.GoType }}) *Inpu
 {{- end }}
 {{- end }}
 
+var _ {{ $.Root }}.Creatable = (*Input)(nil)
+
+// Create the input's row in the {{ $t.Backticked }} table. [Create] also returns the row.
+func (in *Input) Create(ctx context.Context, db {{ $.Root }}.Tx) error {
+	_, err := Create(ctx, db, in)
+	return err
+}
+
 // values that the input sets, which are nil without an input
 func (in *Input) values() *{{ $.Root }}.Values[{{ $row }}] {
 	return (*{{ $.Root }}.Values[{{ $row }}])(in)

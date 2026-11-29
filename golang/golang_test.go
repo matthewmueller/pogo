@@ -139,6 +139,23 @@ func TestGenerateColumnConflict(t *testing.T) {
 	is.Equal(err.Error(), "pogo: Filter.IDIn is declared twice in team/team.go")
 }
 
+// a column named create collides with the input's Create method
+func TestGenerateCreateConflict(t *testing.T) {
+	is := is.New(t)
+	catalog := &pogo.Catalog{
+		Tables: []*pogo.Table{{
+			Name: "teams",
+			Columns: []*pogo.Column{
+				{Name: "id", Type: &types.Int32{}},
+				{Name: "create", Type: &types.Bool{}},
+			},
+		}},
+	}
+	_, err := generate(t, golang.New(logs.Default(), postgres.Dialect), importPath, catalog)
+	is.True(err != nil)
+	is.Equal(err.Error(), "pogo: Input.Create is declared twice in team/team.go")
+}
+
 func TestGenerateFallback(t *testing.T) {
 	is := is.New(t)
 	log := new(bytes.Buffer)
