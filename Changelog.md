@@ -1,3 +1,9 @@
+# 0.13.0 / 2026-12-21
+
+- add: `ExecUpdateMany`, `ExecUpdateAll`, `ExecDeleteMany` and `ExecDeleteAll` on each table package, which run bulk updates and deletes without `RETURNING *` and return `(rowsAffected int64, err error)` (e.g. `deleted, err := timer.ExecDeleteMany(ctx, db, where)`)
+- add: optional `OrderBy`, `Limit` and Postgres row locks (`ForUpdate`, etc.) on `UpdateMany`, `ExecUpdateMany`, `DeleteMany` and `ExecDeleteMany` (e.g. `job.ExecUpdateMany(ctx, db, input, where, job.OrderBy().ExpiresAtAsc(), job.Limit(500))`), using a primary-key subquery on Postgres and SQLite
+- add: `pogo lint` checks for `ExecUpdateMany`, `ExecUpdateAll` and `ExecDeleteMany`, plus reporting `Include`, `Offset`, `Limit` without `OrderBy` and `OrderBy` without `Limit` on updates and deletes
+
 # 0.12.0 / 2026-11-29
 
 - add `pogo.Creatable`, which the inputs of every table satisfy with `Create(ctx, db) error`, so rows of several tables can be created together (e.g. `for _, input := range inputs { err = input.Create(ctx, db) }` to seed a test)
