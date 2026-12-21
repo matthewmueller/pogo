@@ -618,6 +618,16 @@ func (k *key) Positions() string {
 	return "[]int{" + strings.Join(positions, ", ") + "}"
 }
 
+// Columns are the quoted SQL names of the key's columns as a Go slice
+// (e.g. []string{`"id"`} or []string{`"org_id"`, `"slug"`})
+func (k *key) Columns() string {
+	cols := make([]string, len(k.columns))
+	for i, column := range k.columns {
+		cols[i] = "`" + quote(column.Name) + "`"
+	}
+	return "[]string{" + strings.Join(cols, ", ") + "}"
+}
+
 // Generated is true if the database generates every column in the key, like
 // serial and identity columns
 func (k *key) Generated() bool {

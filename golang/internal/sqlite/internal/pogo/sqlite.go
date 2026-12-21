@@ -77,6 +77,16 @@ func query[Row any](ctx context.Context, db Tx, stmt string, params ...any) ([]*
 	return results, rows.Close()
 }
 
+// exec runs the statement without returning rows and returns the number of rows
+// affected
+func exec(ctx context.Context, db Tx, stmt string, params ...any) (int64, error) {
+	res, err := db.ExecContext(ctx, stmt, params...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // batch runs each statement, which returns one row unless a trigger skips it,
 // in one transaction or in the caller's transaction if there is one
 func batch[Row any](ctx context.Context, db Tx, stmts []string, params [][]any) ([]*Row, error) {

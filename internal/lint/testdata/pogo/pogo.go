@@ -98,13 +98,14 @@ type clause[Row any] struct {
 // Table describes a table to the functions of its package, and to the
 // packages that include its rows. It's used by the generated table packages.
 type Table[Row any] struct {
-	Name     string         // quoted name of the table (e.g. "public"."tasks")
-	Singular string         // name of a row in errors (e.g. task)
-	Select   string         // columns read into the row's fields in order
-	Columns  []string       // quoted columns that inputs set, in order of the row's fields
-	Casts    map[int]string // casts the params of columns need, like ::text[]::"public"."status"[] for enum arrays
-	Defaults []string       // SQL for each column's value in a row that doesn't set it, without DEFAULT in VALUES
-	Touch    string         // quoted column that an update without columns sets to itself, if any can be set
+	Name       string         // quoted name of the table (e.g. "public"."tasks")
+	Singular   string         // name of a row in errors (e.g. task)
+	Select     string         // columns read into the row's fields in order
+	Columns    []string       // quoted columns that inputs set, in order of the row's fields
+	PrimaryKey []string       // quoted primary key columns, for bounded updates and deletes
+	Casts      map[int]string // casts the params of columns need, like ::text[]::"public"."status"[] for enum arrays
+	Defaults   []string       // SQL for each column's value in a row that doesn't set it, without DEFAULT in VALUES
+	Touch      string         // quoted column that an update without columns sets to itself, if any can be set
 }
 
 // Like is a LIKE pattern that matches the value literally between the prefix
@@ -117,7 +118,7 @@ func (t *Table[Row]) Like(prefix, value, suffix string) string {
 // likeEscaper is shared, since a replacer builds a table on first use
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// Limit the number of rows found
+// Limit the number of rows found, updated or deleted
 func (t *Table[Row]) Limit(n int) Condition[Row] {
 	return limit[Row]{"LIMIT", n}
 }
@@ -166,16 +167,31 @@ func (t *Table[Row]) FindBy(ctx context.Context, db Tx, where *Filters[Row], con
 
 // UpdateMany sets the input's columns in the rows that match the filter, which
 // needs a condition
-func (t *Table[Row]) UpdateMany(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row]) ([]*Row, error) {
+func (t *Table[Row]) UpdateMany(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row], conds ...Condition[Row]) ([]*Row, error) {
 	if where == nil || len(where.formats) == 0 {
 		return nil, fmt.Errorf("pogo: unable to update %s: no filter, use UpdateAll to update every row", t.Singular)
 	}
-	return t.update(ctx, db, input, where)
+	return t.update(ctx, db, input, where, conds)
+}
+
+// ExecUpdateMany sets the input's columns in the rows that match the filter
+// without returning the rows and returns how many rows were updated
+func (t *Table[Row]) ExecUpdateMany(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row], conds ...Condition[Row]) (rowsAffected int64, err error) {
+	if where == nil || len(where.formats) == 0 {
+		return 0, fmt.Errorf("pogo: unable to update %s: no filter, use ExecUpdateAll to update every row", t.Singular)
+	}
+	return t.execUpdate(ctx, db, input, where, conds)
 }
 
 // UpdateAll sets the input's columns in every row
 func (t *Table[Row]) UpdateAll(ctx context.Context, db Tx, input *Values[Row]) ([]*Row, error) {
-	return t.update(ctx, db, input, new(Filters[Row]))
+	return t.update(ctx, db, input, new(Filters[Row]), nil)
+}
+
+// ExecUpdateAll sets the input's columns in every row without returning the
+// rows and returns how many rows were updated
+func (t *Table[Row]) ExecUpdateAll(ctx context.Context, db Tx, input *Values[Row]) (rowsAffected int64, err error) {
+	return t.execUpdate(ctx, db, input, new(Filters[Row]), nil)
 }
 
 // UpdateBy sets the input's columns in the row that the filter's key matches
@@ -184,16 +200,31 @@ func (t *Table[Row]) UpdateBy(ctx context.Context, db Tx, where *Filters[Row], i
 }
 
 // DeleteMany rows that match the filter, which needs a condition
-func (t *Table[Row]) DeleteMany(ctx context.Context, db Tx, where *Filters[Row]) ([]*Row, error) {
+func (t *Table[Row]) DeleteMany(ctx context.Context, db Tx, where *Filters[Row], conds ...Condition[Row]) ([]*Row, error) {
 	if where == nil || len(where.formats) == 0 {
 		return nil, fmt.Errorf("pogo: unable to delete %s: no filter, use DeleteAll to delete every row", t.Singular)
 	}
-	return t.delete(ctx, db, where)
+	return t.delete(ctx, db, where, conds)
+}
+
+// ExecDeleteMany deletes the rows that match the filter without returning them
+// and returns how many rows were deleted
+func (t *Table[Row]) ExecDeleteMany(ctx context.Context, db Tx, where *Filters[Row], conds ...Condition[Row]) (rowsAffected int64, err error) {
+	if where == nil || len(where.formats) == 0 {
+		return 0, fmt.Errorf("pogo: unable to delete %s: no filter, use ExecDeleteAll to delete every row", t.Singular)
+	}
+	return t.execDelete(ctx, db, where, conds)
 }
 
 // DeleteAll rows
 func (t *Table[Row]) DeleteAll(ctx context.Context, db Tx) ([]*Row, error) {
-	return t.delete(ctx, db, new(Filters[Row]))
+	return t.delete(ctx, db, new(Filters[Row]), nil)
+}
+
+// ExecDeleteAll deletes every row without returning them and returns how many
+// rows were deleted
+func (t *Table[Row]) ExecDeleteAll(ctx context.Context, db Tx) (rowsAffected int64, err error) {
+	return t.execDelete(ctx, db, new(Filters[Row]), nil)
 }
 
 // DeleteBy deletes the row that the filter's key matches
@@ -284,10 +315,13 @@ func (t *Table[Row]) one(rows []*Row, err error) (*Row, error) {
 // Touch column is set to itself, like upsert does, so the rows are still locked
 // and returned as the UPDATE leaves them. Tables without one, whose columns are
 // all generated, find the rows instead.
-func (t *Table[Row]) update(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row]) ([]*Row, error) {
+func (t *Table[Row]) update(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row], conds []Condition[Row]) ([]*Row, error) {
 	sets, params := t.assign(input, nil)
 	if len(sets) == 0 && t.Touch == "" {
-		rows, err := t.findMany(ctx, db, []Condition[Row]{where})
+		if _, _, err := t.writeWhere(0, db, where, conds); err != nil {
+			return nil, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
+		}
+		rows, err := t.findMany(ctx, db, append([]Condition[Row]{where}, conds...))
 		if err != nil {
 			return nil, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
 		}
@@ -296,24 +330,106 @@ func (t *Table[Row]) update(ctx context.Context, db Tx, input *Values[Row], wher
 	if len(sets) == 0 {
 		sets = []string{t.Touch + " = " + t.Touch}
 	}
-	clauses, _ := conditions(len(params), []Condition[Row]{where})
-	stmt := "UPDATE " + t.Name + " SET " + strings.Join(sets, ", ") + clauses.where + ` RETURNING ` + t.Select
-	rows, err := query[Row](ctx, db, stmt, append(params, clauses.params...)...)
+	whereSQL, whereParams, err := t.writeWhere(len(params), db, where, conds)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
+	}
+	stmt := "UPDATE " + t.Name + " SET " + strings.Join(sets, ", ") + whereSQL + ` RETURNING ` + t.Select
+	rows, err := query[Row](ctx, db, stmt, append(params, whereParams...)...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
 	}
 	return rows, nil
 }
 
+// execUpdate sets the input's columns in the rows that match the filter without
+// returning them and returns how many rows were updated
+func (t *Table[Row]) execUpdate(ctx context.Context, db Tx, input *Values[Row], where *Filters[Row], conds []Condition[Row]) (int64, error) {
+	sets, params := t.assign(input, nil)
+	if len(sets) == 0 && t.Touch == "" {
+		if _, _, err := t.writeWhere(0, db, where, conds); err != nil {
+			return 0, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
+		}
+		rows, err := t.findMany(ctx, db, append([]Condition[Row]{where}, conds...))
+		if err != nil {
+			return 0, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
+		}
+		return int64(len(rows)), nil
+	}
+	if len(sets) == 0 {
+		sets = []string{t.Touch + " = " + t.Touch}
+	}
+	whereSQL, whereParams, err := t.writeWhere(len(params), db, where, conds)
+	if err != nil {
+		return 0, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
+	}
+	stmt := "UPDATE " + t.Name + " SET " + strings.Join(sets, ", ") + whereSQL
+	n, err := exec(ctx, db, stmt, append(params, whereParams...)...)
+	if err != nil {
+		return 0, fmt.Errorf("pogo: unable to update %s: %w", t.Singular, err)
+	}
+	return n, nil
+}
+
 // delete the rows that match the filter, or every row if it doesn't have any
 // conditions
-func (t *Table[Row]) delete(ctx context.Context, db Tx, where *Filters[Row]) ([]*Row, error) {
-	clauses, _ := conditions(0, []Condition[Row]{where})
-	rows, err := query[Row](ctx, db, "DELETE FROM "+t.Name+clauses.where+` RETURNING `+t.Select, clauses.params...)
+func (t *Table[Row]) delete(ctx context.Context, db Tx, where *Filters[Row], conds []Condition[Row]) ([]*Row, error) {
+	whereSQL, whereParams, err := t.writeWhere(0, db, where, conds)
+	if err != nil {
+		return nil, fmt.Errorf("pogo: unable to delete %s: %w", t.Singular, err)
+	}
+	rows, err := query[Row](ctx, db, "DELETE FROM "+t.Name+whereSQL+` RETURNING `+t.Select, whereParams...)
 	if err != nil {
 		return nil, fmt.Errorf("pogo: unable to delete %s: %w", t.Singular, err)
 	}
 	return rows, nil
+}
+
+// execDelete deletes the rows that match the filter without returning them and
+// returns how many rows were deleted
+func (t *Table[Row]) execDelete(ctx context.Context, db Tx, where *Filters[Row], conds []Condition[Row]) (int64, error) {
+	whereSQL, whereParams, err := t.writeWhere(0, db, where, conds)
+	if err != nil {
+		return 0, fmt.Errorf("pogo: unable to delete %s: %w", t.Singular, err)
+	}
+	n, err := exec(ctx, db, "DELETE FROM "+t.Name+whereSQL, whereParams...)
+	if err != nil {
+		return 0, fmt.Errorf("pogo: unable to delete %s: %w", t.Singular, err)
+	}
+	return n, nil
+}
+
+// writeWhere builds the WHERE clause for an update or delete. With a limit or
+// lock, it selects the matching rows' primary keys in a subquery so the limit,
+// order and lock apply to the rows modified.
+func (t *Table[Row]) writeWhere(start int, db Tx, where *Filters[Row], conds []Condition[Row]) (string, []any, error) {
+	for _, cond := range conds {
+		switch cond.clause().kind {
+		case "INCLUDE":
+			return "", nil, errors.New("include can't be used here")
+		case "OFFSET":
+			return "", nil, errors.New("offset can't be used here")
+		}
+	}
+	clauses, _ := conditions(start, append([]Condition[Row]{where}, conds...))
+	if clauses.order == "" && clauses.limit == "" && clauses.lock == "" {
+		return clauses.where, clauses.params, nil
+	}
+	if clauses.limit == "" && clauses.lock == "" {
+		return "", nil, errors.New("an order needs a limit")
+	}
+	if err := clauses.lockable(db); err != nil {
+		return "", nil, err
+	}
+	if len(t.PrimaryKey) == 0 {
+		return "", nil, errors.New("a limit or lock needs a primary key")
+	}
+	pk := strings.Join(t.PrimaryKey, ", ")
+	lhs := pk
+	if len(t.PrimaryKey) > 1 {
+		lhs = "(" + pk + ")"
+	}
+	return " WHERE " + lhs + " IN (SELECT " + pk + " FROM " + t.Name + clauses.where + clauses.order + clauses.limit + clauses.lock + ")", clauses.params, nil
 }
 
 // insert builds a single INSERT for one or more rows. Columns that no row sets

@@ -19,11 +19,12 @@ type Condition = pogo.Condition[Org]
 
 // table describes the `orgs` table
 var table = &pogo.Table[Org]{
-	Name:     `"orgs"`,
-	Singular: "org",
-	Select:   `"id", "name"`,
-	Columns:  []string{`"id"`, `"name"`},
-	Touch:    `"id"`,
+	Name:       `"orgs"`,
+	Singular:   "org",
+	Select:     `"id", "name"`,
+	Columns:    []string{`"id"`, `"name"`},
+	PrimaryKey: []string{`"id"`},
+	Touch:      `"id"`,
 }
 
 // tables whose rows are included
@@ -50,9 +51,10 @@ func OrderBy() *Sort {
 	return &Sort{}
 }
 
-// Limit the number of rows that [FindMany] finds. In an include, it limits
-// the rows included for each row instead (e.g. the newest 3 of each). When
-// there's more than one limit, the last one is used.
+// Limit the number of rows that [FindMany], [UpdateMany], [ExecUpdateMany],
+// [DeleteMany] or [ExecDeleteMany] affects. In an include, it limits the rows
+// included for each row instead (e.g. the newest 3 of each). When there's more
+// than one limit, the last one is used.
 func Limit(n int) Condition {
 	return table.Limit(n)
 }
@@ -127,8 +129,16 @@ func FindMany(ctx context.Context, db pogo.Tx, conds ...Condition) ([]*Org, erro
 // the filter and returns the updated rows. The filter needs a condition, so use
 // [UpdateAll] to update every row. An input without columns sets no values, but
 // the rows are still updated, so they're locked and UPDATE triggers fire.
-func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter) ([]*Org, error) {
-	return table.UpdateMany(ctx, db, input.values(), where.filters())
+func UpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter, conds ...Condition) ([]*Org, error) {
+	return table.UpdateMany(ctx, db, input.values(), where.filters(), conds...)
+}
+
+// ExecUpdateMany sets the input's columns in the rows of the `orgs` table that
+// match the filter without returning them and returns how many rows were
+// updated. The filter needs a condition, so use [ExecUpdateAll] to update every
+// row.
+func ExecUpdateMany(ctx context.Context, db pogo.Tx, input *Input, where *Filter, conds ...Condition) (rowsAffected int64, err error) {
+	return table.ExecUpdateMany(ctx, db, input.values(), where.filters(), conds...)
 }
 
 // UpdateAll sets the input's columns in every row of the `orgs` table and
@@ -138,16 +148,35 @@ func UpdateAll(ctx context.Context, db pogo.Tx, input *Input) ([]*Org, error) {
 	return table.UpdateAll(ctx, db, input.values())
 }
 
+// ExecUpdateAll sets the input's columns in every row of the `orgs` table
+// without returning them and returns how many rows were updated
+func ExecUpdateAll(ctx context.Context, db pogo.Tx, input *Input) (rowsAffected int64, err error) {
+	return table.ExecUpdateAll(ctx, db, input.values())
+}
+
 // DeleteMany rows in the `orgs` table that match the filter and return the
 // deleted rows. The filter needs a condition, so use [DeleteAll] to delete
 // every row.
-func DeleteMany(ctx context.Context, db pogo.Tx, where *Filter) ([]*Org, error) {
-	return table.DeleteMany(ctx, db, where.filters())
+func DeleteMany(ctx context.Context, db pogo.Tx, where *Filter, conds ...Condition) ([]*Org, error) {
+	return table.DeleteMany(ctx, db, where.filters(), conds...)
+}
+
+// ExecDeleteMany deletes the rows in the `orgs` table that match the filter
+// without returning them and returns how many rows were deleted. The filter
+// needs a condition, so use [ExecDeleteAll] to delete every row.
+func ExecDeleteMany(ctx context.Context, db pogo.Tx, where *Filter, conds ...Condition) (rowsAffected int64, err error) {
+	return table.ExecDeleteMany(ctx, db, where.filters(), conds...)
 }
 
 // DeleteAll rows in the `orgs` table and return the deleted rows
 func DeleteAll(ctx context.Context, db pogo.Tx) ([]*Org, error) {
 	return table.DeleteAll(ctx, db)
+}
+
+// ExecDeleteAll deletes every row in the `orgs` table without returning them
+// and returns how many rows were deleted
+func ExecDeleteAll(ctx context.Context, db pogo.Tx) (rowsAffected int64, err error) {
+	return table.ExecDeleteAll(ctx, db)
 }
 
 // FindByID finds the row in the `orgs` table by `id`. Conditions

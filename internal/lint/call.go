@@ -21,9 +21,18 @@ func (c *checker) call(call *ssa.Call) {
 	case name == "UpdateMany":
 		c.filter(call, row, name, args[3], "UpdateAll", "update")
 		c.columns(call, name, args[2])
+		c.writeOrder(name, row, args[4], "update")
+	case name == "ExecUpdateMany":
+		c.filter(call, row, name, args[3], "ExecUpdateAll", "update")
+		c.columns(call, name, args[2])
+		c.writeOrder(name, row, args[4], "update")
 	case name == "DeleteMany":
 		c.filter(call, row, name, args[2], "DeleteAll", "delete")
-	case name == "UpdateAll" || strings.HasPrefix(name, "UpdateBy"):
+		c.writeOrder(name, row, args[3], "delete")
+	case name == "ExecDeleteMany":
+		c.filter(call, row, name, args[2], "ExecDeleteAll", "delete")
+		c.writeOrder(name, row, args[3], "delete")
+	case name == "UpdateAll" || name == "ExecUpdateAll" || strings.HasPrefix(name, "UpdateBy"):
 		c.columns(call, name, args[len(args)-1])
 	case isFind(name):
 		c.order(args[len(args)-1], false)
@@ -186,6 +195,61 @@ func (c *checker) order(v ssa.Value, included bool) {
 			verb = "skips"
 		}
 		c.report(limit.Pos(), "pogo: %s without OrderBy in an include %s arbitrary rows for each row: sort them with %s.OrderBy()", fn.Name(), verb, c.table(row))
+	}
+}
+
+// writeOrder reports conditions that aren't allowed on updates and deletes
+// (Include, Offset), a Limit without OrderBy, and an OrderBy without Limit or
+// lock
+func (c *checker) writeOrder(name string, row *types.Named, v ssa.Value, verb string) {
+	values, ok := elements(v)
+	if !ok || len(values) == 0 {
+		return
+	}
+	var orders, limits []*ssa.Call
+	locked, unknown := false, false
+	for _, value := range values {
+		switch value := value.(type) {
+		case *ssa.MakeInterface:
+			calls, ok := built(value.X)
+			if !ok {
+				unknown = true
+				continue
+			}
+			switch funcOf(calls[0]).Name() {
+			case "OrderBy":
+				orders = append(orders, calls[0])
+			case "Include":
+				c.report(calls[0].Pos(), "pogo: Include can't be used with %s", name)
+			case "ForUpdate", "ForNoKeyUpdate", "ForShare", "ForKeyShare":
+				locked = true
+			}
+		case *ssa.Call:
+			fn, _ := tableFunc(value)
+			switch {
+			case fn == nil:
+				unknown = true
+			case fn.Name() == "Limit":
+				limits = append(limits, value)
+			case fn.Name() == "Offset":
+				c.report(value.Pos(), "pogo: Offset can't be used with %s", name)
+			}
+		default:
+			unknown = true
+		}
+	}
+	if unknown {
+		return
+	}
+	if len(limits) > 0 && len(orders) == 0 {
+		for _, limit := range limits {
+			c.report(limit.Pos(), "pogo: Limit without OrderBy %ss arbitrary rows: sort them with %s.OrderBy()", verb, c.table(row))
+		}
+	}
+	if len(orders) > 0 && len(limits) == 0 && !locked {
+		for _, order := range orders {
+			c.report(order.Pos(), "pogo: OrderBy without Limit has no effect on %s: add %s.Limit()", name, c.table(row))
+		}
 	}
 }
 

@@ -49,6 +49,16 @@ func query[Row any](ctx context.Context, db Tx, stmt string, params ...any) ([]*
 	return pgx.CollectRows(rows, pgx.RowToAddrOfStructByPos[Row])
 }
 
+// exec runs the statement without returning rows and returns the number of rows
+// affected
+func exec(ctx context.Context, db Tx, stmt string, params ...any) (int64, error) {
+	tag, err := db.Exec(ctx, stmt, params...)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 // batch sends the statements, which each return one row, together in one
 // batch. The batch is one round trip and runs in one transaction, or in the
 // caller's transaction if there is one.

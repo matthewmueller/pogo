@@ -18,6 +18,7 @@ import (
 	"github.com/matryer/is"
 	"github.com/matthewmueller/pogo/golang/internal/postgres/internal/pogo"
 	"github.com/matthewmueller/pogo/golang/internal/postgres/internal/pogo/agent"
+	"github.com/matthewmueller/pogo/golang/internal/postgres/internal/pogo/blog"
 	"github.com/matthewmueller/pogo/golang/internal/postgres/internal/pogo/card"
 	"github.com/matthewmueller/pogo/golang/internal/postgres/internal/pogo/cardlabel"
 	"github.com/matthewmueller/pogo/golang/internal/postgres/internal/pogo/convo"
@@ -735,6 +736,131 @@ func TestUpdateDeleteAll(t *testing.T) {
 	is.NoErr(err)
 	is.Equal(len(teams), 3)
 	is.Equal(db.queries[1], `DELETE FROM "public"."teams" RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`)
+}
+
+func TestExecUpdateDelete(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "teams")
+	createTeams(t, db)
+	_, err := team.ExecUpdateMany(ctx, db, team.New().CostPerUser(5), team.Where()) //pogo:ignore testing the error
+	is.Equal(err.Error(), "pogo: unable to update team: no filter, use ExecUpdateAll to update every row")
+	_, err = team.ExecDeleteMany(ctx, db, nil) //pogo:ignore testing the error
+	is.Equal(err.Error(), "pogo: unable to delete team: no filter, use ExecDeleteAll to delete every row")
+	is.Equal(len(db.queries), 0)
+
+	n, err := team.ExecUpdateMany(ctx, db, team.New().CostPerUser(5), team.Where().TokenGt(1))
+	is.NoErr(err)
+	is.Equal(n, int64(2))
+	is.Equal(db.queries, []string{`UPDATE "public"."teams" SET "cost_per_user" = $1 WHERE "token" > $2`})
+
+	db.queries = nil
+	n, err = team.ExecUpdateAll(ctx, db, team.New().CostPerUser(7))
+	is.NoErr(err)
+	is.Equal(n, int64(3))
+	is.Equal(db.queries, []string{`UPDATE "public"."teams" SET "cost_per_user" = $1`})
+
+	db.queries = nil
+	n, err = team.ExecDeleteMany(ctx, db, team.Where().TokenGt(1))
+	is.NoErr(err)
+	is.Equal(n, int64(2))
+	is.Equal(db.queries, []string{`DELETE FROM "public"."teams" WHERE "token" > $1`})
+
+	db.queries = nil
+	n, err = team.ExecDeleteAll(ctx, db)
+	is.NoErr(err)
+	is.Equal(n, int64(1))
+	is.Equal(db.queries, []string{`DELETE FROM "public"."teams"`})
+}
+
+func TestBoundedUpdateDelete(t *testing.T) {
+	is := is.New(t)
+	ctx := t.Context()
+	db := connect(t, "teams", "variables")
+	createTeams(t, db)
+
+	// bounded ExecUpdateMany updates only the first 2 by token
+	n, err := team.ExecUpdateMany(ctx, db,
+		team.New().CostPerUser(9),
+		team.Where().TokenGt(0),
+		team.OrderBy().TokenAsc(),
+		team.Limit(2),
+	)
+	is.NoErr(err)
+	is.Equal(n, int64(2))
+	is.Equal(db.queries, []string{`UPDATE "public"."teams" SET "cost_per_user" = $1 WHERE "id" IN (SELECT "id" FROM "public"."teams" WHERE "token" > $2 ORDER BY "token" ASC LIMIT $3)`})
+	updated, err := team.FindMany(ctx, db, team.Where().CostPerUser(9), team.OrderBy().TokenAsc())
+	is.NoErr(err)
+	is.Equal(names(updated), []string{"jack", "jill"})
+
+	// bounded UpdateMany with ForUpdate().SkipLocked() inside a transaction
+	tx, err := db.Begin(ctx)
+	is.NoErr(err)
+	defer tx.Rollback(ctx)
+	db.queries = nil
+	rows, err := team.UpdateMany(ctx, tx,
+		team.New().CostPerUser(11),
+		team.Where().TokenGt(0),
+		team.OrderBy().TokenDesc(),
+		team.Limit(1),
+		team.ForUpdate().SkipLocked(),
+	)
+	is.NoErr(err)
+	is.Equal(names(rows), []string{"john"})
+	is.Equal(db.queries, []string{`UPDATE "public"."teams" SET "cost_per_user" = $1 WHERE "id" IN (SELECT "id" FROM "public"."teams" WHERE "token" > $2 ORDER BY "token" DESC LIMIT $3 FOR UPDATE SKIP LOCKED) RETURNING "id", "token", "team_name", "scope", "email", "stripe_id", "active", "free_teammates", "cost_per_user"`})
+	is.NoErr(tx.Commit(ctx))
+
+	// lock without a transaction fails
+	_, err = team.ExecDeleteMany(ctx, db, team.Where().TokenGt(0), team.OrderBy().TokenAsc(), team.Limit(1), team.ForUpdate())
+	is.Equal(err.Error(), "pogo: unable to delete team: FOR UPDATE needs a transaction")
+
+	// bounded ExecDeleteMany deletes only the first 2 by token
+	db.queries = nil
+	n, err = team.ExecDeleteMany(ctx, db,
+		team.Where().TokenGt(0),
+		team.OrderBy().TokenAsc(),
+		team.Limit(2),
+	)
+	is.NoErr(err)
+	is.Equal(n, int64(2))
+	is.Equal(db.queries, []string{`DELETE FROM "public"."teams" WHERE "id" IN (SELECT "id" FROM "public"."teams" WHERE "token" > $1 ORDER BY "token" ASC LIMIT $2)`})
+	left, err := team.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(names(left), []string{"john"})
+
+	// composite primary key
+	_, err = variable.CreateMany(ctx, db,
+		variable.New().Name("app").Key("a").Value("1").Email("a@example.com").Count(1),
+		variable.New().Name("app").Key("b").Value("2").Email("b@example.com").Count(2),
+		variable.New().Name("app").Key("c").Value("3").Email("c@example.com").Count(3),
+	)
+	is.NoErr(err)
+	db.queries = nil
+	n, err = variable.ExecDeleteMany(ctx, db, variable.Where().Name("app"), variable.OrderBy().CountAsc(), variable.Limit(2))
+	is.NoErr(err)
+	is.Equal(n, int64(2))
+	is.Equal(db.queries, []string{`DELETE FROM "public"."variables" WHERE ("name", "key") IN (SELECT "name", "key" FROM "public"."variables" WHERE "name" = $1 ORDER BY "count" ASC LIMIT $2)`})
+	vars, err := variable.FindMany(ctx, db)
+	is.NoErr(err)
+	is.Equal(len(vars), 1)
+	is.Equal(vars[0].Key, "c")
+
+	// OrderBy without Limit fails
+	db.queries = nil
+	_, err = team.ExecDeleteMany(ctx, db, team.Where().TokenGt(0), team.OrderBy().TokenAsc()) //pogo:ignore testing the error
+	is.Equal(err.Error(), "pogo: unable to delete team: an order needs a limit")
+	is.Equal(len(db.queries), 0)
+
+	// Include and Offset are rejected
+	_, err = team.ExecDeleteMany(ctx, db, team.Where().TokenGt(0), team.Offset(1)) //pogo:ignore testing the error
+	is.Equal(err.Error(), "pogo: unable to delete team: offset can't be used here")
+	_, err = org.ExecDeleteMany(ctx, db, org.Where().ID(1), org.Include().Projects()) //pogo:ignore testing the error
+	is.Equal(err.Error(), "pogo: unable to delete org: include can't be used here")
+
+	// keyless table rejects Limit
+	_, err = blog.ExecDeleteMany(ctx, db, blog.Where().Name("a"), blog.OrderBy().NameAsc(), blog.Limit(1))
+	is.True(err != nil)
+	is.Equal(err.Error(), "pogo: unable to delete blog: a limit or lock needs a primary key")
 }
 
 // conditions and includes from another table don't compile, and neither do
